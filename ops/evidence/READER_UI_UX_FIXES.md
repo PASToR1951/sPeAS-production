@@ -6,7 +6,7 @@ evidence, not a production deployment or a full accessibility certification.
 
 The frontend was subsequently activated on October 25 at 10:01:16 PM
 Asia/Manila at the user's request. See the [activation record and HTTPS
-verification](READER_UI_UX_DEPLOYMENT.md). References below to local changes
+verification](../READER_UI_UX_DEPLOYMENT.md). References below to local changes
 describe the implementation and qualification stage.
 
 The supplied retest distinguishes the already corrected workspace-state label

@@ -1,8 +1,8 @@
 # Consolidated upload evidence follow-up
 
-Reviewed October 25, 2026 (Asia/Manila). Source: [the 105-page consolidated evidence document](../import/peas-consolidated-upload-evidence-2026-10-25.pdf). This is implementation and isolated verification evidence, not a production acceptance or publication record.
+Reviewed October 25, 2026 (Asia/Manila). Source: [the 105-page consolidated evidence document](../../import/peas-consolidated-upload-evidence-2026-10-25.pdf). This is implementation and isolated verification evidence, not a production acceptance or publication record.
 
-The user subsequently authorized production activation. It completed at 4:36:40 PM Asia/Manila on October 25; see the [deployment and live verification record](UPLOAD_EVIDENCE_PRODUCTION_DEPLOYMENT.md). Statements below about activation remaining pending describe the implementation checkpoint.
+The user subsequently authorized production activation. It completed at 4:36:40 PM Asia/Manila on October 25; see the [deployment and live verification record](../UPLOAD_EVIDENCE_PRODUCTION_DEPLOYMENT.md). Statements below about activation remaining pending describe the implementation checkpoint.
 
 ## Evidence and diagnosis
 

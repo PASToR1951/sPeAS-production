@@ -94,6 +94,34 @@ Rollback keeps the reviewed previous application and ingress configuration.
 Never restore old code across incompatible migrations without the recorded
 release and backup. Keep old data paths untouched until recovery acceptance.
 
+## Retiring legacy document-access requests
+
+New installations apply the full checksummed production migration chain.
+Migration `0005_admin_only_access.sql` introduced the former request workflow.
+Migration `0008_remove_document_access_requests.sql` removes its tables, embargo
+and requestability fields, notifications, and identified request-delivery audit
+data. Preserve the production baseline and applied migration files.
+
+When upgrading an installation with request-era data:
+
+1. Drain and stop the old application so it cannot create new requests or jobs.
+2. Back up the installation and verify a restore in an isolated environment.
+3. Set `PEAS_DESTRUCTIVE_MIGRATION_CONFIRMATION=RESTORABLE_BACKUP_VERIFIED` for
+   the migration and log purge. From `Deno/`, run `deno task db:migrate:apply`
+   and `deno task logs:purge-document-access`. The purge redacts request-only
+   email and job records and preserves unrelated operational logs.
+4. Deploy the matching server and UI, then clear the confirmation value.
+5. Verify anonymous downloads for approved public work, protected administrator
+   previews and publication review, reporting totals, the `410 Gone` response
+   for legacy requests, and rejection of direct document storage URLs.
+
+Public PDFs are served through `/api/public/documents/:id/download` and
+`/api/public/compiled-documents/:id/foreword/download`, subject to publication
+and file checks. Keep the legacy `/api/document-requests` tombstones and the
+`document-access.js` and `document-request.css` compatibility paths until two
+completed production releases record zero requests under the
+[legacy-route policy](../ReadMe.md#release-and-legacy-route-policy).
+
 ## Newsletter retirement window
 
 Release 1 disables newsletter signup and delivery, cancels open newsletter

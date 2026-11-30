@@ -8,13 +8,13 @@ The October 25 retest repairs preserve reviewed group order through private
 commit, recover suitable embedded abstract text without OCR-created scientific
 values, reconcile saved hold notes with local dirty state, restore selected
 labels, sanitize private download filenames, and distinguish saved issue output
-from assembly. See [retest fixes and regression evidence](../../ops/COMPILED_PUBLICATION_RETEST_FIXES.md).
+from assembly. See [retest fixes and regression evidence](../../ops/evidence/COMPILED_PUBLICATION_RETEST_FIXES.md).
 
 The reader UI follow-up consolidates the administrator collection dialog into
 one contents rail and one active PDF, places ordering and review under Edit
 issue, adds responsive Fit width controls and scoped downloads, and refreshes
 review state by output fingerprint. See the [local implementation and browser
-evidence](../../ops/READER_UI_UX_FIXES.md). The frontend was activated on October
+evidence](../../ops/evidence/READER_UI_UX_FIXES.md). The frontend was activated on October
 25 at 10:01:16 PM Asia/Manila; see the [activation record and live asset
 verification](../../ops/READER_UI_UX_DEPLOYMENT.md).
 
@@ -157,7 +157,7 @@ static root. The native processes were found to predate earlier backend fixes;
 the backend, workers and matching UI were activated together on October 25 at
 4:36:40 PM Asia/Manila. Live checks confirm the saved reviewed 85/87-page issue
 outputs, saved workspace labels and safe paper download names. See the
-[finding trace](../../ops/CONSOLIDATED_UPLOAD_EVIDENCE_FIXES.md) and
+[finding trace](../../ops/evidence/CONSOLIDATED_UPLOAD_EVIDENCE_FIXES.md) and
 [production activation record](../../ops/UPLOAD_EVIDENCE_PRODUCTION_DEPLOYMENT.md).
 
 Conversion jobs expose each file's state and elapsed time. Retrying a matching

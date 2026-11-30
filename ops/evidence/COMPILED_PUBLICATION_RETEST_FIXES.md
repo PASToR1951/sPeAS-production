@@ -1,7 +1,7 @@
 # Compiled-publication retest fixes
 
 Implementation: October 25, 2026 (Asia/Manila). This records local fixes for
-[the implementation retest](../import/compiled-publication-retest-2026-10-25.md).
+[the implementation retest](../../import/compiled-publication-retest-2026-10-25.md).
 It is not a production deployment or acceptance record.
 
 | Finding | Change |

@@ -32,7 +32,7 @@ remain present. No database restore is involved.
 Existing tabs must reload to load the new UI. A hard refresh (`Ctrl+F5`) can be
 used if the browser retains the previous page.
 
-The earlier [implementation verification](READER_UI_UX_FIXES.md) documents the
+The earlier [implementation verification](evidence/READER_UI_UX_FIXES.md) documents the
 55 browser tests and the limits of the local accessibility and zoom checks.
 This static activation does not retest publication transitions or certify the
 previously recorded nginx HSTS finding as resolved.
