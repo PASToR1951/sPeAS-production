@@ -547,13 +547,18 @@ body.peas-editor-open { overflow: hidden; }
 .peas-profile-settings-card__content > p, .peas-profile-settings-card__content > small { color: var(--muted-foreground); }
 .peas-profile-settings-card__actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 10px; }
 .peas-edit-pages { display: grid; gap: 16px; }
-.peas-edit-pages__links {
+.peas-edit-pages__content { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 16px; }
+.peas-edit-pages__links,
+.peas-edit-pages__preview {
   background: var(--card);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.peas-edit-pages__links {
   display: grid;
+  flex: 1 1 320px;
   gap: 4px;
-  max-width: 760px;
   padding: 8px;
 }
 .peas-edit-pages__links a {
@@ -571,6 +576,10 @@ body.peas-editor-open { overflow: hidden; }
 .peas-edit-pages__links a > span { display: grid; gap: 4px; }
 .peas-edit-pages__links small { color: var(--muted-foreground); }
 .peas-edit-pages__links svg { color: var(--brand-green); height: 20px; width: 20px; }
+.peas-edit-pages__preview { flex: 2 1 540px; padding: 16px; }
+.peas-edit-pages__preview > header { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
+.peas-edit-pages__preview h2 { color: var(--foreground); font-size: 1rem; margin: 0; }
+.peas-edit-pages__preview img { border-radius: var(--radius); display: block; height: auto; width: 100%; }
 
 @media (max-width: 980px) {
   .peas-edit-pages__links .peas-edit-pages__studio { display: none; }
@@ -1657,11 +1666,11 @@ body:has([id^="react-"][id$="-admin-root"]) {
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 8px;
   left: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 18px 16px;
+  padding: 10px 16px;
   position: fixed;
   top: 0;
   transition: width 0.18s ease, transform 0.18s ease;
@@ -1683,14 +1692,14 @@ body:has([id^="react-"][id$="-admin-root"]) {
 .peas-admin-sidebar__brand {
   align-items: center;
   display: grid;
-  gap: 12px;
+  gap: 8px;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
-  min-height: 52px;
+  min-height: 36px;
 }
 
 .peas-admin-sidebar__brand img {
-  height: 54px;
-  width: 54px;
+  height: 36px;
+  width: 36px;
 }
 
 .peas-admin-sidebar__brand span {
@@ -1701,7 +1710,7 @@ body:has([id^="react-"][id$="-admin-root"]) {
 
 .peas-admin-sidebar__brand strong {
   color: var(--foreground);
-  font-size: 0.94rem;
+  font-size: 0.875rem;
   font-weight: 900;
   line-height: 1.12;
 }
@@ -1739,7 +1748,7 @@ body:has([id^="react-"][id$="-admin-root"]) {
   font-size: 0.92rem;
   font-weight: 850;
   gap: 12px;
-  min-height: 42px;
+  min-height: clamp(32px, 5vh, 42px);
   padding: 0 12px;
   text-decoration: none;
   transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
@@ -1748,8 +1757,10 @@ body:has([id^="react-"][id$="-admin-root"]) {
 .peas-admin-upload-link {
   background: var(--brand-green);
   color: #E6E6E6;
+  font-size: 0.875rem;
+  gap: 0;
   justify-content: center;
-  min-height: 48px;
+  min-height: 36px;
 }
 
 .peas-admin-upload-link__icon {
@@ -1792,7 +1803,7 @@ body:has([id^="react-"][id$="-admin-root"]) {
 
 .peas-admin-nav {
   display: grid;
-  gap: 4px;
+  gap: 1px;
 }
 
 .peas-admin-nav > small {
@@ -1800,7 +1811,7 @@ body:has([id^="react-"][id$="-admin-root"]) {
   font-size: 0.72rem;
   font-weight: 950;
   letter-spacing: 0.12em;
-  padding: 0 12px 5px;
+  padding: 0 12px;
   text-transform: uppercase;
 }
 
@@ -1834,8 +1845,19 @@ body:has([id^="react-"][id$="-admin-root"]) {
 
 .peas-admin-nav--settings:not([hidden]) {
   display: grid;
-  gap: 4px;
   padding-inline-start: 12px;
+}
+
+.peas-admin-nav--settings a {
+  font-size: 0.85rem;
+  font-weight: 700;
+  gap: 10px;
+  min-height: clamp(28px, 4.5vh, 36px);
+}
+
+.peas-admin-nav--settings a svg {
+  height: 16px;
+  width: 16px;
 }
 
 .peas-admin-nav button .peas-admin-nav__caret {
@@ -1862,79 +1884,61 @@ body:has([id^="react-"][id$="-admin-root"]) {
   opacity: 0.65;
 }
 
-.peas-admin-shell.is-collapsed .peas-admin-sidebar {
-  align-items: center;
-  padding-left: 14px;
-  padding-right: 14px;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-sidebar__brand,
-.peas-admin-shell.is-collapsed .peas-admin-upload-link,
-.peas-admin-shell.is-collapsed .peas-admin-nav :is(a, button) {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
-  width: 52px;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-upload-link {
-  align-items: center;
-  gap: 0;
-  height: 52px;
-  min-height: 52px;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-sidebar__brand {
-  column-gap: 0;
-  grid-template-columns: 52px;
-  grid-template-rows: 44px 44px;
-  justify-content: center;
-  row-gap: 8px;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-sidebar__brand-university,
-.peas-admin-shell.is-collapsed .peas-admin-sidebar__brand-office {
-  height: 44px;
-  width: 44px;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-sidebar__brand > span {
-  display: none;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-upload-link .peas-admin-upload-link__icon {
-  display: block;
-  flex-basis: 19px;
-  flex-grow: 0;
-  flex-shrink: 0;
-  max-width: 19px;
-  opacity: 1;
-  visibility: visible;
-  width: 19px;
-  transition: opacity 0.18s ease, max-width 0.18s ease, visibility 0s linear 0s, width 0.18s ease;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-sidebar__brand span,
-.peas-admin-shell.is-collapsed .peas-admin-upload-link span,
-.peas-admin-shell.is-collapsed .peas-admin-nav span,
-.peas-admin-shell.is-collapsed .peas-admin-nav > small,
-.peas-admin-shell.is-collapsed .peas-admin-nav__caret {
-  max-width: 0;
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-  transition: opacity 0.18s ease, max-width 0.18s ease, visibility 0s linear 0.18s;
-}
-
-.peas-admin-shell.is-collapsed .peas-admin-nav > small {
-  padding-left: 0;
-  padding-right: 0;
-}
-
 @media (min-width: 981px) {
-  .peas-admin-shell.is-collapsed .peas-admin-nav :is(a, button) { gap: 0; }
-  .peas-admin-shell.is-collapsed .peas-admin-nav__caret { display: none; }
-  .peas-admin-shell.is-collapsed .peas-admin-nav--settings { padding-inline-start: 0; }
+  .peas-admin-shell.is-collapsed .peas-admin-sidebar {
+    align-items: center;
+    padding-inline: 14px;
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-upload-link,
+  .peas-admin-shell.is-collapsed .peas-admin-nav :is(a, button) {
+    gap: 0;
+    justify-content: center;
+    padding-inline: 0;
+    width: 52px;
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand {
+    gap: 4px;
+    grid-template-columns: repeat(2, 28px);
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand img {
+    height: 28px;
+    width: 28px;
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand > span,
+  .peas-admin-shell.is-collapsed .peas-admin-nav__caret {
+    display: none;
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-upload-link .peas-admin-upload-link__icon {
+    display: block;
+    flex-basis: 19px;
+    flex-grow: 0;
+    flex-shrink: 0;
+    max-width: 19px;
+    opacity: 1;
+    visibility: visible;
+    width: 19px;
+    transition: opacity 0.18s ease, max-width 0.18s ease, visibility 0s linear 0s, width 0.18s ease;
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-upload-link span,
+  .peas-admin-shell.is-collapsed .peas-admin-nav span,
+  .peas-admin-shell.is-collapsed .peas-admin-nav > small {
+    max-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition: opacity 0.18s ease, max-width 0.18s ease, visibility 0s linear 0.18s;
+  }
+
+  .peas-admin-shell.is-collapsed .peas-admin-nav > small,
+  .peas-admin-shell.is-collapsed .peas-admin-nav--settings {
+    padding-inline: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -9936,64 +9940,13 @@ body:has(#react-public-root) {
     display: none;
   }
 
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar {
-    align-items: stretch;
-    padding-left: 16px;
-    padding-right: 16px;
+  .peas-admin-upload-link,
+  .peas-admin-nav :is(a, button) {
+    min-height: 44px;
   }
 
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand,
-  .peas-admin-shell.is-collapsed .peas-admin-upload-link,
-  .peas-admin-shell.is-collapsed .peas-admin-nav :is(a, button) {
-    justify-content: flex-start;
-    padding-left: 12px;
-    padding-right: 12px;
-    width: 100%;
-  }
-
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand {
-    column-gap: 12px;
-    grid-template-columns: auto auto minmax(0, 1fr);
-    grid-template-rows: 54px;
-    row-gap: 0;
-  }
-
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand-office {
-    height: 54px;
-    width: 54px;
-  }
-
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand-university {
-    display: block;
-    height: 54px;
-    width: 54px;
-  }
-
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand span,
-  .peas-admin-shell.is-collapsed .peas-admin-upload-link span,
-  .peas-admin-shell.is-collapsed .peas-admin-nav span,
-  .peas-admin-shell.is-collapsed .peas-admin-nav > small {
-    display: grid;
-  }
-
-  .peas-admin-shell.is-collapsed .peas-admin-sidebar__brand span,
-  .peas-admin-shell.is-collapsed .peas-admin-upload-link span,
-  .peas-admin-shell.is-collapsed .peas-admin-nav span,
-  .peas-admin-shell.is-collapsed .peas-admin-nav > small,
-  .peas-admin-shell.is-collapsed .peas-admin-nav__caret {
-    max-width: 320px;
-    opacity: 1;
-    pointer-events: auto;
-    visibility: visible;
-    transition: none;
-  }
-
-  .peas-admin-shell.is-collapsed .peas-admin-upload-link__icon {
-    display: none;
-    max-width: 0;
-    opacity: 0;
-    visibility: hidden;
-    width: 0;
+  .peas-admin-nav--settings a {
+    min-height: 38px;
   }
 
   .peas-admin-sidebar-backdrop {

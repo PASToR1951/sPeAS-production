@@ -158,8 +158,7 @@ test("admin shell uses solid surfaces and a keyboard-accessible Settings accordi
   await expect(page.getByRole("button", { name: "Close navigation" })).toBeFocused();
   await trigger.click();
   await expect(page.getByRole("link", { name: "System Logs" })).toBeVisible();
-  await page.getByRole("button", { name: "Logout" }).scrollIntoViewIfNeeded();
-  await expect(page.getByRole("button", { name: "Logout" })).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Logout" })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.keyboard.press("Escape");
   await expect(openNavigation).toBeFocused();
@@ -206,6 +205,8 @@ test("Settings sidebar keeps reports selected on their nested pages", async ({ p
   await sidebar.getByRole("button", { name: "Settings", exact: true }).click();
   const settingsNavigation = sidebar.getByRole("navigation", { name: "Utilities" });
   await expect(settingsNavigation.getByRole("link")).toHaveText([...SETTINGS_LINKS, "View Site"]);
+  const sidebarOverflow = await sidebar.evaluate((element) => element.scrollHeight - element.clientHeight);
+  expect(sidebarOverflow).toBe(0);
   await settingsNavigation.getByRole("link", { name: "Operational Reports" }).click();
   await expect(page.getByRole("heading", { name: "Operational Reports", exact: true })).toBeVisible();
   await expect(settingsNavigation.getByRole("link", { name: "Operational Reports" })).toHaveAttribute("aria-current", "page");
@@ -291,16 +292,22 @@ test("staff account fields stay readable with a dark system theme", async ({ pag
   await expect(dialog.getByText("Prepares and submits", { exact: false })).toHaveCSS("color", foreground);
 });
 
-test("Edit Pages offers Research Agenda on compact viewports and Experience Studio on desktop", async ({ page }) => {
+test("Edit Pages shows the Home screenshot and offers editors by viewport size", async ({ page }) => {
   await page.setViewportSize({ width: 980, height: 800 });
   await page.goto("/admin/Components/edit-pages.html");
   const editors = page.getByRole("navigation", { name: "Page editors" });
+  const preview = page.getByRole("region", { name: "Home page screenshot" });
+  const screenshot = preview.getByRole("img", { name: /PeAS public Home page/ });
   await expect(editors.getByRole("link", { name: /Research Agenda/ })).toBeVisible();
   await expect(editors.getByRole("link", { name: /Experience Studio/ })).toHaveCount(0);
+  await expect(screenshot).toBeVisible();
+  await expect(screenshot).toHaveJSProperty("naturalWidth", 1440);
+  await expect(preview.getByRole("link", { name: "Open Home page" })).toHaveAttribute("href", "/index.html");
 
   await page.setViewportSize({ width: 981, height: 800 });
   await expect(editors.getByRole("link", { name: /Experience Studio/ })).toBeVisible();
   await expect(editors.getByRole("link", { name: /Experience Studio/ })).toHaveAttribute("href", "/admin/Components/experience-studio.html");
+  await expect(screenshot).toBeVisible();
 });
 
 test("Settings shows profile content with accessible collapsed section links", async ({ page }) => {
