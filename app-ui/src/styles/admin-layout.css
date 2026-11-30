@@ -828,7 +828,6 @@ body:has(.peas-admin-shell) {
   overflow-wrap: anywhere;
 }
 
-.peas-dashboard-page,
 .peas-authors-admin,
 .peas-reports-page,
 .peas-documents-page,
@@ -840,19 +839,15 @@ body:has(.peas-admin-shell) {
   gap: 16px;
 }
 
-.peas-dashboard-kpis,
 .peas-report-kpis {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.peas-dashboard-grid,
 .peas-reports-grid {
   grid-template-columns: minmax(0, 1.65fr) minmax(280px, .8fr);
 }
 
-.peas-dashboard-kpi,
 .peas-report-kpi,
-.peas-dashboard-panel,
 .peas-report-panel,
 .peas-report-export,
 .peas-document-card,
@@ -891,7 +886,6 @@ body:has(.peas-admin-shell) {
   width: 0.75rem;
 }
 
-.peas-dashboard-panel > header,
 .peas-report-panel > header,
 .peas-report-export,
 .peas-authors-toolbar,
@@ -1147,12 +1141,10 @@ body:has(.peas-admin-shell) {
 }
 
 @media (max-width: 1180px) {
-  .peas-dashboard-kpis,
   .peas-report-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .peas-dashboard-grid,
   .peas-reports-grid {
     grid-template-columns: 1fr;
   }
@@ -1309,7 +1301,6 @@ body:has(.peas-admin-shell) {
     padding-inline: 12px;
   }
 
-  .peas-dashboard-kpis,
   .peas-report-kpis,
   .peas-form-grid--two,
   .peas-form-grid--three {
@@ -1387,43 +1378,9 @@ body:has(.peas-admin-shell) {
 }
 
 @media (max-width: 720px) {
-  /* Dashboard controls should use the card width on phones instead of
-     leaving a detached, narrow cluster below the heading. */
-  .peas-dashboard-page > .peas-admin-page-header {
-    position: static;
-  }
-
   .peas-classification-management > .peas-admin-page-header,
   .peas-research-agenda-management > .peas-admin-page-header {
     position: static;
-  }
-
-  .peas-dashboard-page .peas-dashboard-header-actions {
-    align-items: stretch;
-    display: grid;
-    gap: 8px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-self: stretch;
-    min-width: 0;
-    width: auto;
-  }
-
-  .peas-dashboard-page > .peas-admin-page-header > .peas-admin-page-header__actions {
-    grid-template-columns: minmax(0, 1fr);
-    justify-content: stretch;
-  }
-
-  .peas-dashboard-page .peas-dashboard-range,
-  .peas-dashboard-page .peas-dashboard-range select,
-  .peas-dashboard-page .peas-dashboard-header-actions > .peas-ui-button {
-    min-width: 0;
-    width: 100%;
-  }
-}
-
-@media (max-width: 360px) {
-  .peas-dashboard-page .peas-dashboard-header-actions {
-    grid-template-columns: 1fr;
   }
 }
 

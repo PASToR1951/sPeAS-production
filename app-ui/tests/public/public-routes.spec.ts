@@ -774,7 +774,8 @@ test("the public browsing flag controls navigation on the same news URL", async 
   await expect(page.getByRole("link", { name: "All news" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
   expect(sessionRequests).toEqual([]);
-  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const shareButton = page.getByRole("button", { name: "Share", exact: true });
+  await shareButton.click();
   const options = page.getByRole("group", { name: "Share options" });
   for (const name of ["Facebook", "LinkedIn", "X (Twitter)", "WhatsApp"]) {
     await expect(options.getByRole("button", { name, exact: true })).toBeVisible();
@@ -783,6 +784,9 @@ test("the public browsing flag controls navigation on the same news URL", async 
   await options.getByRole("button", { name: "Copy link" }).click();
   const sharedUrl = new URL(sharedPath, page.url()).href;
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("copied-article"))).toBe(sharedUrl);
+  await page.keyboard.press("Escape");
+  await expect(options).toBeHidden();
+  await expect(shareButton).toBeFocused();
 
   await page.goto("/news.html");
   await page.goto(articlePath);

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, CalendarDays, ChevronRight, Newspaper, Share2 } from "lucide-react";
+import * as Popover from "@radix-ui/react-popover";
+import { ArrowLeft, Newspaper, Share2 } from "lucide-react";
 import { motion } from "motion/react";
 import { PeasErrorState } from "../../components/feedback/PeasStates";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
@@ -71,7 +72,12 @@ export function PublicNewsArticlePage({ slug, standalone }: { slug: string; stan
   useEffect(() => { void loadArticle(); }, [loadArticle]);
 
   return (
-    <PublicPageShell mainClassName="peas-news-shell peas-news-page" showNavbar={!standalone} showFooter={!standalone}>
+    <PublicPageShell
+      mainClassName="peas-news-shell peas-news-page peas-news-reader__main"
+      pageClassName="peas-news-reader"
+      showNavbar={!standalone}
+      showFooter={!standalone}
+    >
       {loading ? <NewsSkeleton article /> : post ? (
         <NewsArticle post={post} standalone={standalone} />
       ) : (
@@ -125,24 +131,27 @@ function NewsFeed({ posts, page, totalCount, totalPages, onPageChange }: {
 }
 
 function NewsArticle({ post, standalone }: { post: NewsPost; standalone: boolean }) {
+  const authors = post.taggedAuthors || [];
+
   return (
     <article className="peas-news-article">
       <PeasToaster />
       {standalone ? null : <a className="peas-news-back" href="/news.html"><ArrowLeft aria-hidden="true" /> All news</a>}
-      <header>
-        <span>Office of Research &amp; Publications</span>
+      <header className="peas-news-article__header">
         <h1>{post.title}</h1>
-        <NewsMeta post={post} />
-        <NewsArticleActions post={post} />
-        <p>{post.excerpt}</p>
-        <NewsArticleAuthors authors={post.taggedAuthors || []} standalone={standalone} />
+        {post.excerpt ? <p className="peas-news-article__summary">{post.excerpt}</p> : null}
+        <div className="peas-news-article__details">
+          <NewsMeta post={post} />
+          <NewsArticleShare post={post} />
+        </div>
+        <NewsArticleAuthors authors={authors} standalone={standalone} />
       </header>
       <NewsCoverMedia post={post} />
       <div className="peas-news-article__content">
         <NewsArticleBody
           body={post.body}
           format={post.bodyFormat}
-          authors={post.taggedAuthors || []}
+          authors={authors}
           media={post.media || []}
           standalone={standalone}
         />
@@ -158,31 +167,32 @@ function NewsCoverMedia({ post }: { post: NewsPost }) {
   const fallback = cover?.variants.find((variant) => variant.mimeType === "image/jpeg" || variant.mimeType === "image/png") || variants[0];
   if (!cover && !post.coverImageUrl) return null;
   if (!cover) return <img className="peas-news-article__cover" src={post.coverImageUrl || ""} alt={post.coverImageAlt || ""} />;
-  return <picture className="peas-news-article__cover"><source type="image/webp" srcSet={variants.map((variant) => `${variant.url} ${variant.width}w`).join(", ")} sizes="(max-width: 860px) 100vw, 860px" /><img src={fallback?.url || post.coverImageUrl || ""} alt={cover.isDecorative ? "" : cover.altText || post.coverImageAlt || ""} width={cover.width || undefined} height={cover.height || undefined} loading="eager" decoding="async" /></picture>;
+  return <picture className="peas-news-article__cover"><source type="image/webp" srcSet={variants.map((variant) => `${variant.url} ${variant.width}w`).join(", ")} sizes="(max-width: 47rem) calc(100vw - 2rem), 45rem" /><img src={fallback?.url || post.coverImageUrl || ""} alt={cover.isDecorative ? "" : cover.altText || post.coverImageAlt || ""} width={cover.width || undefined} height={cover.height || undefined} loading="eager" decoding="async" /></picture>;
 }
 
-function NewsArticleActions({ post }: { post: NewsPost }) {
-  const [shareOpen, setShareOpen] = useState(false);
+function NewsArticleShare({ post }: { post: NewsPost }) {
   return (
-    <div className="peas-news-article__actions" aria-label="Article actions">
-      <div className="peas-news-share">
-        <Button variant="outline" aria-expanded={shareOpen} aria-controls="news-share-options"
-          onClick={() => setShareOpen((open) => !open)}>
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button className="peas-news-article__share" variant="ghost">
           <Share2 aria-hidden="true" /> Share
-          <ChevronRight className={`peas-news-share__chevron${shareOpen ? " is-open" : ""}`} aria-hidden="true" />
         </Button>
-        {shareOpen ? <NewsShareOptions post={post} id="news-share-options" /> : null}
-      </div>
-    </div>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content className="peas-news-share-popover" align="end" sideOffset={8} collisionPadding={12} aria-label="Share article">
+          <NewsShareOptions post={post} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
 function NewsMeta({ post }: { post: NewsPost }) {
   const timestamp = post.publishedAt || post.createdAt;
   return (
-    <div className="peas-news-meta">
-      <span><CalendarDays aria-hidden="true" /> <time dateTime={timestamp}>{formatNewsDate(timestamp)}</time></span>
-      <span>By {post.authorName}</span>
+    <div className="peas-news-article__byline">
+      {post.authorName ? <span>By {post.authorName}</span> : null}
+      <time dateTime={timestamp}>{formatNewsDate(timestamp)}</time>
     </div>
   );
 }
@@ -201,5 +211,5 @@ function formatNewsDate(value: string | null) {
   if (!value) return "Publication date unavailable";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Publication date unavailable";
-  return new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeStyle: "short" }).format(date);
+  return new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }

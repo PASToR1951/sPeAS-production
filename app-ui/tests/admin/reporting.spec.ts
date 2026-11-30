@@ -46,7 +46,7 @@ test("@reporting dashboard keeps the visible home split coherent", async ({ page
   await expect(page.getByRole("tooltip")).toContainText("4 guest + 8 registered-reader visits");
 });
 
-test("@reporting dashboard controls fill the mobile header without overflow", async ({ page }) => {
+test("@reporting dashboard controls and activity previews fit the mobile layout", async ({ page }) => {
   await mockAdmin(page);
   await page.setViewportSize({ width: 400, height: 783 });
   await page.goto("/admin/dashboard.html");
@@ -59,6 +59,10 @@ test("@reporting dashboard controls fill the mobile header without overflow", as
     return {
       header: { left: header.left, right: header.right, width: header.width },
       actions: { left: actions.left, right: actions.right, width: actions.width },
+      activity: [...document.querySelectorAll(".peas-top-activity__column")].map((column) => {
+        const box = column.getBoundingClientRect();
+        return { left: box.left, top: box.top, width: box.width };
+      }),
       position: getComputedStyle(document.querySelector<HTMLElement>(".peas-dashboard-page > .peas-admin-page-header")!).position,
       scrollWidth: document.documentElement.scrollWidth,
     };
@@ -69,6 +73,9 @@ test("@reporting dashboard controls fill the mobile header without overflow", as
   expect(metrics.actions.left).toBeGreaterThanOrEqual(metrics.header.left);
   expect(metrics.actions.right).toBeLessThanOrEqual(metrics.header.right);
   expect(metrics.scrollWidth).toBeLessThanOrEqual(400);
+  expect(metrics.activity).toHaveLength(3);
+  expect(new Set(metrics.activity.map((column) => column.top)).size).toBe(3);
+  expect(metrics.activity.every((column) => column.left === metrics.header.left && column.width === metrics.header.width)).toBe(true);
 });
 
 test("@reporting normalizes an invalid range and keeps the report header readable across widths", async ({ page }) => {

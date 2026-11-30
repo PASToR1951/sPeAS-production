@@ -7,9 +7,8 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { toast } from "../ui/toast";
 
-export function NewsShareOptions({ post, id }: {
+export function NewsShareOptions({ post }: {
   post: Pick<NewsPost, "slug" | "title" | "excerpt">;
-  id?: string;
 }) {
   const [copyFailed, setCopyFailed] = useState(false);
   const url = new URL(getSharedNewsArticlePath(post.slug), window.location.origin).href;
@@ -46,7 +45,7 @@ export function NewsShareOptions({ post, id }: {
   }
 
   return (
-    <div id={id} className="peas-news-share__options" role="group" aria-label="Share options">
+    <div className="peas-news-share__options" role="group" aria-label="Share options">
       <Button variant="outline" size="sm" onClick={() => void copyLink()}>
         <Link2 aria-hidden="true" /> Copy link
       </Button>

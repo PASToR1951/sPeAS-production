@@ -77,16 +77,11 @@ export function NewsArticleWorks({
   if (!works.length) return null;
   return (
     <section className="peas-news-related-works" aria-labelledby="news-related-works-title">
-      <div className="peas-news-related-works__heading">
-        <span><BookOpen aria-hidden="true" /></span>
-        <div>
-          <small>From the repository</small>
-          <h2 id="news-related-works-title">Works mentioned in this story</h2>
-        </div>
-      </div>
-      <div className="peas-news-related-works__grid">
+      <h2 id="news-related-works-title">Works mentioned in this story</h2>
+      <ul className="peas-news-related-works__list" role="list">
         {works.map((work) => {
           const key = `${work.recordType}:${work.id}`;
+          const page = work.recordType === "compiled" ? "guest-compiled" : "guest-single";
           const content = <>
             <span className="peas-news-related-works__label">
               {work.category || (work.recordType === "compiled" ? "Collection" : "Research work")}
@@ -98,14 +93,20 @@ export function NewsArticleWorks({
               {work.recordType === "compiled" ? (
                 <span><Files aria-hidden="true" /> {work.childCount} {work.childCount === 1 ? "item" : "items"}</span>
               ) : null}
-              {standalone ? null : <ArrowUpRight aria-hidden="true" />}
             </span>
           </>;
-          if (standalone) return <div className="peas-news-related-works__work" key={key}>{content}</div>;
-          const page = work.recordType === "compiled" ? "guest-compiled" : "guest-single";
-          return <a className="peas-news-related-works__work" href={`/pages/${page}.html?id=${encodeURIComponent(String(work.id))}`} key={key}>{content}</a>;
+          return (
+            <li key={key}>
+              {standalone ? <div className="peas-news-related-works__work">{content}</div> : (
+                <a className="peas-news-related-works__work" href={`/pages/${page}.html?id=${encodeURIComponent(String(work.id))}`}>
+                  {content}
+                  <ArrowUpRight className="peas-news-related-works__arrow" aria-hidden="true" />
+                </a>
+              )}
+            </li>
+          );
         })}
-      </div>
+      </ul>
     </section>
   );
 }

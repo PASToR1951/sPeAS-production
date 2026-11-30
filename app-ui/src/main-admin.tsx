@@ -5,6 +5,7 @@ import { AdminLayout, type WorkspaceRole } from "./components/layout/AdminLayout
 import { PeasLoadingState } from "./components/feedback/PeasStates";
 import "./styles/globals.css";
 import "./styles/admin-layout.css";
+import "./styles/dashboard.css";
 
 type AdminRoute = {
   title: string;
