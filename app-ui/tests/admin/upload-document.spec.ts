@@ -43,7 +43,7 @@ test.describe("guided upload workflow", () => {
     await expect(page.getByRole("radio", { name: /Automatic extraction/ })).toBeChecked();
     await expect(page.getByText("Estimated processing time: up to about 3 minutes", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add classification" }).click();
     await expect(page.getByText("Enter a title.", { exact: true })).toBeVisible();
     await expect(page.locator("#single-title")).toBeFocused();
 
@@ -59,15 +59,13 @@ test.describe("guided upload workflow", () => {
     await expect(page.getByRole("combobox", { name: "Add author" })).toBeFocused();
     await page.getByRole("combobox", { name: "Add author" }).press("Escape");
     await page.getByRole("radio", { name: /Manual entry/ }).check();
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add classification" }).click();
     await expect(page.locator("#single-abstract")).toBeFocused();
     await page.locator("#single-abstract").fill("A manually confirmed abstract for the community health survey.");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Publication date" })).toBeVisible();
     await page.getByRole("combobox", { name: "Publication month" }).click();
     await page.getByRole("option", { name: "August" }).click();
     await page.locator("#single-year").fill("2026");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add classification" }).click();
     await expect(page.getByRole("heading", { name: "Classification" })).toBeVisible();
     await expect(page.getByText("Research agendas", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Primary research agenda" })).toHaveCount(0);
@@ -75,8 +73,8 @@ test.describe("guided upload workflow", () => {
     await page.locator("#single-topic-search").fill("waste");
     await expect(page.getByRole("option", { name: "Waste-material-based concrete paving blocks" })).toBeVisible();
     await page.locator("#single-topic-search").press("Enter");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", {name:/Select and review files/}).click();
+    await page.getByRole("button", { name: "Review upload" }).click();
+    await page.getByRole("button", {name:/Files and PDF preview/}).click();
     await expect(page.getByRole("heading", { name: "Choose your files", level: 2 })).toBeVisible();
     await expect(page.getByRole("group", { name: "Abstract method" })).toHaveCount(0);
     let fileUploadRequests = 0;
@@ -129,7 +127,7 @@ test.describe("guided upload workflow", () => {
     await page.getByRole("button", { name: /Document details/ }).click();
     await page.getByRole("radio", { name: /Manual entry/ }).check();
     await page.locator("#single-abstract").fill("Abstract for the stitched document.");
-    await page.getByRole("button", {name:/Select and review files/}).click();
+    await page.getByRole("button", {name:/Files and PDF preview/}).click();
     await page.getByLabel("Document file", { exact: true }).setInputFiles([
       { name: "chapter.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("chapter source") },
       { name: "appendix.rtf", mimeType: "application/rtf", buffer: Buffer.from("{\\rtf1 appendix}") },
@@ -138,7 +136,7 @@ test.describe("guided upload workflow", () => {
     await page.getByRole("button", { name: "Move appendix.rtf up", exact: true }).click();
     const order = page.getByRole("list", { name: "Document file reading order" });
     await expect(order.getByRole("listitem").first()).toContainText("appendix.rtf");
-    await expect(page.locator(".peas-upload-draft-status")).toContainText("This upload is protected");
+    await expect(page.locator(".peas-upload-draft-status")).toContainText("Draft saved on this device");
     await page.reload();
     await waitForWorkspace(page);
     await expect(order.getByRole("listitem")).toHaveCount(2);
@@ -149,9 +147,13 @@ test.describe("guided upload workflow", () => {
     await prepareVisiblePdfs(page);
     await advanceSingleReview(page);
     await expect(page.locator(".peas-upload-review")).toContainText("1. appendix.rtf → 2. chapter.docx (one stitched PDF)");
+    const save = page.getByRole("button", { name: "Save privately for review" });
+    const saveBounds = await save.boundingBox();
+    expect(saveBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(saveBounds!.x + saveBounds!.width).toBeLessThanOrEqual(390);
     expect(uploadCount).toBe(1);
     const record = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/documents" && request.method() === "POST");
-    await page.getByRole("button", { name: "Save privately for review" }).click();
+    await save.click();
     const payload = (await record).postDataJSON();
     expect(uploadCount).toBe(1);
     expect(multipart.indexOf('filename="appendix.rtf"')).toBeGreaterThan(-1);
@@ -167,9 +169,9 @@ test.describe("guided upload workflow", () => {
     uploads=0;
   await page.route("**/api/content/upload/capabilities", (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
 
-    await page.getByRole("button", {name:/Select and review files/}).click();
+    await page.getByRole("button", {name:/Files and PDF preview/}).click();
     await page.getByLabel("Document file", { exact: true }).setInputFiles({ name: "part.txt", mimeType: "text/plain", buffer: Buffer.from("second part") });
-    await page.getByRole("button", {name:"Prepare and preview PDFs"}).click();
+    await page.getByRole("button", {name:"Prepare PDF"}).click();
     await expect(page.locator(".peas-file-review")).toContainText("Document stitching is temporarily unavailable");
     expect(uploads).toBe(0);
 
@@ -189,7 +191,7 @@ test.describe("guided upload workflow", () => {
       await fulfillPreparedUpload(page,route,"/storage/compiled.pdf",4);
     });
     await prepareVisiblePdfs(page);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Review upload" }).click();
     await expect(page.locator(".peas-upload-review")).toContainText("foreword-part.txt");
     await expect(page.locator(".peas-upload-review")).toContainText("study-part.docx");
     await page.getByRole("button", { name: "Save privately for review" }).click();
@@ -244,7 +246,7 @@ test.describe("guided upload workflow", () => {
     await prepareSingleDocument(page, "Extraction fixture");
     await page.getByRole("button", { name: "Save privately for review" }).click();
     await expect(page.getByRole("heading", { name: "Confirm extracted abstracts" })).toBeVisible();
-    await expect(page.locator(".peas-upload-draft-status")).toContainText("This upload is protected");
+    await expect(page.locator(".peas-upload-draft-status")).toContainText("Draft saved on this device");
     expect(documentCreates).toBe(1);
     await expect(page.locator(".peas-upload-extraction__editor textarea")).toHaveValue("Extracted abstract candidate.", { timeout: 8_000 });
     await page.getByRole("button", { name: "Confirm abstract" }).click();
@@ -296,7 +298,7 @@ test.describe("guided upload workflow", () => {
     await page.screenshot({ path: test.info().outputPath("extraction-retry-ready.png") });
     await page.getByRole("button", { name: "Save for review and start another upload" }).click();
     await expect(page.getByRole("heading", { name: "Choose your files", level: 2 })).toBeVisible();
-    await expect(page.getByText("Journal issue upload", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change upload type" })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("next-upload-ready.png") });
     expect(retried).toBe(true);
     expect(uploads).toBe(1);
@@ -404,7 +406,7 @@ test.describe("guided upload workflow", () => {
       }
       await page.getByRole("button", { name: "Save for review and start another upload" }).click();
       await expect(page.getByRole("heading", { name: "Choose your files", level: 2 })).toBeVisible();
-      await expect(page.getByText("Journal issue upload", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Change upload type" })).toBeVisible();
       await expect(page.getByRole("link", { name: "Resume review in Documents" })).toBeVisible();
       const draft = await page.evaluate(() => JSON.parse(localStorage.getItem("peas-upload-recovery:admin:admin-01:abstract:document:42") || "null"));
       if (status === "failed") expect(draft.state.drafts["document:42"]).toBe("Keep this unsaved abstract text.");
@@ -426,7 +428,7 @@ test.describe("guided upload workflow", () => {
     await waitForWorkspace(page);
     await expect(page.getByRole("link", { name: "Resume review in Documents" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Choose your files", level: 2 })).toBeVisible();
-    await expect(page.getByText("Journal issue upload", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change upload type" })).toBeVisible();
   });
 
   test("author dialogs repeatedly dismiss with Cancel, Close and Escape", async ({ page }) => {
@@ -445,64 +447,47 @@ test.describe("guided upload workflow", () => {
     }
   });
 
-  test("validation errors keep neighboring fields aligned", async ({ page }) => {
+  test("document details validate the publication date and keep file controls focused on the next action", async ({ page }) => {
     await page.goto("/admin/Components/upload_document.html");
     await waitForWorkspace(page);
     await startSingleDetails(page);
-
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByText("Enter a title.", { exact: true })).toBeVisible();
-
-    const titleAfterValidation = await page.locator("#single-title").boundingBox();
-    const categoryAfterValidation = await page.getByRole("combobox", { name: "Single document category" }).boundingBox();
-    expect(titleAfterValidation).not.toBeNull();
-    expect(categoryAfterValidation).not.toBeNull();
-    expect(categoryAfterValidation!.y).toBeCloseTo(titleAfterValidation!.y, 0);
-  });
-
-  test("publication date and document are separate validated steps", async ({ page }) => {
-    await page.goto("/admin/Components/upload_document.html");
-    await waitForWorkspace(page);
-    await startSingleDetails(page);
-    await page.locator("#single-title").fill("Separated workflow fixture");
+    await page.locator("#single-title").fill("Paper details fixture");
     await page.getByRole("combobox", { name: "Add author" }).click();
     await page.getByRole("option", { name: "Juan Dela Cruz" }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Publication date" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Continue" }).click();
+    const addClassification = page.getByRole("button", { name: "Add classification" });
+    const month = page.getByRole("combobox", { name: "Publication month" });
+    await addClassification.click();
+    await expect(month).toBeFocused();
     await expect(page.getByText("Choose a publication month.", { exact: true })).toBeVisible();
     await expect(page.getByText("Enter a four-digit year.", { exact: true })).toBeVisible();
-    await page.getByRole("combobox", { name: "Publication month" }).click();
+    await month.click();
     await page.getByRole("option", { name: "August" }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByText("Enter a four-digit year.", { exact: true })).toBeVisible();
-
     await page.locator("#single-year").fill("2026");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Classification" })).toBeVisible();
-    await page.locator("#single-topic-search").fill("waste");
-    await expect(page.getByRole("option", { name: "Waste-material-based concrete paving blocks" })).toBeVisible();
-    await page.locator("#single-topic-search").press("Enter");
+    await addClassification.click();
+    await expect(page.getByRole("heading", { name: "Classification", exact: true })).toBeFocused();
     await page.getByRole("button", { name: "Back" }).click();
-    await expect(page.getByRole("combobox", { name: "Publication month" })).toHaveText("August");
+    await expect(month).toHaveText("August");
     await expect(page.locator("#single-year")).toHaveValue("2026");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: /Document details/ }).click();
-    await page.getByRole("radio", { name: /Manual entry/ }).check();
-    await page.locator("#single-abstract").fill("A valid manually entered abstract.");
-    await page.getByRole("button", {name:/Select and review files/}).click();
-    await page.getByRole("button",{name:"Remove abstract-fixture.pdf",exact:true}).click();
-    await expect(page.getByRole("heading", { name: "Choose your files", level: 2 })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await page.getByLabel("Document file", { exact: true }).setInputFiles({ name: "chapter.exe", mimeType: "application/octet-stream", buffer: Buffer.from("not a PDF") });
+
+    await page.getByRole("button", {name: "Files and PDF preview"}).click();
+    await page.getByRole("button", {name: "Remove abstract-fixture.pdf", exact: true}).click();
+    const prepare = page.getByRole("button", { name: "Prepare PDF", exact: true });
+    const next = page.getByRole("button", { name: "Add document details" });
+    await expect(prepare).toHaveCount(0);
+    await expect(next).toHaveCount(0);
+    const input = page.getByLabel("Document file", { exact: true });
+    await input.setInputFiles({ name: "chapter.exe", mimeType: "application/octet-stream", buffer: Buffer.from("unsupported document") });
     await expect(page.getByRole("alert")).toContainText("chapter.exe. Choose a supported document format.");
-    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Remove chapter.exe" })).toHaveCount(0);
-    await page.getByLabel("Document file", { exact: true }).setInputFiles({ name: "valid.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 test") });
-    await prepareVisiblePdfs(page);
-    await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
+    await expect(prepare).toHaveCount(0);
+
+    await input.setInputFiles({ name: "valid.pdf", mimeType: "application/pdf", buffer: createPdf() });
+    await page.route("**/api/content/upload", route => route.fulfill({ status: 503, json: { error: "Temporary preparation failure" } }), { times: 1 });
+    await prepare.click();
+    await expect(page.getByRole("alert")).toContainText("Temporary preparation failure");
+    await expect(page.getByRole("list", { name: "Document file reading order" })).toContainText("valid.pdf");
+    await page.getByRole("button", { name: "Retry PDF preparation" }).click();
+    await expect(next).toBeEnabled();
   });
 
   test("author picker stages multiple names, prevents normalized duplicates, and removes chips", async ({ page }) => {
@@ -541,11 +526,10 @@ test.describe("guided upload workflow", () => {
     await page.locator("#single-title").fill("Community resilience study");
     await page.getByRole("combobox", { name: "Add author" }).click();
     await page.getByRole("option", { name: "Juan Dela Cruz" }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("combobox", { name: "Publication month" }).click();
     await page.getByRole("option", { name: "August" }).click();
     await page.locator("#single-year").fill("2026");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add classification" }).click();
 
     const topicInput = page.getByRole("textbox", { name: "Search or add topics" });
     await topicInput.fill("Community resilience planning");
@@ -555,7 +539,7 @@ test.describe("guided upload workflow", () => {
     await expect(page.getByRole("list", { name: "Selected topics" })).toContainText("Community resilience planning");
     await expect(page.getByText(/approval|awaiting approval/i)).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Review upload" }).click();
     await expect(page.getByRole("heading", { name: "Review your document", level: 2 })).toBeVisible();
   });
 
@@ -566,36 +550,83 @@ test.describe("guided upload workflow", () => {
     await page.locator("#single-title").fill("Connection recovery study");
     await page.getByRole("combobox", { name: "Add author" }).click();
     await page.getByRole("option", { name: "Juan Dela Cruz" }).click();
-    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("combobox", { name: "Publication month" }).click();
     await page.getByRole("option", { name: "August" }).click();
     await page.locator("#single-year").fill("2026");
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add classification" }).click();
     await page.locator("#single-topic-search").fill("waste");
     await expect(page.getByRole("option", { name: "Waste-material-based concrete paving blocks" })).toBeVisible();
     await page.locator("#single-topic-search").press("Enter");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button",{name:/Select and review files/}).click();
+    await page.getByRole("button", { name: "Review upload" }).click();
+    await page.getByRole("button",{name:/Files and PDF preview/}).click();
     await page.getByRole("button",{name:"Remove abstract-fixture.pdf",exact:true}).click();
     await page.getByLabel("Document file", { exact: true }).setInputFiles({ name: "recovery-study.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 recovery") });
     await prepareVisiblePdfs(page);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add document details" }).click();
     await page.getByRole("radio", { name: /Manual entry/ }).check();
 
     await context.setOffline(true);
     await page.locator("#single-abstract").fill("This abstract was entered while the connection was unavailable.");
     const recoveryStatus = page.locator(".peas-upload-draft-status");
-    await expect(recoveryStatus).toContainText("This upload is protected");
+    await expect(recoveryStatus).toContainText("Draft saved on this device");
     await context.setOffline(false);
 
     page.once("dialog", (dialog) => void dialog.accept());
     await page.reload();
     await waitForWorkspace(page);
     await expect(page.getByRole("heading", { name: "Document details", level: 2 })).toBeVisible();
-    await expect(page.locator(".peas-upload-draft-status")).toContainText("Your upload draft was recovered");
+    await expect(page.locator(".peas-upload-draft-status")).toContainText("Draft restored on this device");
     await expect(page.locator("#single-abstract")).toHaveValue("This abstract was entered while the connection was unavailable.");
-    await page.getByRole("button", { name: /Select and review files/ }).click();
-    await expect(page.locator(".peas-file-dropzone").getByText("recovery-study.pdf", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /Files and PDF preview/ }).click();
+    await expect(page.getByRole("list", { name: "Document file reading order" })).toContainText("recovery-study.pdf");
+  });
+
+  test("restores an older publication-date draft into document details", async ({ page }) => {
+    await page.goto("/admin/Components/upload_document.html");
+    await waitForWorkspace(page);
+    await expect(page.getByRole("button", { name: "Change upload type" })).toBeEnabled();
+    await page.evaluate(async () => {
+      const id = "admin:admin-01";
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("peas-upload-recovery", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("drafts", { keyPath: "id" });
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const source = (name: string) => ({
+        __peasUploadFile: 1, name, type: "application/pdf", lastModified: 0,
+        bytes: new TextEncoder().encode("%PDF-1.4 fixture").buffer,
+      });
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction("drafts", "readwrite");
+        transaction.objectStore("drafts").put({
+          id, version: 1, savedAt: Date.now(), filesIncluded: true,
+          state: {
+            mode: "single", step: 3, stepsByMode: { single: 3, compiled: 1 },
+            singleForm: {
+              title: "Saved paper", abstract: "", abstractMode: "auto", authors: [], pubMonth: "08", pubYear: "2026",
+              topicIds: [], topicNames: [], keywords: [], category: "THESIS",
+              file: source("manuscript.pdf"), additionalFiles: [source("appendix.pdf")],
+            },
+            compiledForm: { forewordAbstract: "", sections: [{ id: "study", title: "", authors: [], abstract: "", topicIds: [], topicNames: [], keywords: [] }] },
+            extractionSession: null, abstractDrafts: {}, manualEntryTargets: {},
+          },
+        });
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+      db.close();
+    });
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Document details" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Publication month" })).toHaveText("August");
+    await expect(page.locator("#single-year")).toHaveValue("2026");
+    await page.getByRole("button", { name: "Files and PDF preview" }).click();
+    const rows = page.getByRole("list", { name: "Document file reading order" }).getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText("manuscript.pdf");
+    await expect(rows.last()).toContainText("appendix.pdf");
   });
 
   test("compiled publications expose conditional fields and study status", async ({ page }) => {
@@ -615,7 +646,7 @@ test.describe("guided upload workflow", () => {
     await expect(page.getByText("End year must not be earlier than the start year.", { exact: true })).toHaveCount(0);
     await page.locator("#compiled-volume").fill("1");
 
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Add study details" }).click();
     await expect(page.getByRole("heading", { name: "Study details" })).toBeVisible();
     await expect(page.getByText("Study 1", { exact: true })).toBeVisible();
     const studyAuthorsField = page.locator('[data-upload-field$=".authors"]');
@@ -646,26 +677,26 @@ test.describe("guided upload workflow", () => {
     await page.getByRole("button", { name: "Remove study" }).last().click();
     await expect(page.getByText("Study 2", { exact: true })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Classify studies" }).click();
     await expect(page.getByRole("heading", { name: "Study classification" })).toBeVisible();
     await page.getByLabel("Search or add topics").fill("waste");
     await expect(page.getByRole("option", { name: "Waste-material-based concrete paving blocks" })).toBeVisible();
     await page.getByLabel("Search or add topics").press("Enter");
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Upload documents" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue" })).toBeDisabled();
+    await page.getByRole("button", { name: "Add issue files" }).click();
+    await expect(page.getByRole("heading", { name: "Issue files" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Review upload" })).toBeDisabled();
     await page.getByLabel("Front and back cover PDF").setInputFiles({ name: "synergy-cover.pdf", mimeType: "application/pdf", buffer: createPdf(3) });
     await expect(page.getByRole("combobox", { name: "Front cover page" })).toHaveText("Page 1");
     await expect(page.getByRole("combobox", { name: "Back cover page" })).toHaveText("Page 3");
     await page.getByRole("combobox", { name: "Back cover page" }).click();
     await page.getByRole("option", { name: "Page 1", exact: true }).click();
-    await expect(page.getByText("Front and back covers must use different PDF pages.", { exact: true })).toHaveCount(2);
+    await expect(page.getByText("Front and back covers must use different PDF pages.", { exact: true })).toHaveCount(1);
     await page.getByRole("combobox", { name: "Back cover page" }).click();
     await page.getByRole("option", { name: "Page 2", exact: true }).click();
     await expect(page.getByText("Front and back covers must use different PDF pages.", { exact: true })).toHaveCount(0);
     await page.getByLabel("Study 1 file").setInputFiles({ name: "study.pdf", mimeType: "application/pdf", buffer: createPdf(2) });
     await prepareVisiblePdfs(page);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Review upload" }).click();
     await expect(page.getByRole("heading", { name: "Review your publication" })).toBeVisible();
     await expect(page.locator(".peas-upload-review__row").filter({ hasText: "Study authors" })).toContainText("Student research study");
     await expect(page.locator(".peas-upload-review__row").filter({ has: page.getByText("Studies", { exact: true }) })).toContainText("1 PDF prepared");
@@ -676,17 +707,17 @@ test.describe("guided upload workflow", () => {
     await page.goto("/admin/Components/upload_document.html");
     await waitForWorkspace(page);
     await expect(page.getByRole("heading", { name: "Upload a paper" })).toBeVisible();
-    const toggle = page.locator("summary").filter({ hasText: "Journal issue upload" });
-    const issue = page.getByRole("button", { name: "Upload a journal issue" });
+    const menu = page.getByRole("button", { name: "Change upload type" });
+    const issue = page.getByRole("menuitem", { name: "Upload an issue from separate files" });
     await expect(issue).toBeHidden();
-    await toggle.focus();
+    await menu.focus();
     await page.keyboard.press("Space");
     await expect(issue).toBeVisible();
-    await page.keyboard.press("Enter");
-    await expect(issue).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeFocused();
     await openGuidedIssue(page);
     await expect(page.locator("#compiled-start-year")).toBeVisible();
-    await page.getByRole("button", { name: "Back to paper upload" }).click();
+    await chooseUploadType(page, "Upload a paper");
     await expect(page.getByLabel("Document file", { exact: true })).toBeEnabled();
   });
 
@@ -718,7 +749,7 @@ test.describe("guided upload workflow", () => {
     await expect(chooseFiles).toBeVisible();
     expect((await drafts.boundingBox())!.y).toBeLessThan((await chooseFiles.boundingBox())!.y);
 
-    await drafts.getByText("Resume a draft", { exact: true }).click();
+    await drafts.getByText("Resume an upload", { exact: true }).click();
     await expect(drafts.getByText("Ready for document details")).toBeVisible();
     const filedReview = drafts.getByRole("button", { name: "Review PDF for filed-paper.pdf" });
     await expect(filedReview).toBeHidden();
@@ -787,21 +818,24 @@ async function prepareSingleDocument(page: Page, title: string) {
   await page.locator("#single-title").fill(title);
   await page.getByRole("combobox", { name: "Add author" }).click();
   await page.getByRole("option", { name: "Juan Dela Cruz" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("combobox", { name: "Publication month" }).click();
   await page.getByRole("option", { name: "August" }).click();
   await page.locator("#single-year").fill("2026");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Add classification" }).click();
   await page.locator("#single-topic-search").fill("waste");
   await expect(page.getByRole("option", { name: "Waste-material-based concrete paving blocks" })).toBeVisible();
   await page.locator("#single-topic-search").press("Enter");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Review upload" }).click();
   await expect(page.getByRole("heading", { name: "Review your document" })).toBeVisible();
 }
 
+async function chooseUploadType(page: Page, name: string) {
+  await page.getByRole("button", { name: "Change upload type" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
 async function openGuidedIssue(page: Page) {
-  await page.getByText("Journal issue upload", { exact: true }).click();
-  await page.getByRole("button", { name: "Upload a journal issue", exact: true }).click();
+  await chooseUploadType(page, "Upload an issue from separate files");
 }
 
 async function prepareCompiledPublication(page: Page) {
@@ -811,21 +845,21 @@ async function prepareCompiledPublication(page: Page) {
   await page.locator("#compiled-start-year").fill("2025");
   await page.locator("#compiled-end-year").fill("2026");
   await page.locator("#compiled-volume").fill("1");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Add study details" }).click();
   await page.getByLabel("Study title").fill("Compiled study");
   await page.getByRole("combobox", { name: "Add author" }).click();
   await page.getByRole("option", { name: "Juan Dela Cruz" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Classify studies" }).click();
   await page.getByLabel("Search or add topics").fill("waste");
   await expect(page.getByRole("option", { name: "Waste-material-based concrete paving blocks" })).toBeVisible();
   await page.getByLabel("Search or add topics").press("Enter");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Add issue files" }).click();
   await page.getByLabel("Front and back cover PDF").setInputFiles({ name: "cover.pdf", mimeType: "application/pdf", buffer: createPdf(2) });
   await expect(page.getByRole("combobox", { name: "Back cover page" })).toHaveText("Page 2");
   await page.getByLabel("Foreword file").setInputFiles({ name: "foreword.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 test") });
   await page.getByLabel("Study 1 file").setInputFiles({ name: "study.pdf", mimeType: "application/pdf", buffer: createPdf(2) });
   await prepareVisiblePdfs(page);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Review upload" }).click();
   await expect(page.getByRole("heading", { name: "Review your publication" })).toBeVisible();
 }
 
@@ -837,9 +871,29 @@ async function fulfillPreparedUpload(page:Page,route:Route,filePath="/storage/te
   mockJobs.get(page)!.set(id,{id,state:"ready",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),components:names.map(name=>({name,state:"ready",pages:pageCount,firstPage:1,lastPage:pageCount,size:100,sha256:"fixture"})),review:{completeness:"unchecked",remarks:"",holdReason:"",issueKind:"none",layoutReviewed:false},error:null,result});
   await route.fulfill({json:result});
 }
-async function startSingleDetails(page:Page){await page.getByLabel("Document file",{exact:true}).setInputFiles({name:"abstract-fixture.pdf",mimeType:"application/pdf",buffer:createPdf(2)});await prepareVisiblePdfs(page);await page.getByRole("button",{name:"Continue",exact:true}).click();}
-async function prepareVisiblePdfs(page:Page){while(await page.getByRole("button",{name:"Prepare and preview PDFs",exact:true}).count()){await page.getByRole("button",{name:"Prepare and preview PDFs",exact:true}).first().click();await expect(page.getByRole("button",{name:"Preparing PDFs…",exact:true})).toHaveCount(0);}}
-async function advanceSingleReview(page:Page){for(let i=0;i<4;i++)await page.getByRole("button",{name:"Continue",exact:true}).click();}
+async function startSingleDetails(page: Page) {
+  await page.getByLabel("Document file", { exact: true }).setInputFiles({ name: "abstract-fixture.pdf", mimeType: "application/pdf", buffer: createPdf() });
+  await prepareVisiblePdfs(page);
+  await page.getByRole("button", { name: "Add document details" }).click();
+}
+
+async function prepareVisiblePdfs(page: Page) {
+  const prepare = page.getByRole("button", { name: /^Prepare (?:PDF|cover PDF|foreword PDF|study \d+ PDF)$/ });
+  while (await prepare.count()) {
+    const count = await prepare.count();
+    await prepare.first().click();
+    await expect(prepare).toHaveCount(count - 1);
+    await expect(page.getByText("Starting PDF preparation…", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Preparing PDF…", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Uploading source files…", { exact: true })).toHaveCount(0);
+  }
+}
+
+async function advanceSingleReview(page: Page) {
+  for (const name of ["Add document details", "Add classification", "Review upload"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+  }
+}
 
 async function mockUploadApis(page: Page, reviewStatus: "approved" | "pending_review" = "pending_review") {
     mockJobs.set(page,new Map());

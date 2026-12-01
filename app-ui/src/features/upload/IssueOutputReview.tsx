@@ -48,11 +48,12 @@ export function StartIssueCorrection({ id }: { id: number }) {
   );
 }
 export function IssueOutputReview(
-  { id, busy, run, onReviewed, revisionBatchId, refreshKey = 0 }: {
+  { id, busy, run, onReviewed, onReviewStatusChange, revisionBatchId, refreshKey = 0 }: {
     id: number;
     busy: boolean;
     run: (fn: () => Promise<void>, label?: string) => Promise<void>;
     onReviewed?: () => void;
+    onReviewStatusChange?: (reviewedId: number | null) => void;
     revisionBatchId?: string;
     refreshKey?: number;
   },
@@ -72,6 +73,9 @@ export function IssueOutputReview(
   const error = saved.error || previewError;
   const [previewVersion, setPreviewVersion] = useState(0);
   useEffect(() => {
+    onReviewStatusChange?.(!loading && !lookupFailed && output?.reviewed ? id : null);
+  }, [id, loading, lookupFailed, onReviewStatusChange, output?.reviewed]);
+  useEffect(() => {
     setSeen(false);
     setConfirmed(false);
     setError("");
@@ -89,6 +93,7 @@ export function IssueOutputReview(
         private.
       </p>
       <Button
+        variant={output ? "outline" : "default"}
         disabled={busy || loading || !!pending}
         onClick={() =>
           void run(async () => {

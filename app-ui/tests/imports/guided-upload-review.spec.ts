@@ -16,7 +16,7 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
     r.request().method() === "POST"
   );
   await page.getByRole("button", {
-    name: "Prepare and preview PDFs",
+    name: "Prepare PDF",
     exact: true,
   }).click();
   const result = await (await prepared).json();
@@ -27,6 +27,7 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Review page 1", exact: true }))
     .toBeVisible();
+  await review.getByText("Internal review and publication holds", { exact: true }).click();
   await review.getByRole("combobox", { name: "Completeness", exact: true })
     .selectOption(
       "missing_sections",
@@ -62,14 +63,14 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
         document.querySelector(".peas-file-review"),
       )).violations.filter((v: any) =>
         ["serious", "critical"].includes(v.impact)
-      ).map((v: any) => v.id)
+      ).map((v: any) => ({ id: v.id, targets: v.nodes.map((node: any) => node.target) }))
     );
     expect(critical).toEqual([]);
     await page.locator(".peas-file-review").screenshot({
       path: test.info().outputPath(`converted-review-${width}.png`),
     });
   }
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Add document details", exact: true }).click();
   await page.locator("#single-title").fill(
     "Guided fidelity review fixture",
   );
@@ -82,17 +83,16 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
     name: "Synthetic Browser Author",
     exact: true,
   }).click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("combobox", { name: "Publication month" }).click();
   await page.getByRole("option", { name: "January", exact: true }).click();
   await page.locator("#single-year").fill("2027");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Add classification", exact: true }).click();
   await page.getByRole("textbox", { name: "Search or add topics" }).fill(
     "Synthetic",
   );
   await page.getByRole("option", { name: "Synthetic education", exact: true })
     .click();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Review upload", exact: true }).click();
   const saved = page.waitForResponse((r) =>
     new URL(r.url()).pathname === "/api/documents" &&
     r.request().method() === "POST"
@@ -155,6 +155,44 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
   await anonymous.close();
 });
 
+test("a skipped printed page number in one source can be verified and flagged after stitching", async ({ page }) => {
+  await page.goto("/admin/Components/upload_document.html");
+  const input = page.getByLabel("Document file", { exact: true });
+  await expect(input).toBeEnabled();
+  await input.setInputFiles(["front.pdf", "page-number-gap.pdf"].map(name => path.join(artifacts!, name)));
+  const prepared = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/content/upload" && response.request().method() === "POST"
+  );
+  await page.getByRole("button", { name: "Prepare PDF", exact: true }).click();
+  const { uploadJobId } = await (await prepared).json();
+  const review = page.getByRole("region", { name: "Converted PDF review" });
+  await expect(review.getByText("The preview counts physical PDF pages. Printed page numbers may differ.")).toBeVisible();
+  const pageNumber = review.getByRole("spinbutton", { name: "Page number", exact: true });
+  const renderedPage = review.locator(".textLayer");
+  await review.getByRole("button", { name: /^Review page 4\b/ }).click();
+  await expect(pageNumber).toHaveValue("4");
+  await expect(renderedPage).toContainText("Printed page 4");
+
+  await review.getByLabel("PDF preview").selectOption({ label: "page-number-gap.pdf (3 pages)" });
+  await expect(review.getByText(/This file occupies pages 2–4 in the assembled PDF/)).toBeVisible();
+  await review.getByRole("button", { name: /^Review page 2\b/ }).click();
+  await expect(renderedPage).toContainText("Printed page 2");
+  await review.getByRole("button", { name: /^Review page 3\b/ }).click();
+  await expect(renderedPage).toContainText("Printed page 4");
+
+  await review.getByText("Internal review and publication holds", { exact: true }).click();
+  const remarks = "page-number-gap.pdf, PDF page 3 (assembled page 4): printed 4 after printed 2.";
+  const holdReason = "Verify the jump from printed page 2 to 4 before publication.";
+  await review.getByLabel("Observation label").selectOption("source_error");
+  await review.getByLabel("Internal remarks").fill(remarks);
+  await review.getByLabel("Publication hold reason").fill(holdReason);
+  await review.getByRole("button", { name: "Save internal review", exact: true }).click();
+  await expect(review.getByText(/Internal review saved/)).toBeVisible();
+  const job = await (await page.request.get(`/api/content/upload/jobs/${uploadJobId}`)).json();
+  expect(job.result.metadata.pageCount).toBe(4);
+  expect(job.review).toMatchObject({ issueKind: "source_error", remarks, holdReason });
+});
+
 test("switching to an issue or batch preserves the selected paper", async ({ page }) => {
   await page.goto("/admin/Components/upload_document.html");
   const file = page.getByLabel("Document file", { exact: true });
@@ -162,13 +200,14 @@ test("switching to an issue or batch preserves the selected paper", async ({ pag
   await file.setInputFiles(path.join(artifacts!, "front.pdf"));
   const order = page.getByRole("list", { name: "Document file reading order" });
   for (const [task, heading] of [
-    ["Upload a journal issue", "1. Select the issue PDF"],
+    ["Upload a complete issue PDF", "Select the issue PDF"],
     ["Import a batch", "Import a batch"],
   ]) {
-    await page.getByText("Journal issue or batch", { exact: true }).click();
-    await page.getByRole("button", { name: task, exact: true }).click();
+    await page.getByRole("button", { name: "Change upload type" }).click();
+    await page.getByRole("menuitem", { name: task, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Back to guided upload" }).click();
+    await page.getByRole("button", { name: "Change upload type" }).click();
+    await page.getByRole("menuitem", { name: "Upload a paper", exact: true }).click();
     await expect(order).toContainText("front.pdf");
   }
 });
@@ -178,7 +217,7 @@ test("immediate reload restores the latest reading order", async ({ page }) => {
   const file = page.getByLabel("Document file", { exact: true });
   await expect(file).toBeEnabled();
   await file.setInputFiles(["front.pdf", "appendix.pdf"].map(name => path.join(artifacts!, name)));
-  await expect(page.getByText("File order saved on this device.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Draft saved on this device", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Move appendix.pdf up" }).click();
   page.once("dialog", dialog => dialog.accept());
   await page.reload();

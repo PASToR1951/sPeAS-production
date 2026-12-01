@@ -68,7 +68,7 @@ export function PeasFileDropzone({
         {!required ? <small>Optional</small> : null}
       </span>
       <div
-        className={cn("peas-file-dropzone", dragging && "is-dragging", disabled && "is-disabled")}
+        className={cn("peas-file-dropzone", files.length && onFilesChange && "has-file-list", dragging && "is-dragging", disabled && "is-disabled")}
         onDragOver={(event) => {
           event.preventDefault();
           if (!disabled) setDragging(true);
@@ -95,21 +95,21 @@ export function PeasFileDropzone({
         />
         <button type="button" disabled={disabled} aria-invalid={error || (rejected && !files.length) ? true : undefined} aria-describedby={describedBy} onClick={() => inputRef.current?.click()}>
           <span className="peas-file-dropzone__icon">
-            {file ? <FileText aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}
+            {file && !onFilesChange ? <FileText aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}
           </span>
           <span className="peas-file-dropzone__copy">
-            <strong>{file ? `${error ? "Rejected: " : ""}${file.name}` : "Choose file or drag it here"}</strong>
-            {file ? <span>{formatFileSize(file.size)}{onFilesChange ? " · Choose more files to add to this PDF" : ""}</span> : null}
+            <strong>{file && !onFilesChange ? file.name : file ? "Add more files" : onFilesChange ? "Choose files" : "Choose file"}</strong>
+            {file ? !onFilesChange ? <span>{formatFileSize(file.size)} · Choose to replace</span> : null : <span>Or drag {onFilesChange ? "files" : "a file"} here</span>}
           </span>
         </button>
-        {file ? (
+        {file && !onFilesChange ? (
           <PeasIconButton
             label={`Remove ${label}`}
             tooltip="Remove file"
             variant="ghost"
             className="peas-file-dropzone__remove"
             disabled={disabled}
-            onClick={() => onFilesChange ? onFilesChange([]) : onFileChange?.(null)}
+            onClick={() => onFileChange?.(null)}
           >
             <X aria-hidden="true" />
           </PeasIconButton>

@@ -12,8 +12,8 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/admin/Components/upload_document.html");
-  await page.getByText("Journal issue or batch", { exact: true }).click();
-  await page.getByRole("button", { name: "Upload a journal issue", exact: true }).click();
+  await page.getByRole("button", { name: "Change upload type" }).click();
+  await page.getByRole("menuitem", { name: "Upload a complete issue PDF", exact: true }).click();
   await page.getByText("Have separate paper files?", { exact: true }).click();
   await page.getByRole("radio", {
     name: "Upload separate research papers",
@@ -28,10 +28,10 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
     await page.getByLabel(`Source role for ${name}`, { exact: true })
       .selectOption("front_matter");
   }
-  await page.getByRole("button", { name: "Stage selected files", exact: true })
+  await page.getByRole("button", { name: "Save source files privately", exact: true })
     .click();
-  await expect(page.getByLabel("Paper to prepare", { exact: true }))
-    .toBeVisible();
+  await expect(page.getByRole("heading", { name: "Issue details, covers and foreword" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Source files", exact: true }).click();
   const mapping = page.locator("details").filter({
     has: page.locator("summary", { hasText: "Optional catalog mapping" }),
   });
@@ -67,14 +67,12 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
   for (const name of ["covers", "front"]) {
     expect(batch.items.some((i) => i.metadata.title === name)).toBe(false);
   }
-  const collection = page.locator("details").filter({
-    has: page.locator("summary", {
-      hasText: "Collection metadata, covers and foreword",
-    }),
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Issue details", exact: true }).click();
+  const collection = page.locator("section.peas-preparation-surface").filter({
+    has: page.getByRole("heading", { name: "Issue details, covers and foreword", exact: true }),
   });
-  await collection.locator("summary").click();
-  await collection.getByLabel("startYear", { exact: true }).fill("2022");
-  await collection.getByLabel("endYear", { exact: true }).fill("2023");
+  await collection.getByLabel("Start year", { exact: true }).fill("2022");
+  await collection.getByLabel("End year", { exact: true }).fill("2023");
   await collection.getByLabel("Cover PDF", { exact: true }).selectOption({
     label: "covers.pdf",
   });
@@ -102,7 +100,6 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
   await expect.poll(async () => (await getBatch()).collection?.reviewed).toBe(
     true,
   );
-  await collection.locator("summary").click();
   for (
     const [title, component, pages, type, date] of [
       ["Catalog thesis", "body.pdf", 3, "THESIS", "2019-06"],
@@ -111,6 +108,7 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
   ) {
     batch = await getBatch();
     const item = batch.items.find((i) => i.metadata.title === title)!;
+    await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Prepare and review papers", exact: true }).click();
     await page.getByLabel("Paper to prepare", { exact: true }).selectOption(
       item.id,
     );
@@ -174,22 +172,15 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
     );
     await page.getByRole("button", { name: "Mark paper ready", exact: true })
       .click();
+    await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Save privately", exact: true }).click();
     await page.getByRole("button", {
-      name: "Commit reviewed papers privately",
+      name: "Save reviewed papers privately",
       exact: true,
     }).click();
-    await expect(page.getByText(/Saved document \d+ privately/)).toBeVisible();
+    await expect(page.getByText(/Saved \d+ papers? privately/)).toBeVisible();
     if (title === "Catalog thesis") {
-      await page.getByRole("checkbox", {
-        name:
-          "I approve publishing 2 included papers and this compiled volume.",
-      }).check();
-      await expect(
-        page.getByRole("button", {
-          name: "Publish approved papers",
-          exact: true,
-        }),
-      ).toBeDisabled();
+      await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Review issue and publish", exact: true }).click();
+      await expect(page.getByText("Save all included papers privately before publishing.")).toBeVisible();
       const pending = await getBatch();
       const anonymous = await page.context().browser()!.newContext({
         storageState: { cookies: [], origins: [] },
@@ -202,6 +193,7 @@ test("I02/I03/I05/M01/R07 compiled catalog, missing manuscripts, cover and forew
       await anonymous.close();
     }
   }
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Review issue and publish", exact: true }).click();
   const completeReview = page.getByRole("region", {
     name: "Complete issue review",
     exact: true,

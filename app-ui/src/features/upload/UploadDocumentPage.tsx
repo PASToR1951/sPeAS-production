@@ -1,6 +1,6 @@
 import { DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_MAX_FILES, documentExtension, isSupportedDocument } from "../../../../shared/documentFormats";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
-import { Check, CheckCircle2, ChevronLeft, ChevronRight, Plus, RefreshCw, Save, ShieldCheck, Trash2, UploadCloud, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
 import { getDocument as getPdfDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { ApiError, apiFetch, getErrorMessage } from "../../lib/api/http";
@@ -29,6 +29,7 @@ import { PeasToaster, toast } from "../../components/ui/toast";
 import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { useAdminIdentity } from "../../components/layout/AdminLayout";
 import { Button } from "../../components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../components/ui/dropdown-menu";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
@@ -56,8 +57,9 @@ import {
 } from "./uploadDraftRecovery";
 
 import { AbstractSourceReview } from "./AbstractSourceReview";
-import { UploadFileReview, UploadReviewQueue, SavedUploadReview, ConversionProgress } from "./UploadFileReview";
+import { UploadFileReview, UploadReviewQueue } from "./UploadFileReview";
 import type { UploadJob } from "../../../../shared/uploadReview";
+import "../../styles/admin-upload.css";
 
 type UploadMode = "single" | "compiled";
 type UploadStep = 1 | 2 | 3 | 4 | 5;
@@ -191,8 +193,19 @@ const initialCompiledForm: CompiledFormState = {
   sections: [createResearchSection()],
 };
 
-const singleSteps = ["Select and review files", "Document details", "Publication date", "Classification", "Review"] as const;
-const compiledSteps = ["Publication details", "Study details", "Study classification", "Upload documents", "Review"] as const;
+const singleSteps = [
+  { id: 1, label: "Files and PDF preview", action: "Add document details" },
+  { id: 2, label: "Document details", action: "Add classification" },
+  { id: 4, label: "Classification", action: "Review upload" },
+  { id: 5, label: "Review and save", action: "" },
+] as const;
+const compiledSteps = [
+  { id: 1, label: "Issue details", action: "Add study details" },
+  { id: 2, label: "Study details", action: "Classify studies" },
+  { id: 3, label: "Study classification", action: "Add issue files" },
+  { id: 4, label: "Issue files", action: "Review upload" },
+  { id: 5, label: "Review and save", action: "" },
+] as const;
 const FINAL_UPLOAD_STEP: UploadStep = 5;
 
 export function UploadDocumentPage() {
@@ -205,11 +218,14 @@ export function UploadDocumentPage() {
   const batchIds = useRef<Partial<Record<ImportMode, string | null>>>(initialPreparation ? { [initialPreparation]: entry.get("import_batch") } : {});
   const [showWorkspaceHistory, setShowWorkspaceHistory] = useState(false);
   const [reviewId, setReviewId] = useState(() => entry.get("upload_review"));
-  const { role, userId } = useAdminIdentity();
+  const { userId } = useAdminIdentity();
   const isPublisher = false;
   const [mode, setMode] = useState<UploadMode>(entry.get("guided") === "issue" ? "compiled" : "single");
   const [step, setStep] = useState<UploadStep>(1);
   const stepsByMode = useRef<Record<UploadMode, UploadStep>>({ single: 1, compiled: 1 });
+  const focusTarget = useRef(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const [preparingPdf, setPreparingPdf] = useState(false);
   const [singleForm, setSingleForm] = useState<SingleFormState>(initialSingleForm);
   const [compiledForm, setCompiledForm] = useState<CompiledFormState>(initialCompiledForm);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -287,6 +303,8 @@ export function UploadDocumentPage() {
         const explicitMode = entry.get("guided") === "issue" ? "compiled" : entry.get("guided") === "paper" ? "single" : null;
         const restoredMode = explicitMode ?? draft.mode;
         stepsByMode.current = { single: 1, compiled: 1, ...draft.stepsByMode, [draft.mode]: draft.step };
+        // Step 3 used to be a separate publication-date screen for papers.
+        if (stepsByMode.current.single === 3) stepsByMode.current.single = 2;
         const restoredStep = stepsByMode.current[restoredMode];
         setMode(restoredMode);
         setStep(restoredStep);
@@ -358,8 +376,9 @@ export function UploadDocumentPage() {
     };
   }, [extractionSession, extractionRefreshToken]);
 
-  const busy = Boolean(submissionProgress) || Boolean(extractionSession);
-  const steps: readonly string[] = mode === "single" ? singleSteps : compiledSteps;
+  const busy = Boolean(submissionProgress) || Boolean(extractionSession) || preparingPdf;
+  const steps = mode === "single" ? singleSteps : compiledSteps;
+  const stepIndex = steps.findIndex((item) => item.id === step);
   const dirty = useMemo(() => isSingleFormDirty(singleForm) || isCompiledFormDirty(compiledForm), [compiledForm, singleForm]);
 
   useLayoutEffect(() => {
@@ -461,7 +480,8 @@ export function UploadDocumentPage() {
     const focusKey = pendingFocusKey;
     setPendingFocusKey(null);
     window.requestAnimationFrame(() => {
-      const element = document.querySelector<HTMLElement>(`[data-upload-field="${focusKey}"] input, [data-upload-field="${focusKey}"] textarea, [data-upload-field="${focusKey}"] button`);
+      const element = Array.from(mainRef.current?.querySelectorAll<HTMLElement>(`[data-upload-field="${focusKey}"] input, [data-upload-field="${focusKey}"] textarea, [data-upload-field="${focusKey}"] button`) ?? [])
+        .find((control) => control.getClientRects().length && !control.matches(":disabled, [type=file]"));
       element?.focus();
     });
   }, [pendingFocusKey, step]);
@@ -506,6 +526,7 @@ export function UploadDocumentPage() {
   }
 
   function continueWorkflow() {
+    if (busy || !draftReady) return;
     const nextErrors = mode === "single"
       ? validateSingleStep(singleForm, step, !isPublisher)
       : validateCompiledStep(compiledForm, step, !isPublisher);
@@ -515,20 +536,19 @@ export function UploadDocumentPage() {
       setPendingFocusKey(Object.keys(nextErrors)[0] ?? null);
       return;
     }
-    setDraftStatus("saving");
-    setStep((current) => Math.min(FINAL_UPLOAD_STEP, current + 1) as UploadStep);
+    focusTarget.current = true;
+    setStep(steps[stepIndex + 1]?.id ?? FINAL_UPLOAD_STEP);
     setPendingFocusKey(null);
   }
 
   function goBack() {
-    if (!busy) {
-      setStep((current) => Math.max(1, current - 1) as UploadStep);
-      setPendingFocusKey(null);
-    }
+    const previous = steps[stepIndex - 1];
+    if (previous) editStep(previous.id);
   }
 
   function editStep(target: UploadStep) {
-    if (!busy) {
+    if (!busy && target !== step) {
+      focusTarget.current = true;
       setStep(target);
       setErrors({});
       setSubmissionError(null);
@@ -859,7 +879,20 @@ export function UploadDocumentPage() {
   const activeWorkspace = preparationFeatures.imports ? preparationMode : null;
   const checkingWorkspace = Boolean(preparationMode && !preparationFeatures.loaded);
   const workspaceUnavailable = Boolean(preparationMode && preparationFeatures.loaded && !preparationFeatures.imports);
-  const fileSaveMessage = draftStatus === "saving" ? "Saving latest changes…" : draftStatus === "saved" && draftFilesIncluded && !draftChangesMissing ? "File order saved on this device." : "";
+
+  useLayoutEffect(() => {
+    if (checkingWorkspace || pendingFocusKey || (!focusTarget.current && !receipt && !extractionSession)) return;
+    focusTarget.current = false;
+    const heading = mainRef.current?.querySelector<HTMLElement>(
+      activeWorkspace ? ":not([hidden]) > .peas-preparation h2" : ".peas-upload-main h2",
+    );
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      const stepNavigation = !activeWorkspace && !receipt && !extractionSession ? mainRef.current?.querySelector(".peas-upload-steps") : null;
+      (stepNavigation ?? heading).scrollIntoView({ block: "start" });
+    }
+  }, [step, mode, activeWorkspace, checkingWorkspace, pendingFocusKey, receipt, extractionSession]);
 
   function markSourceChange() {
     saveSourcesImmediately.current = true;
@@ -883,7 +916,8 @@ export function UploadDocumentPage() {
   }
 
   function openWorkspace(workspace: ImportMode, showHistory = false) {
-    if (busy) return;
+    if (busy || workspace === activeWorkspace && !showHistory) return;
+    focusTarget.current = true;
     setShowWorkspaceHistory(showHistory);
     setReviewId(null);
     setOpenedWorkspaces((current) => current.includes(workspace) ? current : [...current, workspace]);
@@ -893,6 +927,7 @@ export function UploadDocumentPage() {
 
   function openGuided(nextMode: UploadMode) {
     if (busy) return;
+    if (nextMode !== mode || preparationMode) focusTarget.current = true;
     changeMode(nextMode);
     setReviewId(null);
     setPreparationMode(null);
@@ -913,41 +948,37 @@ export function UploadDocumentPage() {
 
   const fileStep = (mode === "single" && step === 1) || (mode === "compiled" && step === 4);
   const fileStepError = fileStep ? Object.values(mode === "single" ? validateSingleStep(singleForm, step, !isPublisher) : validateCompiledStep(compiledForm, step, !isPublisher))[0] : undefined;
-  const actionHint = fileStepError && Object.values(errors).includes(fileStepError)
-    ? "Check the highlighted fields before continuing."
-    : fileStepError
-    ?? (step === FINAL_UPLOAD_STEP
-      ? "This creates a private repository record for review. Publication is a separate approval."
-      : fileStep
-        ? `Next: ${steps[step].toLowerCase()}. PDF preparation and internal review stay private.`
-        : `Next: ${steps[step].toLowerCase()}.`);
+  const actionHint = step === FINAL_UPLOAD_STEP
+    ? "This saves a private record. You can approve publication separately."
+    : mode === "compiled" && !Object.values(errors).includes(fileStepError ?? "") ? fileStepError : undefined;
 
   return (
-    <main className="peas-admin-island peas-upload-page">
+    <main className="peas-admin-island peas-upload-page" ref={mainRef}>
       <PeasToaster />
       <AdminPageHeader
-        title={activeWorkspace ? "Upload Document" : mode === "single" ? "Upload a paper" : "Guided journal issue upload"}
-        actions={!preparationFeatures.loaded ? undefined : activeWorkspace
-          ? <Button type="button" variant="outline" disabled={busy} onClick={() => openGuided(mode)}>Back to guided upload</Button>
-          : mode === "compiled"
-            ? <Button type="button" variant="outline" disabled={busy} onClick={() => openGuided("single")}>Back to paper upload</Button>
-            : <details className="peas-upload-task-options">
-                <summary>
-                  <span>{preparationFeatures.imports ? "Journal issue or batch" : "Journal issue upload"}</span>
-                  <span className="peas-ui-switch" aria-hidden="true">
-                    <span className="peas-ui-switch-thumb" />
-                  </span>
-                </summary>
-                <div className="peas-preparation-actions">
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => preparationFeatures.imports ? openWorkspace("compiled") : openGuided("compiled")}>Upload a journal issue</Button>
-                  {preparationFeatures.imports ? <Button type="button" variant="outline" disabled={busy} onClick={() => openWorkspace("batch")}>Import a batch</Button> : null}
-                </div>
-              </details>}
+        title={activeWorkspace ? "Upload documents" : mode === "single" ? "Upload a paper" : "Upload an issue from separate files"}
+        actions={preparationFeatures.loaded ? <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="outline" disabled={busy || !draftReady}>Change upload type <ChevronDown aria-hidden="true" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="peas-upload-type-menu" onCloseAutoFocus={(event) => {
+            if (focusTarget.current || mainRef.current?.contains(document.activeElement) && document.activeElement?.matches("h2")) event.preventDefault();
+          }}>
+            <DropdownMenuItem onSelect={() => openGuided("single")}>Upload a paper</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => openGuided("compiled")}>Upload an issue from separate files</DropdownMenuItem>
+            {preparationFeatures.imports ? <>
+              <DropdownMenuItem onSelect={() => openWorkspace("compiled")}>Upload a complete issue PDF</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openWorkspace("single")}>Prepare a paper with advanced controls</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => openWorkspace("batch")}>Import a batch</DropdownMenuItem>
+            </> : null}
+          </DropdownMenuContent>
+        </DropdownMenu> : undefined}
       />
 
       {preparationFeatures.imports ? openedWorkspaces.map((workspace) => (
-        <div key={workspace} hidden={activeWorkspace !== workspace}>
+        <div className="peas-preparation-shell" key={workspace} hidden={activeWorkspace !== workspace}>
           <ImportPreparationWorkspace
+            adminUpload
             initialMode={workspace}
             initialBatchId={batchIds.current[workspace]}
             showSavedWorkspaces={workspace === "single" && showWorkspaceHistory}
@@ -967,7 +998,7 @@ export function UploadDocumentPage() {
         {draftReady && (dirty || draftRecovered || draftStatus === "error" || extractionSession) && !receipt ? (
           <UploadDraftStatus status={draftStatus} recovered={draftRecovered} changesMissing={draftChangesMissing} savedAt={draftSavedAt} filesIncluded={draftFilesIncluded} disabled={busy} onDiscard={() => void discardRecoveryDraft()} />
         ) : null}
-        {reviewId || !busy ? (
+        {!receipt && !extractionSession ? (
           <UploadReviewQueue
             reviewId={reviewId}
             disabled={busy || !draftReady}
@@ -978,43 +1009,43 @@ export function UploadDocumentPage() {
 
         <section className="peas-upload-main">
           {receipt?.type === mode ? (
-            <CompletionPanel receipt={receipt} isPublisher={isPublisher} onUploadAnother={() => { setReceipt(null); setStep(1); setErrors({}); setSubmissionError(null); }} />
+            <CompletionPanel receipt={receipt} isPublisher={isPublisher} onUploadAnother={() => { focusTarget.current = true; setReceipt(null); setStep(1); setErrors({}); setSubmissionError(null); }} />
+          ) : extractionSession ? (
+            <AbstractExtractionPanel session={extractionSession} items={extractionItems} drafts={abstractDrafts} manualEntryTargets={manualEntryTargets} manualFallbackAvailable={manualFallbackAvailable} pollError={extractionPollError} actionKey={abstractActionKey} publishing={publishingExtraction} publicationError={publicationError} onDraftChange={(key, value) => setAbstractDrafts((current) => ({ ...current, [key]: value }))} onManualEntry={(key) => setManualEntryTargets((current) => ({ ...current, [key]: true }))} onKeepWaiting={keepWaitingForExtraction} onConfirm={confirmAbstract} onRetryPoll={() => setExtractionRefreshToken((value) => value + 1)} onRetryPublication={retryPublication} diagnostics={diagnostics} onRetryExtraction={retryExtraction} onSaveForLater={() => void saveReviewAndStartAnother()} />
           ) : (
             <>
-              <UploadProgress mode={mode} step={step} steps={steps} busy={busy} onStepChange={editStep} />
-              <form key={mode} className="peas-upload-form" onSubmit={mode === "single" ? handleSingleSubmit : handleCompiledSubmit} noValidate>
+              <UploadProgress stepIndex={stepIndex} steps={steps} busy={busy || !draftReady} onStepChange={editStep} />
+              <form key={mode} className="peas-upload-form" onSubmit={(event) => {
+                if (step !== FINAL_UPLOAD_STEP || busy || !draftReady) {
+                  event.preventDefault();
+                  return;
+                }
+                void (mode === "single" ? handleSingleSubmit(event) : handleCompiledSubmit(event));
+              }} noValidate>
                 {mode === "single" ? (
-                  <SingleDocumentForm form={singleForm} step={step} errors={errors} busy={busy || !draftReady} fileSaveMessage={fileSaveMessage} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
+                  <SingleDocumentForm form={singleForm} step={step} errors={errors} busy={busy || !draftReady} onPreparing={setPreparingPdf} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
                     if (value.file !== singleForm.file || value.additionalFiles !== singleForm.additionalFiles) markSourceChange();
                     prepareUploadDraftFiles(value);
                     setSingleForm(value);
                   }} onError={markError} />
                 ) : (
-                  <CompiledDocumentForm form={compiledForm} step={step} errors={errors} busy={busy || !draftReady} fileSaveMessage={fileSaveMessage} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
+                  <CompiledDocumentForm form={compiledForm} step={step} errors={errors} busy={busy || !draftReady} onPreparing={setPreparingPdf} focusKey={pendingFocusKey} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
                     if (value.coverFile !== compiledForm.coverFile || value.forewordFile !== compiledForm.forewordFile || value.forewordAdditionalFiles !== compiledForm.forewordAdditionalFiles || value.sections.some((section, index) => section.file !== compiledForm.sections[index]?.file || section.additionalFiles !== compiledForm.sections[index]?.additionalFiles)) markSourceChange();
                     prepareUploadDraftFiles(value);
                     setCompiledForm(value);
                   }} onError={markError} />
                 )}
                 {submissionError ? <SubmissionError message={submissionError} /> : null}
-                {extractionSession ? (
-                  <AbstractExtractionPanel session={extractionSession} items={extractionItems} drafts={abstractDrafts} manualEntryTargets={manualEntryTargets} manualFallbackAvailable={manualFallbackAvailable} pollError={extractionPollError} actionKey={abstractActionKey} publishing={publishingExtraction} publicationError={publicationError} onDraftChange={(key, value) => setAbstractDrafts((current) => ({ ...current, [key]: value }))} onManualEntry={(key) => setManualEntryTargets((current) => ({ ...current, [key]: true }))} onKeepWaiting={keepWaitingForExtraction} onConfirm={confirmAbstract} onRetryPoll={() => setExtractionRefreshToken((value) => value + 1)} onRetryPublication={retryPublication} diagnostics={diagnostics} onRetryExtraction={retryExtraction} onSaveForLater={() => void saveReviewAndStartAnother()} />
-                ) : (
-                  <UploadActions step={step} busy={busy || !draftReady} progress={submissionProgress} hint={actionHint} continueDisabled={Boolean(fileStepError)} onBack={goBack} onContinue={continueWorkflow} />
-                )}
+                {mode !== "single" || step !== 1 || !fileStepError ? <UploadActions step={step} action={steps[stepIndex]?.action} busy={busy || !draftReady} progress={submissionProgress} hint={actionHint} continueDisabled={Boolean(fileStepError)} onBack={goBack} onContinue={continueWorkflow} /> : null}
               </form>
             </>
           )}
         </section>
         {!receipt && !busy && mode === "single" && step === 1 ? (
           <details className="peas-upload-review-queue">
-            <summary>Paper tools</summary>
+            <summary>Paper upload options</summary>
             <label className="peas-preparation-check"><input type="checkbox" checked={reuseMetadata} onChange={(event) => setReuseMetadata(event.target.checked)} /> Reuse date, category, authors and classification for the next paper</label>
-            {preparationFeatures.imports ? <Button type="button" variant="outline" onClick={() => openWorkspace("single")}>Open advanced paper preparation</Button> : null}
           </details>
-        ) : null}
-        {!receipt && !busy && mode === "compiled" && step === 1 && preparationFeatures.imports ? (
-          <p>Have one PDF containing the whole issue? <Button type="button" variant="outline" onClick={() => openWorkspace("compiled")}>Open issue workspace</Button></p>
         ) : null}
       </> : null}
     </main>
@@ -1022,55 +1053,40 @@ export function UploadDocumentPage() {
 }
 
 function UploadDraftStatus({ status, recovered, changesMissing, savedAt, filesIncluded, disabled, onDiscard }: { status: DraftPersistenceStatus; recovered: boolean; changesMissing: boolean; savedAt: number | null; filesIncluded: boolean; disabled: boolean; onDiscard: () => void }) {
-  const saving = status === "saving";
-  const failed = status === "error";
-  const title = failed ? "Draft recovery is unavailable" : saving ? "Saving latest changes…" : changesMissing ? "The latest file changes could not be recovered" : recovered ? "Your upload draft was recovered" : "This upload is protected";
-  const savedLabel = savedAt ? formatDraftSavedAt(savedAt) : "on this device";
-  const message = failed
-    ? "PeAS could not use browser storage. Keep this tab open and copy important text before leaving the page."
-    : saving
-      ? "Keep this tab open until the latest changes are saved on this device."
-      : !filesIncluded
-        ? `Form details were saved ${savedLabel}, but this browser could not preserve the selected files. Reattach any accepted files before submitting.`
-        : changesMissing
-          ? `Restored an earlier draft from ${savedLabel}. Check that every file is present and in reading order before preparing the PDF.`
-          : recovered
-          ? `Restored from ${savedLabel}. New changes and selected files continue to save automatically for seven days.`
-          : `Saved ${savedLabel}. Form details and selected files can be restored after a refresh or connection interruption.`;
+  const warning = status === "error" || changesMissing || !filesIncluded;
+  const title = status === "error" ? "Draft could not be saved on this device"
+    : changesMissing ? "An earlier draft was restored"
+    : !filesIncluded ? "Draft details saved without files"
+    : status === "saving" ? "Saving draft…"
+    : recovered ? "Draft restored on this device"
+    : "Draft saved on this device";
+  const message = status === "error" ? "Keep this tab open and copy important text before leaving."
+    : changesMissing ? "Check the selected files and reading order before preparing the PDF."
+    : !filesIncluded ? "Attach your source files again before continuing."
+    : recovered && savedAt ? `Saved ${formatDraftSavedAt(savedAt)}.` : undefined;
   return (
-    <section className={`peas-upload-draft-status${failed ? " is-error" : recovered ? " is-recovered" : ""}`} role="status" aria-live="polite">
-      <span className="peas-upload-draft-status__icon" aria-hidden="true">{recovered ? <ShieldCheck /> : <Save />}</span>
-      <div>
+    <section className={`peas-upload-draft-status${warning ? " is-error" : ""}`}>
+      <div role={warning ? "alert" : "status"}>
         <strong>{title}</strong>
-        <p>{message}</p>
+        {message ? <p>{message}</p> : null}
       </div>
       <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={onDiscard}>Discard draft</Button>
     </section>
   );
 }
 
-function UploadProgress({ mode, step, steps, busy, onStepChange }: { mode: UploadMode; step: UploadStep; steps: readonly string[]; busy: boolean; onStepChange: (step: UploadStep) => void }) {
-  const currentStepRef = useRef<HTMLLIElement | null>(null);
-  useEffect(() => {
-    currentStepRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [step]);
-  if (step === 1) return <p className="peas-upload-inline-hint">Step 1 of {steps.length}</p>;
+function UploadProgress({ stepIndex, steps, busy, onStepChange }: { stepIndex: number; steps: ReadonlyArray<{ id: UploadStep; label: string }>; busy: boolean; onStepChange: (step: UploadStep) => void }) {
   return (
-    <nav className="peas-upload-progress" aria-label={`${mode === "single" ? "Single document" : "Compiled publication"} steps`}>
-      <p>Step {step} of {steps.length}</p>
-      <ol>
-        {steps.slice(0, step).map((label, index) => {
-          const number = (index + 1) as UploadStep;
-          const complete = number < step;
-          return (
-            <li ref={number === step ? currentStepRef : undefined} className={number === step ? "is-current" : complete ? "is-complete" : ""} key={label}>
-              <button type="button" disabled={busy || number > step} aria-current={number === step ? "step" : undefined} onClick={() => onStepChange(number)}>
-                <span>{complete ? <Check aria-hidden="true" /> : number}</span>
-                <strong>{label}</strong>
-              </button>
-            </li>
-          );
-        })}
+    <nav className="peas-upload-steps" aria-label="Upload steps">
+      <p className="peas-upload-step-count">Step {stepIndex + 1} of {steps.length}</p>
+      <ol role="list">
+        {steps.map(({ id, label }, index) => (
+          <li key={id} aria-current={index === stepIndex ? "step" : undefined}>
+            {index < stepIndex
+              ? <button type="button" disabled={busy} onClick={() => onStepChange(id)}><Check aria-hidden="true" /> {label}</button>
+              : <span>{label}</span>}
+          </li>
+        ))}
       </ol>
     </nav>
   );
@@ -1084,35 +1100,36 @@ function GuidedDocumentPicker({ nonPdfConversion, ...props }: ComponentProps<typ
       : `PDF. ${GUIDED_PDF_WORKAROUND}`;
   return <PeasFileDropzone {...props}
     accept={nonPdfConversion ? DOCUMENT_ACCEPT : ".pdf,application/pdf"}
-    description={`${formats} Attach files in reading order to make one PDF. Up to ${DOCUMENT_MAX_FILES} files and 100 MB combined.`}
+    description={`${formats} Up to ${DOCUMENT_MAX_FILES} files and 100 MB total.`}
     selectionError={(file) => documentExtension(file.name) === "pdf" ? undefined : !isSupportedDocument(file.name) ? "Choose a supported document format." : nonPdfConversion ? undefined : nonPdfConversion === null ? "Wait for the format check or attach a PDF." : GUIDED_PDF_WORKAROUND}
   />;
 }
 
-function SingleDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { form: SingleFormState; step: UploadStep; errors: FieldErrors; busy: boolean; fileSaveMessage: string; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: SingleFormState) => void; onError: (key: string, error?: string) => void }) {
-  step = ({1:4,2:1,3:2,4:3,5:5} as const)[step];
+function SingleDocumentForm({ form, step, errors, busy, onPreparing, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { form: SingleFormState; step: UploadStep; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: SingleFormState) => void; onError: (key: string, error?: string) => void }) {
   const field = (key: string) => fieldA11y(key, errors[key]);
   return (
     <div className="peas-upload-section">
-      {step === 1 ? (
-        <WorkflowPanel title="Document details" description="Start with the information readers will use to identify this work.">
-          <div className="peas-form-grid peas-form-grid--two">
-            <PeasField label="Title" htmlFor="single-title" fieldKey="single.title" required error={errors["single.title"]}>
-              <Input id="single-title" {...field("single.title")} value={form.title} disabled={busy} placeholder="Enter document title" onBlur={() => onError("single.title", form.title.trim() ? undefined : "Enter a title.")} onChange={(event) => onChange({ ...form, title: event.currentTarget.value })} />
-            </PeasField>
-            <PeasField label="Category" fieldKey="single.category" required>
-              <Select value={form.category} disabled={busy} onValueChange={(value) => onChange({ ...form, category: value as SingleCategory, uploadJobId: undefined })}>
-                <SelectTrigger aria-label="Single document category"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="THESIS">Thesis</SelectItem><SelectItem value="DISSERTATION">Dissertation</SelectItem></SelectContent>
-              </Select>
-            </PeasField>
-          </div>
-          <PeasField label="Authors" htmlFor="single-authors" fieldKey="single.authors" required description="Search the directory or add a new author. Authors are saved in the order selected." error={errors["single.authors"]}>
+      {step === 2 ? (
+        <WorkflowPanel title="Document details">
+          <PeasField label="Title" htmlFor="single-title" fieldKey="single.title" required error={errors["single.title"]}>
+            <Input id="single-title" {...field("single.title")} value={form.title} disabled={busy} placeholder="Enter document title" onBlur={() => onError("single.title", form.title.trim() ? undefined : "Enter a title.")} onChange={(event) => onChange({ ...form, title: event.currentTarget.value })} />
+          </PeasField>
+          <PeasField label="Authors" htmlFor="single-authors" fieldKey="single.authors" required error={errors["single.authors"]}>
             <DocumentAuthorPicker id="single-authors" authors={authors} value={form.authors} disabled={busy} onAuthorCreated={onAuthorCreated} onChange={(nextAuthors) => { onChange({ ...form, authors: nextAuthors }); onError("single.authors", undefined); }} />
           </PeasField>
+          <div className="peas-form-grid peas-form-grid--two">
+            <PeasField label="Publication month" fieldKey="single.pubMonth" required error={errors["single.pubMonth"]}>
+              <Select value={form.pubMonth} disabled={busy} onValueChange={(value) => onChange({ ...form, pubMonth: value })}>
+                <SelectTrigger aria-label="Publication month"><SelectValue placeholder="Choose month" /></SelectTrigger>
+                <SelectContent>{MONTHS.map(([value, label]) => <SelectItem value={value} key={value}>{label}</SelectItem>)}</SelectContent>
+              </Select>
+            </PeasField>
+            <PeasField label="Publication year" htmlFor="single-year" fieldKey="single.pubYear" required error={errors["single.pubYear"]}>
+              <Input id="single-year" {...field("single.pubYear")} type="text" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" value={form.pubYear} disabled={busy} placeholder="YYYY" onBlur={() => onError("single.pubYear", validateYear(form.pubYear, "Enter a four-digit year."))} onChange={(event) => onChange({ ...form, pubYear: event.currentTarget.value.replace(/\D/gu, "").slice(0, 4) })} />
+            </PeasField>
+          </div>
           <fieldset className="peas-abstract-method" disabled={busy}>
             <legend>Abstract method</legend>
-            <p>Choose whether PeAS should extract the abstract or you will enter the confirmed text.</p>
             <div className="peas-abstract-method__options">
               <label className={form.abstractMode === "auto" ? "is-selected" : undefined}>
                 <input type="radio" name="single-abstract-method" value="auto" checked={form.abstractMode === "auto"} onChange={() => { onChange({ ...form, abstractMode: "auto" }); onError("single.abstract", undefined); }} />
@@ -1127,7 +1144,7 @@ function SingleDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPdfC
           {form.abstractMode === "auto" ? (
             <div className="peas-abstract-runtime-note" role="note">
               <strong>Estimated processing time: up to about 3 minutes</strong>
-              <span>Text-based PDFs often finish sooner. Scanned PDFs require OCR and may take the full processing time; queued jobs can add a short wait. You will confirm the extracted text before publication.</span>
+              <span>Scanned PDFs can take longer. You’ll confirm the text after saving the record privately.</span>
             </div>
           ) : (
             <PeasField label="Abstract" htmlFor="single-abstract" fieldKey="single.abstract" required description="Enter the final, administrator-confirmed abstract." error={errors["single.abstract"]}>
@@ -1137,23 +1154,7 @@ function SingleDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPdfC
         </WorkflowPanel>
       ) : null}
 
-      {step === 2 ? (
-        <WorkflowPanel title="Publication date" description="Enter the month and year in which this document was published.">
-          <div className="peas-form-grid peas-form-grid--two">
-            <PeasField label="Publication month" fieldKey="single.pubMonth" required error={errors["single.pubMonth"]} description="Choose the month from the publication record.">
-              <Select value={form.pubMonth} disabled={busy} onValueChange={(value) => onChange({ ...form, pubMonth: value })}>
-                <SelectTrigger aria-label="Publication month"><SelectValue placeholder="Choose month" /></SelectTrigger>
-                <SelectContent>{MONTHS.map(([value, label]) => <SelectItem value={value} key={value}>{label}</SelectItem>)}</SelectContent>
-              </Select>
-            </PeasField>
-            <PeasField label="Publication year" htmlFor="single-year" fieldKey="single.pubYear" required error={errors["single.pubYear"]} description="Use four digits, for example 2026.">
-              <Input id="single-year" {...field("single.pubYear")} type="text" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" value={form.pubYear} disabled={busy} placeholder="YYYY" onBlur={() => onError("single.pubYear", validateYear(form.pubYear, "Enter a four-digit year."))} onChange={(event) => onChange({ ...form, pubYear: event.currentTarget.value.replace(/\D/gu, "").slice(0, 4) })} />
-            </PeasField>
-          </div>
-        </WorkflowPanel>
-      ) : null}
-
-      {step === 3 ? (
+      {step === 4 ? (
         <WorkflowPanel title="Classification" description="Add reusable topics and specific search terms for this document.">
           <ClassificationControls
             prefix="single"
@@ -1168,12 +1169,11 @@ function SingleDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPdfC
         </WorkflowPanel>
       ) : null}
 
-      {step === 4 ? (
-        <WorkflowPanel title="Choose your files" description="Attach your thesis or dissertation first, followed by any appendices. PeAS prepares one PDF in that order.">
-          <PeasField label="Document category" required><Select value={form.category} disabled={busy} onValueChange={value=>onChange({...form,category:value as SingleCategory,uploadJobId:undefined})}><SelectTrigger aria-label="Document category"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="THESIS">Thesis</SelectItem><SelectItem value="DISSERTATION">Dissertation</SelectItem></SelectContent></Select></PeasField>
+      {step === 1 ? (
+        <WorkflowPanel title="Choose your files" description="Add the manuscript first, followed by supporting files in the order they should appear in the PDF.">
+          <PeasField label="Document category" fieldKey="single.category" required error={errors["single.category"]}><Select value={form.category} disabled={busy} onValueChange={value=>onChange({...form,category:value as SingleCategory,uploadJobId:undefined})}><SelectTrigger aria-label="Document category"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="THESIS">Thesis</SelectItem><SelectItem value="DISSERTATION">Dissertation</SelectItem></SelectContent></Select></PeasField>
           <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label="Document file" fieldKey="single.file" required file={form.file} additionalFiles={form.additionalFiles} error={errors["single.file"]} disabled={busy} onFilesChange={(files) => { onChange({ ...form, file: files[0] ?? null, additionalFiles: files.slice(1), uploadJobId: undefined }); onError("single.file", validateDocumentFiles(files)); }} />
-          {form.file ? <p className="peas-upload-inline-hint" role="status">{fileSaveMessage}</p> : null}
-          <UploadFileReview files={documentFiles(form.file, form.additionalFiles)} nonPdfConversion={nonPdfConversion} category={form.category} jobId={form.uploadJobId} onPrepared={result=>onChange({...form,uploadJobId:result.uploadJobId})}/>
+          <UploadFileReview files={documentFiles(form.file, form.additionalFiles)} nonPdfConversion={nonPdfConversion} category={form.category} jobId={form.uploadJobId} disabled={busy || Boolean(validateDocumentFiles(documentFiles(form.file, form.additionalFiles)))} onPreparing={onPreparing} onPrepared={result=>onChange({...form,uploadJobId:result.uploadJobId})}/>
         </WorkflowPanel>
       ) : null}
 
@@ -1182,7 +1182,7 @@ function SingleDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPdfC
   );
 }
 
-function CompiledDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { form: CompiledFormState; step: UploadStep; errors: FieldErrors; busy: boolean; fileSaveMessage: string; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: CompiledFormState) => void; onError: (key: string, error?: string) => void }) {
+function CompiledDocumentForm({ form, step, errors, busy, onPreparing, focusKey, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { form: CompiledFormState; step: UploadStep; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; focusKey: string | null; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: CompiledFormState) => void; onError: (key: string, error?: string) => void }) {
   const synergy = form.category === "SYNERGY";
   const [openStudyId, setOpenStudyId] = useState<string | null>(() => form.sections[0]?.id ?? null);
   const pendingStudyTitleFocusId = useRef<string | null>(null);
@@ -1190,6 +1190,11 @@ function CompiledDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPd
   const formRef = useRef(form);
   formRef.current = form;
   const field = (key: string) => fieldA11y(key, errors[key]);
+  const invalidStudy = focusKey ? form.sections.find((section) => focusKey.startsWith(`compiled.section.${section.id}.`)) : undefined;
+
+  useLayoutEffect(() => {
+    if (step === 2 && invalidStudy) setOpenStudyId(invalidStudy.id);
+  }, [step, invalidStudy]);
 
   useEffect(() => {
     if (openStudyId === null || form.sections.some((section) => section.id === openStudyId)) return;
@@ -1264,7 +1269,7 @@ function CompiledDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPd
   return (
     <div className="peas-upload-section">
       {step === 1 ? (
-        <WorkflowPanel title="Publication details" description="Set the identity and required year range for this compiled publication.">
+        <WorkflowPanel title="Issue details">
           <div className="peas-form-grid peas-form-grid--three">
             <PeasField label="Category" fieldKey="compiled.category" required>
               <Select value={form.category} disabled={busy} onValueChange={(value) => onChange({ ...form, category: value as CompiledCategory })}><SelectTrigger aria-label="Compiled document category"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="CONFLUENCE">Confluence</SelectItem><SelectItem value="SYNERGY">Synergy</SelectItem></SelectContent></Select>
@@ -1306,27 +1311,32 @@ function CompiledDocumentForm({ form, step, errors, busy, fileSaveMessage, nonPd
       ) : null}
 
       {step === 4 ? (
-        <WorkflowPanel title="Upload documents" description="Choose the cover PDF, optional foreword, and files for each study. Prepare and compare each PDF before saving privately.">
-          {form.coverFile || form.forewordFile || form.sections.some((section) => section.file) ? <p className="peas-upload-inline-hint" role="status">{fileSaveMessage}</p> : null}
+        <WorkflowPanel title="Issue files" description="Prepare a PDF for the cover and for each study. Add a foreword if you have one.">
+          <section className="peas-upload-file-group" aria-label="Issue cover">
+          <h3>Cover</h3>
           <PeasFileDropzone label="Front and back cover PDF" fieldKey="compiled.cover" required file={form.coverFile} disabled={busy} description="PDF with at least two pages." error={errors["compiled.cover"]} onFileChange={updateCoverFile} />
-          <UploadFileReview files={form.coverFile?[form.coverFile]:[]} category={form.category} role="cover" jobId={form.coverUploadJobId} onPrepared={result=>onChange({...form,coverUploadJobId:result.uploadJobId})}/>
           {form.coverInspectionStatus === "inspecting" ? <p className="peas-upload-inline-hint" role="status">Reading the cover PDF page count…</p> : null}
           {form.coverInspectionStatus === "ready" && form.coverPageCount ? <div className="peas-cover-page-mapping">
             <div className="peas-form-grid peas-form-grid--two">
               <PeasField label="Front cover page" fieldKey="compiled.frontCoverPage" required error={errors["compiled.frontCoverPage"]} description="Choose the page that will open the complete issue PDF.">
-                <Select value={form.frontCoverPage} disabled={busy} onValueChange={(value) => { onChange({ ...form, frontCoverPage: value }); onError("compiled.frontCoverPage", value === form.backCoverPage ? "Front and back covers must use different PDF pages." : undefined); onError("compiled.backCoverPage", value === form.backCoverPage ? "Front and back covers must use different PDF pages." : undefined); }}><SelectTrigger aria-label="Front cover page"><SelectValue placeholder="Choose page" /></SelectTrigger><SelectContent>{Array.from({ length: form.coverPageCount }, (_, index) => <SelectItem key={`front-${index + 1}`} value={String(index + 1)}>Page {index + 1}</SelectItem>)}</SelectContent></Select>
+                <Select value={form.frontCoverPage} disabled={busy} onValueChange={(value) => { onChange({ ...form, frontCoverPage: value }); onError("compiled.frontCoverPage", undefined); onError("compiled.backCoverPage", value === form.backCoverPage ? "Front and back covers must use different PDF pages." : undefined); }}><SelectTrigger aria-label="Front cover page"><SelectValue placeholder="Choose page" /></SelectTrigger><SelectContent>{Array.from({ length: form.coverPageCount }, (_, index) => <SelectItem key={`front-${index + 1}`} value={String(index + 1)}>Page {index + 1}</SelectItem>)}</SelectContent></Select>
               </PeasField>
               <PeasField label="Back cover page" fieldKey="compiled.backCoverPage" required error={errors["compiled.backCoverPage"]} description="Choose the PDF page used as the back cover.">
-                <Select value={form.backCoverPage} disabled={busy} onValueChange={(value) => { onChange({ ...form, backCoverPage: value }); onError("compiled.frontCoverPage", value === form.frontCoverPage ? "Front and back covers must use different PDF pages." : undefined); onError("compiled.backCoverPage", value === form.frontCoverPage ? "Front and back covers must use different PDF pages." : undefined); }}><SelectTrigger aria-label="Back cover page"><SelectValue placeholder="Choose page" /></SelectTrigger><SelectContent>{Array.from({ length: form.coverPageCount }, (_, index) => <SelectItem key={`back-${index + 1}`} value={String(index + 1)}>Page {index + 1}</SelectItem>)}</SelectContent></Select>
+                <Select value={form.backCoverPage} disabled={busy} onValueChange={(value) => { onChange({ ...form, backCoverPage: value }); onError("compiled.backCoverPage", value === form.frontCoverPage ? "Front and back covers must use different PDF pages." : undefined); }}><SelectTrigger aria-label="Back cover page"><SelectValue placeholder="Choose page" /></SelectTrigger><SelectContent>{Array.from({ length: form.coverPageCount }, (_, index) => <SelectItem key={`back-${index + 1}`} value={String(index + 1)}>Page {index + 1}</SelectItem>)}</SelectContent></Select>
               </PeasField>
             </div>
             <p className="peas-upload-inline-hint">{form.coverPageCount} pages detected. Cover pages are stored with the publication and excluded from study parsing.</p>
           </div> : null}
           {errors["compiled.coverPageCount"] ? <p className="peas-upload-inline-error" role="alert">{errors["compiled.coverPageCount"]}</p> : null}
+          {form.coverFile && form.coverInspectionStatus === "ready" && form.frontCoverPage !== form.backCoverPage ? <UploadFileReview files={[form.coverFile]} category={form.category} role="cover" label="Prepare cover PDF" compact disabled={busy} onPreparing={onPreparing} jobId={form.coverUploadJobId} onPrepared={result=>onChange({...form,coverUploadJobId:result.uploadJobId})}/> : null}
+          </section>
+          <section className="peas-upload-file-group" aria-label="Foreword">
+          <h3>Foreword</h3>
           <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label="Foreword file" fieldKey="compiled.foreword" file={form.forewordFile} additionalFiles={form.forewordAdditionalFiles} disabled={busy} error={errors["compiled.foreword"]} onFilesChange={(files) => { onChange({ ...form, forewordFile: files[0] ?? null, forewordAdditionalFiles: files.slice(1), forewordUploadJobId: undefined }); onError("compiled.foreword", files.length ? validateDocumentFiles(files) : undefined); }} />
-          {form.forewordFile?<UploadFileReview files={documentFiles(form.forewordFile,form.forewordAdditionalFiles)} nonPdfConversion={nonPdfConversion} category={form.category} role="foreword" jobId={form.forewordUploadJobId} onPrepared={result=>onChange({...form,forewordUploadJobId:result.uploadJobId})}/>:null}
+          {form.forewordFile ? <UploadFileReview files={documentFiles(form.forewordFile, form.forewordAdditionalFiles)} nonPdfConversion={nonPdfConversion} category={form.category} role="foreword" label="Prepare foreword PDF" compact disabled={busy || Boolean(validateDocumentFiles(documentFiles(form.forewordFile, form.forewordAdditionalFiles)))} onPreparing={onPreparing} jobId={form.forewordUploadJobId} onPrepared={result=>onChange({...form,forewordUploadJobId:result.uploadJobId})}/> : null}
+          </section>
           <div className="peas-study-list">
-            {form.sections.map((section, index) => <StudyPdfCard nonPdfConversion={nonPdfConversion} category={form.category} key={section.id} section={section} index={index} errors={errors} busy={busy} onChange={(updates) => updateSection(section.id, updates)} onError={onError} />)}
+            {form.sections.map((section, index) => <StudyPdfCard nonPdfConversion={nonPdfConversion} category={form.category} key={section.id} section={section} index={index} errors={errors} busy={busy} onPreparing={onPreparing} onChange={(updates) => updateSection(section.id, updates)} onError={onError} />)}
           </div>
           {errors["compiled.sections"] ? <p className="peas-upload-inline-error" role="alert">{errors["compiled.sections"]}</p> : null}
         </WorkflowPanel>
@@ -1376,20 +1386,20 @@ function StudyClassificationCard({ section, index, errors, busy, onChange, onErr
   </Card>;
 }
 
-function StudyPdfCard({ section, index, errors, busy, onChange, onError, category, nonPdfConversion }: { category: string; section: ResearchSection; index: number; errors: FieldErrors; busy: boolean; nonPdfConversion: boolean | null; onChange: (updates: Partial<ResearchSection>) => void; onError: (key: string, error?: string) => void }) {
+function StudyPdfCard({ section, index, errors, busy, onPreparing, onChange, onError, category, nonPdfConversion }: { category: string; section: ResearchSection; index: number; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; nonPdfConversion: boolean | null; onChange: (updates: Partial<ResearchSection>) => void; onError: (key: string, error?: string) => void }) {
   const fileKey = `compiled.section.${section.id}.file`;
   const ready = Boolean(section.uploadJobId);
   return <Card className="peas-study-card peas-study-card--pdf">
     <CardContent className="peas-study-card__content">
       <header className="peas-study-card__heading"><div><h3>Study {index + 1}</h3><p>{section.title || "Untitled study"}</p></div><Badge tone={ready ? "green" : "slate"}>{ready ? "Prepared" : section.file ? "Attached · needs preparation" : "Missing document"}</Badge></header>
       <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label={`Study ${index + 1} file`} fieldKey={fileKey} required file={section.file} additionalFiles={section.additionalFiles} error={errors[fileKey]} disabled={busy} onFilesChange={(files) => { onChange({ file: files[0] ?? null, additionalFiles: files.slice(1), uploadJobId: undefined }); onError(fileKey, validateDocumentFiles(files)); }} />
-      <UploadFileReview files={documentFiles(section.file,section.additionalFiles)} nonPdfConversion={nonPdfConversion} category={category} jobId={section.uploadJobId} onPrepared={result=>onChange({uploadJobId:result.uploadJobId})}/>
+      <UploadFileReview files={documentFiles(section.file, section.additionalFiles)} nonPdfConversion={nonPdfConversion} category={category} label={`Prepare study ${index + 1} PDF`} compact disabled={busy || Boolean(validateDocumentFiles(documentFiles(section.file, section.additionalFiles)))} onPreparing={onPreparing} jobId={section.uploadJobId} onPrepared={result=>onChange({uploadJobId:result.uploadJobId})}/>
     </CardContent>
   </Card>;
 }
 
 function SingleReview({ form, errors }: { form: SingleFormState; errors: FieldErrors }) {
-  return <ReviewPanel title="Review your document" description="Check the details before the document is sent to PeAS.">
+  return <ReviewPanel title="Review your document" description="Check the details before saving this paper privately.">
     <ReviewRow label="Title" value={form.title || "Not entered"} error={errors["single.title"]} />
     <ReviewRow label="Category" value={form.category === "THESIS" ? "Thesis" : "Dissertation"} />
     <ReviewRow label="Author(s)" value={formatAuthors(form.authors)} error={errors["single.authors"]} />
@@ -1434,7 +1444,7 @@ function CompiledReview({ form, title, errors }: { form: CompiledFormState; titl
     label: `Study ${index + 1} · ${section.title.trim() || "Untitled study"}`,
     value: documentFileNames(section.file, section.additionalFiles),
   }));
-  return <ReviewPanel title="Review your publication" description="Check the publication details and study count before continuing.">
+  return <ReviewPanel title="Review your publication" description="Check the issue details and study count before saving privately.">
     <ReviewRow label="Publication" value={title} />
     <ReviewRow label="Year range" value={form.startYear || form.endYear ? `${form.startYear || "?"}–${form.endYear || form.startYear || "?"}` : "No year range"} error={errors["compiled.startYear"] || errors["compiled.endYear"]} />
     <ReviewRow label="Volume / issue" value={`${form.volume || "No volume"}${form.category === "CONFLUENCE" && form.issueNumber ? ` · Issue ${form.issueNumber}` : ""}`} error={errors["compiled.volume"]} />
@@ -1594,8 +1604,8 @@ function ReviewItemList({ items, emptyLabel }: { items: Array<{ label: string; v
   </ul>;
 }
 
-function WorkflowPanel({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return <section className="peas-upload-panel"><header><div><h2>{title}</h2><p>{description}</p></div><span className="peas-upload-required-note"><b>*</b> Required</span></header>{children}</section>;
+function WorkflowPanel({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return <section className="peas-upload-panel"><header><div><h2>{title}</h2>{description ? <p>{description}</p> : null}</div></header>{children}</section>;
 }
 
 function CompletionPanel({ receipt, isPublisher, onUploadAnother }: { receipt: UploadReceipt; isPublisher: boolean; onUploadAnother: () => void }) {
@@ -1797,12 +1807,18 @@ function SubmissionError({ message }: { message: string }) {
   return <div className="peas-upload-alert" role="alert"><strong>We couldn’t finish this upload.</strong><span>{readableMessage} Your entered details are still here. Check the highlighted fields and try again.</span></div>;
 }
 
-function UploadActions({ step, busy, progress, hint, continueDisabled, onBack, onContinue }: { step: UploadStep; busy: boolean; progress: SubmissionProgress | null; hint: string; continueDisabled?: boolean; onBack: () => void; onContinue: () => void }) {
+function UploadActions({ step, action, busy, progress, hint, continueDisabled, onBack, onContinue }: { step: UploadStep; action?: string; busy: boolean; progress: SubmissionProgress | null; hint?: string; continueDisabled?: boolean; onBack: () => void; onContinue: () => void }) {
   return <div className="peas-upload-actions">
     {progress ? <UploadProgressDetails progress={progress} /> : null}
-    <p className="peas-upload-inline-hint">{hint}</p>
-    {step > 1 ? <Button type="button" variant="outline" disabled={busy} onClick={(event) => { event.preventDefault(); onBack(); }}><ChevronLeft aria-hidden="true" /> Back</Button> : null}
-    {step < FINAL_UPLOAD_STEP ? <Button type="button" disabled={busy || continueDisabled} onClick={(event) => { event.preventDefault(); onContinue(); }}>Continue <ChevronRight aria-hidden="true" /></Button> : <Button type="submit" disabled={busy} onClick={(event) => { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }}><UploadCloud aria-hidden="true" />{busy ? "Working…" : "Save privately for review"}</Button>}
+    {hint ? <p className="peas-upload-inline-hint">{hint}</p> : null}
+    {step > 1 ? <Button type="button" variant="outline" disabled={busy} onClick={onBack}><ChevronLeft aria-hidden="true" /> Back</Button> : null}
+    {step < FINAL_UPLOAD_STEP ? (
+      <Button key="advance" type="button" disabled={busy || continueDisabled} onClick={(event) => { event.preventDefault(); onContinue(); }}>{action} <ChevronRight aria-hidden="true" /></Button>
+    ) : (
+      <Button key="save" type="submit" disabled={busy} onClick={(event) => { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }}>
+        <UploadCloud aria-hidden="true" />{busy ? "Saving…" : "Save privately for review"}
+      </Button>
+    )}
   </div>;
 }
 
@@ -1832,23 +1848,20 @@ function UploadProgressDetails({ progress, stages = ["Transfer PDF files", "Vali
 }
 
 function validateSingleStep(form: SingleFormState, step: UploadStep, requireClassification: boolean): FieldErrors {
-  step = ({1:4,2:1,3:2,4:3,5:5} as const)[step];
   const errors: FieldErrors = {};
-  if (step === 1) {
+  if (step === 2) {
     if (!form.title.trim()) errors["single.title"] = "Enter a title.";
     if (!form.authors.length) errors["single.authors"] = "Enter at least one author.";
     if (form.abstractMode === "manual") {
       const abstractError = validateManualAbstract(form.abstract);
       if (abstractError) errors["single.abstract"] = abstractError;
     }
-  }
-  if (step === 2) {
     if (!form.pubMonth) errors["single.pubMonth"] = "Choose a publication month.";
     const yearError = validateYear(form.pubYear, "Enter a four-digit year.");
     if (yearError) errors["single.pubYear"] = yearError;
   }
-  if (step === 3) addClassificationErrors(errors, "single", form, requireClassification);
-  if (step === 4) {
+  if (step === 4) addClassificationErrors(errors, "single", form, requireClassification);
+  if (step === 1) {
     const fileError = form.uploadJobId ? undefined : validateDocumentFiles(documentFiles(form.file, form.additionalFiles));
     if (fileError) errors["single.file"] = fileError;
     else if (!form.uploadJobId) errors["single.file"] = "Prepare and preview the selected files before saving.";
@@ -1860,7 +1873,6 @@ function validateSingleAll(form: SingleFormState, requireClassification: boolean
   return mergeErrors(
     validateSingleStep(form, 1, requireClassification),
     validateSingleStep(form, 2, requireClassification),
-    validateSingleStep(form, 3, requireClassification),
     validateSingleStep(form, 4, requireClassification),
   );
 }
@@ -1938,7 +1950,7 @@ function findClassificationOverlap(values: string[], classifications: string[]):
 }
 
 function mergeErrors(...errors: FieldErrors[]) { return errors.reduce<FieldErrors>((merged, current) => ({ ...merged, ...current }), {}); }
-function stepForSingleError(key: string | null): UploadStep { if (!key) return FINAL_UPLOAD_STEP; if (key.startsWith("single.pub")) return 3; if (key.startsWith("single.topic") || key.startsWith("single.keyword")) return 4; if (key === "single.file") return 1; return 2; }
+function stepForSingleError(key: string | null): UploadStep { if (!key) return FINAL_UPLOAD_STEP; if (key.startsWith("single.topic") || key.startsWith("single.keyword")) return 4; if (key === "single.file" || key === "single.category") return 1; return 2; }
 function stepForCompiledError(key: string | null): UploadStep { if (!key) return FINAL_UPLOAD_STEP; if (key.startsWith("compiled.start") || key.startsWith("compiled.end") || key.startsWith("compiled.category") || key.startsWith("compiled.volume") || key.startsWith("compiled.issue") || key.startsWith("compiled.department")) return 1; if (key === "compiled.sections" || key.endsWith(".title") || key.endsWith(".authors") || key.endsWith(".abstract")) return 2; if (key.includes("topic") || key.includes("keyword")) return 3; return 4; }
 function mapApiFieldsToUploadErrors(fields: Record<string, string>, mode: UploadMode): FieldErrors {
   const mapped: FieldErrors = {};
@@ -1982,7 +1994,7 @@ function formatAuthors(authors: DocumentAuthorSelection[]) { return authors.map(
 function safeInt(value: string) { const numberValue = Number.parseInt(value, 10); return Number.isFinite(numberValue) ? numberValue : null; }
 function isDocument(file: File) { return isSupportedDocument(file.name); }
 function isPdf(file: File) { return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"); }
-function isSingleFormDirty(form: SingleFormState) { return Boolean(form.title.trim() || form.abstract.trim() || form.abstractMode !== initialSingleForm.abstractMode || form.authors.length || form.pubMonth || form.pubYear || form.topicIds.length || form.topicNames.length || form.keywords.length || form.file || form.category !== initialSingleForm.category); }
+function isSingleFormDirty(form: SingleFormState) { return Boolean(form.title.trim() || form.abstract.trim() || form.abstractMode !== initialSingleForm.abstractMode || form.authors.length || form.pubMonth || form.pubYear || form.topicIds.length || form.topicNames.length || form.keywords.length || form.file || form.uploadJobId || form.category !== initialSingleForm.category); }
 function isCompiledFormDirty(form: CompiledFormState) { return Boolean(form.category !== initialCompiledForm.category || form.startYear || form.endYear || form.volume || form.issueNumber || form.department || form.forewordAbstract.trim() || form.forewordFile || form.coverFile || form.coverPageCount || form.frontCoverPage || form.backCoverPage || form.sections.length !== 1 || form.sections.some((section) => section.title.trim() || section.authors.length || section.topicIds.length || section.topicNames.length || section.keywords.length || section.abstract.trim() || section.file)); }
 function isUploadDraftState(value: unknown): value is UploadDraftState {
   if (!value || typeof value !== "object") return false;

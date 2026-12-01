@@ -29,7 +29,7 @@ for (
   const [name, count] of [["issue-main.pdf", 8], ["front.pdf", 1], ["body.pdf", 3], [
     "appendix.pdf",
     2,
-  ], ["covers.pdf", 2]] as const
+  ], ["covers.pdf", 2], ["page-number-gap.pdf", 3]] as const
 ) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -54,6 +54,9 @@ for (
       font,
       size: 10,
     });
+    if (name === "page-number-gap.pdf") {
+      page.drawText(`Printed page ${i === 2 ? 4 : i + 1}`, { x: 50, y: 50, font, size: 12 });
+    }
   }
   await Deno.writeFile(`${root}/${name}`, await pdf.save());
 }

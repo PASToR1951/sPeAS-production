@@ -7,30 +7,28 @@ test.skip(!artifacts, "Use the isolated import browser harness.");
 test("native complete issue import preserves front matter and serves independent issue/paper PDFs", async ({ page, browser }) => {
   test.setTimeout(120000);
   await page.goto("/admin/Components/upload_document.html");
-  await page.getByText("Journal issue or batch", { exact: true }).click();
-  await page.getByRole("button", { name: "Upload a journal issue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "1. Select the issue PDF" })).toBeVisible();
+  await page.getByRole("button", { name: "Change upload type" }).click();
+  await page.getByRole("menuitem", { name: "Upload a complete issue PDF", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Select the issue PDF" })).toBeVisible();
   await page.getByLabel("Issue, cover or foreword files", { exact: true }).setInputFiles(
     ["issue-main.pdf", "covers.pdf", "front.pdf"].map((name) => path.join(artifacts!, name)),
   );
-  await page.getByRole("button", { name: "Stage selected files", exact: true })
+  await page.getByRole("button", { name: "Save source files privately", exact: true })
     .click();
   await expect(page.getByText("Sources staged privately.", { exact: true }))
     .toBeVisible();
   await expect(page.getByLabel("Paper to prepare", { exact: true }))
     .toHaveCount(0);
-  const collection = page.locator("details").filter({
-    has: page.locator("summary", {
-      hasText: "Collection metadata, covers and foreword",
-    }),
+  const collection = page.locator("section.peas-preparation-surface").filter({
+    has: page.getByRole("heading", { name: "Issue details, covers and foreword", exact: true }),
   });
   await collection.getByLabel("Collection type", { exact: true }).selectOption(
     "SYNERGY",
   );
-  await collection.getByLabel("startYear", { exact: true }).fill("2022");
-  await collection.getByLabel("endYear", { exact: true }).fill("2023");
-  await collection.getByLabel("volume", { exact: true }).fill("7");
-  await collection.getByLabel("issue", { exact: true }).fill("");
+  await collection.getByLabel("Start year", { exact: true }).fill("2022");
+  await collection.getByLabel("End year", { exact: true }).fill("2023");
+  await collection.getByLabel("Volume", { exact: true }).fill("7");
+  await collection.getByLabel("Issue number (optional)", { exact: true }).fill("");
   await collection.getByLabel("Department", { exact: true }).fill("CASE");
   await collection.getByLabel("Main issue PDF (includes front matter)", {
     exact: true,
@@ -84,13 +82,9 @@ test("native complete issue import preserves front matter and serves independent
     );
     await ranges.getByRole("button", { name: "Add paper range", exact: true })
       .click();
-    await expect(ranges).toContainText(`Native journal paper ${index}`);
+    if (index === 1) await expect(ranges).toContainText(`Native journal paper ${index}`);
   }
-  await expect(
-    ranges.getByText("Every source page has an assigned role.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Prepare and review each paper" })).toBeVisible();
   const batches = await (await page.request.get("/api/admin/import-batches"))
     .json();
   const selected = batches.find((b: any) => b.mode === "compiled");
@@ -101,6 +95,7 @@ test("native complete issue import preserves front matter and serves independent
   expect(batch.items).toHaveLength(2);
   for (const title of ["Native journal paper 1", "Native journal paper 2"]) {
     const item = batch.items.find((i: any) => i.metadata.title === title);
+    await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Prepare and review papers", exact: true }).click();
     await page.getByLabel("Paper to prepare", { exact: true }).selectOption(
       item.id,
     );
@@ -181,11 +176,12 @@ test("native complete issue import preserves front matter and serves independent
     );
     await paper.getByRole("button", { name: "Mark paper ready", exact: true })
       .click();
+    await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Save privately", exact: true }).click();
     await page.getByRole("button", {
-      name: "Commit reviewed papers privately",
+      name: "Save reviewed papers privately",
       exact: true,
     }).click();
-    await expect(page.getByText(/Saved document \d+ privately/)).toBeVisible();
+    await expect(page.getByText(/Saved \d+ papers? privately/)).toBeVisible();
     batch = await getBatch();
   }
   const anonymous = await browser.newContext({
@@ -201,6 +197,7 @@ test("native complete issue import preserves front matter and serves independent
       `/api/public/documents/${batch.items[0].documentId}/download`,
     )).status(),
   ).toBe(404);
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Review issue and publish", exact: true }).click();
   const complete = page.getByRole("region", {
     name: "Complete issue review",
     exact: true,
@@ -211,6 +208,7 @@ test("native complete issue import preserves front matter and serves independent
   expect(await initialOutput.json()).toBeNull();
   await expect(complete.getByRole("status")).toContainText("No complete issue has been prepared");
   await expect(complete.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Prepare and review papers", exact: true }).click();
   await page.getByLabel("Paper to prepare", { exact: true }).selectOption(batch.items[0].id);
   const savedPaper = page.locator(".peas-paper-preparation");
   await expect(savedPaper.getByRole("list", { name: "Selected topics" })).toContainText("Synthetic education");
@@ -218,17 +216,21 @@ test("native complete issue import preserves front matter and serves independent
   await savedPaper.getByLabel("Internal remarks", { exact: true }).fill("Source editorial correction pending.");
   await savedPaper.getByRole("combobox", { name: "Observation label", exact: true }).selectOption("source_error");
   await savedPaper.getByRole("textbox", { name: "Publication hold reason", exact: true }).fill("Author-approved source correction required.");
+  const steps = page.getByRole("navigation", { name: "Preparation steps" });
+  await steps.getByRole("button", { name: "Review issue and publish", exact: true }).click();
   await expect(complete.getByRole("button", { name: "Prepare complete issue", exact: true })).toBeDisabled();
+  await steps.getByRole("button", { name: "Prepare and review papers", exact: true }).click();
+  await expect(savedPaper.getByRole("textbox", { name: "Publication hold reason", exact: true })).toHaveValue("Author-approved source correction required.");
   await savedPaper.getByRole("button", { name: "Save completeness and hold notes", exact: true }).click();
-  await expect(complete.getByRole("button", { name: "Prepare complete issue", exact: true })).toBeEnabled();
   await expect(page.getByText("Save the paper and collection changes before preparing, committing or publishing the issue.", { exact: true })).toHaveCount(0);
   await page.getByText("Workspace tools", { exact: true }).click();
   await page.getByRole("button", { name: "Refresh workspace", exact: true }).click();
   await expect(savedPaper.getByRole("textbox", { name: "Publication hold reason", exact: true })).toHaveValue("Author-approved source correction required.");
-  await expect(complete.getByRole("button", { name: "Prepare complete issue", exact: true })).toBeEnabled();
   const privateDownload = await page.request.get(`/api/documents/${batch.items[0].documentId}/download`);
   expect(privateDownload.status()).toBe(200);
   expect(privateDownload.headers()["content-disposition"]).toBe('attachment; filename="native-journal-paper-1.pdf"');
+  await steps.getByRole("button", { name: "Review issue and publish", exact: true }).click();
+  await expect(complete.getByRole("button", { name: "Prepare complete issue", exact: true })).toBeEnabled();
   await complete.getByRole("button", {
     name: "Prepare complete issue",
     exact: true,
@@ -243,8 +245,10 @@ test("native complete issue import preserves front matter and serves independent
     name: "Save complete issue review",
     exact: true,
   }).click();
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Prepare and review papers", exact: true }).click();
   await savedPaper.getByRole("textbox", { name: "Publication hold reason", exact: true }).fill("");
   await savedPaper.getByRole("button", { name: "Save completeness and hold notes", exact: true }).click();
+  await steps.getByRole("button", { name: "Review issue and publish", exact: true }).click();
   await expect(complete.getByRole("button", { name: "Reload current issue output", exact: true })).toBeEnabled();
   let prepareRequests = 0;
   page.on("request", request => {

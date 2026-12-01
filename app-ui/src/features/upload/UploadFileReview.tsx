@@ -25,6 +25,10 @@ export function UploadFileReview({
   role = "document",
   jobId,
   onPrepared,
+  onPreparing,
+  disabled,
+  compact,
+  label = "Prepare PDF",
   nonPdfConversion = true,
 }: {
   files: File[];
@@ -32,19 +36,34 @@ export function UploadFileReview({
   role?: "document" | "cover" | "foreword";
   jobId?: string;
   onPrepared: (result: UploadedFileResult) => void;
+  onPreparing: (busy: boolean) => void;
+  disabled?: boolean;
+  compact?: boolean;
+  label?: string;
   nonPdfConversion?: boolean | null;
 }) {
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [failure, setFailure] = useState<{ message: string; files: File[]; category: string } | null>(null),
     [progress, setProgress] = useState<UploadTransferProgress | null>(null);
   const latest = useRef({ files, category, onPrepared });
+  const preparedHere = useRef<string | undefined>(undefined);
+  const previewRef = useRef<HTMLElement>(null);
   // A cover or foreword can legitimately be reused in another publication.
   const assetReviewContext = useRef(crypto.randomUUID());
   latest.current = { files, category, onPrepared };
   const blockedFile = nonPdfConversion !== true && files.find((file) => documentExtension(file.name) !== "pdf");
+  const error = failure?.category === category && failure.files.length === files.length && failure.files.every((file, index) => file === files[index]) ? failure.message : "";
+
+  useEffect(() => {
+    if (jobId && jobId === preparedHere.current) previewRef.current?.focus();
+  }, [jobId]);
+
   async function prepare() {
+    if (busy || disabled || blockedFile || !files.length) return;
     setBusy(true);
-    setError("");
+    onPreparing(true);
+    setFailure(null);
+    setProgress(null);
     try {
       const result = await uploadFile(files, {
         storagePath: `storage/${category.toLowerCase()}${
@@ -63,59 +82,64 @@ export function UploadFileReview({
         latest.current.files.length === files.length && files.every((file, i) =>
           latest.current.files[i] === file
         )
-      ) latest.current.onPrepared(result);
-      else {setError(
-          "The selection changed during preparation. The earlier files are saved in the upload queue; prepare the current selection.",
-        );}
+      ) {
+        preparedHere.current = result.uploadJobId;
+        latest.current.onPrepared(result);
+      } else {
+        setFailure({ message: "The selection changed during preparation. The earlier files are saved in the upload queue.", files: latest.current.files, category: latest.current.category });
+      }
     } catch (e) {
-      setError(getErrorMessage(e));
+      setFailure({ message: getErrorMessage(e), files, category });
     } finally {
       setBusy(false);
+      onPreparing(false);
     }
   }
+
+  if (!files.length && !jobId) return null;
+
   return (
     <section className="peas-file-review">
       {!jobId
         ? (
           <>
-            <p>
-              Prepare these files to review the converted pages before saving.
-              Originals and reading order are retained privately.
-            </p>
-            <Button
-              type="button"
-              disabled={busy || Boolean(blockedFile) || !files.length}
-              onClick={() => void prepare()}
-            >
-              {busy ? "Preparing PDFs…" : "Prepare and preview PDFs"}
-            </Button>
+            {!busy ? <Button type="button" disabled={disabled || Boolean(blockedFile)} onClick={() => void prepare()}>
+              {error ? "Retry PDF preparation" : label}
+            </Button> : null}
             {blockedFile && nonPdfConversion === false ? <p role="alert">{blockedFile.name}. {GUIDED_PDF_WORKAROUND}</p> : null}
           </>
         )
         : null}
-      {progress && busy
+      {busy
         ? (
-          <div role="status">
-            <p>
-              {progress.job
-                ? "Converting selected files"
-                : `Transferring files: ${progress.percent}%`}
-            </p>
-            {progress.job ? <ConversionProgress job={progress.job} /> : null}
+          <div className="peas-file-preparation-status">
+            <p role="status">{!progress ? "Starting PDF preparation…" : progress.job || progress.percent === 100 ? "Preparing PDF…" : "Uploading source files…"}</p>
+            {progress && !progress.job && progress.percent < 100 ? <progress aria-label="Source file transfer" max={100} value={progress.percent} /> : null}
+            {progress?.job ? <ConversionProgress job={progress.job} /> : null}
           </div>
         )
         : null}
       {error ? <p role="alert">{error}</p> : null}
-      {jobId ? <SavedUploadReview key={jobId} jobId={jobId} /> : null}
+      {jobId && compact ? (
+        <details className="peas-upload-pdf-disclosure" open={preparedHere.current === jobId || undefined}>
+          <summary ref={previewRef}>Preview prepared PDF</summary>
+          <SavedUploadReview key={jobId} jobId={jobId} />
+        </details>
+      ) : jobId ? (
+        <div ref={(element) => { previewRef.current = element; }} tabIndex={-1} role="group" aria-label="Prepared PDF">
+          <SavedUploadReview key={jobId} jobId={jobId} />
+        </div>
+      ) : null}
     </section>
   );
 }
 export function ConversionProgress({ job }: { job: UploadJob }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
+    if (job.state === "ready" || job.state === "failed") return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [job.state]);
   return (
     <>
       <ul>
@@ -159,6 +183,7 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
     setJob(data);
     setNotes(data.review);
   };
+  const selectedSource = preview === "final" ? undefined : job?.components[Number.parseInt(preview, 10)];
   useEffect(() => {
     void load().catch((e) => setError(getErrorMessage(e)));
   }, [jobId]);
@@ -199,7 +224,7 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
       {job
         ? (
           <>
-            <ConversionProgress job={job} />
+            {job.state !== "ready" ? <ConversionProgress job={job} /> : null}
             {job.state === "failed" ||
                 ["processing", "staging"].includes(job.state) &&
                   Date.now() - new Date(job.updatedAt).getTime() > 300000
@@ -223,11 +248,13 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
             {job.state === "ready"
               ? (
                 <>
-                  <p>
-                    Compare title, approval pages, scans, and floating images
-                    with the originals. Blank-page warnings are review prompts;
-                    they do not establish conversion loss.
-                  </p>
+                  <p>Compare the prepared PDF with the originals. Check the title and approval pages, scans, images, and printed page numbers.</p>
+                  {job.components.some((component) => component.warnings?.length) ? (
+                    <details open>
+                      <summary>Conversion warnings</summary>
+                      <ul>{job.components.flatMap((component) => component.warnings?.map((warning, index) => <li key={`${component.name}-${index}`}>{component.name} · {warning}</li>) ?? [])}</ul>
+                    </details>
+                  ) : null}
                   <label>
                     PDF preview{" "}
                     <select
@@ -245,6 +272,10 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
                       ))}
                     </select>
                   </label>
+                  <p className="peas-upload-inline-hint">
+                    The preview counts physical PDF pages. Printed page numbers may differ.
+                    {selectedSource?.firstPage && selectedSource.lastPage ? ` This file occupies pages ${selectedSource.firstPage}–${selectedSource.lastPage} in the assembled PDF.` : ""}
+                  </p>
                   <div className="peas-review-pdf">
                     <PdfReviewThumbnails
                       key={preview}
@@ -267,7 +298,8 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
                     />
                   </div>
                   <details>
-                    <summary>Originals and conversion manifest</summary>
+                    <summary>Originals and conversion details</summary>
+                    <ConversionProgress job={job} />
                     <ul>
                       {job.components.map((c, i) => (
                         <li key={i}>
@@ -281,20 +313,24 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
                       Download inclusion, order and conversion manifest
                     </a>
                   </details>
-                  <ReviewNoteFields
-                    notes={notes}
-                    disabled={saving}
-                    layoutEnabled={seen || notes.layoutReviewed}
-                    onChange={setNotes}
-                  />
-                  <Button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void save()}
-                  >
-                    {saving ? "Saving review…" : "Save internal review"}
-                  </Button>
-                  {message ? <p role="status">{message}</p> : null}
+                  <details className="peas-upload-review-notes">
+                    <summary>Internal review and publication holds</summary>
+                    <p>If a printed number is skipped, repeated, or out of order, record the filename, PDF page, and printed number. Choose Original source error if it also appears in the original. Add a publication hold if it needs correction.</p>
+                    <ReviewNoteFields
+                      notes={notes}
+                      disabled={saving}
+                      layoutEnabled={seen || notes.layoutReviewed}
+                      onChange={setNotes}
+                    />
+                    <Button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void save()}
+                    >
+                      {saving ? "Saving review…" : "Save internal review"}
+                    </Button>
+                    {message ? <p role="status">{message}</p> : null}
+                  </details>
                 </>
               )
               : null}
@@ -504,8 +540,7 @@ export function UploadReviewQueue({
       <summary>
         <FolderOpen className="peas-upload-drafts__icon" aria-hidden="true" />
         <span className="peas-upload-drafts__copy">
-          <strong>Resume a draft</strong>
-          <small>{onBrowseWorkspaces ? "Continue a prepared PDF or reopen a saved workspace." : "Continue an upload from a PDF PeAS already prepared."}</small>
+          <strong>Resume an upload</strong>
         </span>
         <ChevronDown className="peas-upload-drafts__chevron" aria-hidden="true" />
       </summary>

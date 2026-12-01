@@ -4,6 +4,7 @@ import { IssueRangeEditor } from "./IssueRangeEditor";
 import { IssueOutputReview } from "./IssueOutputReview";
 import { PaperBoundaryReview } from "./PaperBoundaryReview";
 import { PdfReviewThumbnails } from "./PdfReviewThumbnails";
+import { issuePaperRange, validateIssueRanges } from "../../../../shared/issuePreparation";
 import { emptyUploadReview } from "../../../../shared/uploadReview";
 import {
   cloneElement,
@@ -54,6 +55,7 @@ import { useAdminIdentity } from "../../components/layout/AdminLayout";
 import "../../styles/document-preparation.css";
 
 type AuthorChoice = Pick<AuthorRecord, "id" | "fullName" | "department">;
+type WorkspaceSection = "sources" | "issue" | "ranges" | "papers" | "private" | "publish";
 
 type LocalSource = {
   file: File;
@@ -118,12 +120,13 @@ function Check(
 }
 
 export function ImportPreparationWorkspace(
-  { initialMode = "batch", initialBatchId, showSavedWorkspaces, onBatchIdChange, onOpenGuidedIssue }: {
+  { initialMode = "batch", initialBatchId, showSavedWorkspaces, onBatchIdChange, onOpenGuidedIssue, adminUpload = false }: {
     initialMode?: ImportMode;
     initialBatchId?: string | null;
     showSavedWorkspaces?: boolean;
     onBatchIdChange?: (id: string | null) => void;
     onOpenGuidedIssue?: () => void;
+    adminUpload?: boolean;
   },
 ) {
   const { userId, role } = useAdminIdentity();
@@ -146,6 +149,12 @@ export function ImportPreparationWorkspace(
     [message, setMessage] = useState(""),
     [error, setError] = useState(""),
     [selectedId, setSelectedId] = useState("");
+  const [section, setSection] = useState<WorkspaceSection>("sources");
+  const [reviewedIssueId, setReviewedIssueId] = useState<number | null>(null);
+  const previousSection = useRef<{ batchId?: string; section: WorkspaceSection }>({ section: "sources" });
+  const actionSection = useRef<WorkspaceSection | null>(null);
+  const sectionRegion = useRef<HTMLElement>(null);
+  const sectionId = useId();
   const [pendingAction, setPendingAction] = useState("");
   const [outputRefreshKey, setOutputRefreshKey] = useState(0);
   const [diagnostic, setDiagnostic] = useState("");
@@ -177,9 +186,10 @@ export function ImportPreparationWorkspace(
     [newKey, setNewKey] = useState("");
   const sourceFormatsId = useId();
   const hasStagedPdf = Boolean(batch?.assets.some((asset) => asset.kind === "pdf"));
-  const stageInDisclosure = completeSource && hasStagedPdf;
+  const stageInDisclosure = !adminUpload && completeSource && hasStagedPdf;
   const SourceSection = stageInDisclosure ? "details" : "section";
   const action = async (fn: () => Promise<void>, label = "Saving changes…") => {
+    actionSection.current = section;
     setPendingAction(label);
     setBusy(true);
     setError("");
@@ -422,6 +432,64 @@ export function ImportPreparationWorkspace(
     batch?.items[0];
   const editable = batch?.status === "draft" && !batch.submittedAt;
   const includedPapers = batch?.items.filter(item => item.state !== "ignored") ?? [];
+  const mainIssue = completeSource ? batch?.assets.find(asset => asset.id === batch.collection?.mainAssetId) : undefined;
+  const ranges = mainIssue && batch && !batch.revisionTarget ? validateIssueRanges(
+    mainIssue.pageCount ?? 0,
+    includedPapers.flatMap(item => {
+      try { return [issuePaperRange(item, mainIssue.id)]; } catch { return []; }
+    }),
+    batch.collection?.pageSections ?? [],
+  ) : null;
+  const hasReadyPapers = includedPapers.some(item => item.state === "ready");
+  const allPapersSaved = includedPapers.length > 0 && includedPapers.every(item => item.state === "committed");
+  const issueReviewNeeded = !!batch?.compiledDocumentId && reviewedIssueId !== batch.compiledDocumentId;
+  const focusRecommended: WorkspaceSection = !batch || completeSource && !hasStagedPdf ? "sources"
+    : batch.mode === "compiled" && !batch.collection?.reviewed ? "issue"
+    : ranges && (ranges.errors.length || ranges.gaps.length || !includedPapers.length) ? "ranges"
+    : !includedPapers.length ? "sources"
+    : batch.revisionTarget && includedPapers.every(itemIsReady) || allPapersSaved ? "publish"
+    : hasReadyPapers && includedPapers.every(itemIsReady) ? "private"
+    : "papers";
+  const sections: Array<{ id: WorkspaceSection; label: string; available: boolean }> = [
+    { id: "sources", label: "Source files", available: !batch || editable },
+    ...(mode === "compiled" ? [
+      { id: "issue", label: "Issue details", available: editable && (!completeSource || hasStagedPdf) } as const,
+      ...(completeSource ? [{ id: "ranges", label: "Paper page ranges", available: editable && !!mainIssue } as const] : []),
+    ] : []),
+    { id: "papers", label: "Prepare and review papers", available: !!batch?.items.length },
+    ...(!batch?.revisionTarget ? [{ id: "private", label: "Save privately", available: editable && !!batch?.items.length } as const] : []),
+    { id: "publish", label: mode === "compiled" ? "Review issue and publish" : "Publish", available: editable && !!batch?.items.length },
+  ];
+
+  useEffect(() => {
+    if (!adminUpload || busy) return;
+    const completedAction = actionSection.current;
+    actionSection.current = null;
+    if (error && completedAction) return;
+    const previous = previousSection.current;
+    previousSection.current = { batchId: batch?.id, section: focusRecommended };
+    const advanced = previous.section !== focusRecommended;
+    const continueFromAction = completedAction === section && (section === "sources" || section === "private");
+    if (section !== focusRecommended && (previous.batchId !== batch?.id || advanced && (section === previous.section || continueFromAction))) {
+      setSection(focusRecommended);
+      if (completedAction) focusSectionHeading(focusRecommended);
+    }
+  }, [adminUpload, batch?.id, busy, error, focusRecommended, section]);
+
+  const visibleSection = batch && !editable ? "papers" : sections.some(item => item.id === section && item.available) ? section : focusRecommended;
+  function renderSection(id: WorkspaceSection, content: ReactNode) {
+    return adminUpload ? <div id={`${sectionId}-${id}`} hidden={visibleSection !== id}>{content}</div> : content;
+  }
+
+  function focusSectionHeading(id: WorkspaceSection) {
+    requestAnimationFrame(() => {
+      const heading = sectionRegion.current?.querySelector<HTMLElement>(`[id="${sectionId}-${id}"] h3`);
+      if (!heading?.getClientRects().length) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "nearest" });
+    });
+  }
   const exportSources = async (itemId?: string) => {
     const result = await apiFetch<{ id: string }>(`${base(batch!.id)}/export`, {
       method: "POST",
@@ -454,11 +522,12 @@ export function ImportPreparationWorkspace(
   );
   return (
     <section
-      className="peas-preparation"
+      className={`peas-preparation${adminUpload ? " peas-preparation--admin-upload" : ""}`}
       aria-label="Document preparation workspace"
+      ref={sectionRegion}
     >
       <header>
-        <h2>{mode === "compiled" ? "Upload a journal issue" : mode === "single" ? "Prepare one paper" : "Import a batch"}</h2>
+        <h2>{mode === "compiled" ? adminUpload ? completeSource ? "Upload a complete issue PDF" : "Prepare an issue from separate papers" : "Upload a journal issue" : mode === "single" ? "Prepare one paper" : "Import a batch"}</h2>
       </header>
       {error ? <p className="peas-preparation-notice" role="alert">{error}</p> : null}
       {message ? <p role="status">{message}</p> : null}
@@ -475,15 +544,16 @@ export function ImportPreparationWorkspace(
             <span>Workspace {batch.id.slice(0, 8)}</span>
             {batch.submittedAt && batch.status === "draft" ? <p role="status">Submitted for review. The workspace is locked while it is in the review queue.</p> : null}
             {batch.returnNote ? <p role="status"><strong>Returned for corrections</strong><br />{batch.returnNote}</p> : null}
-            <p>
+            {!adminUpload ? <p>
               Uncommitted originals and temporary archives expire on{" "}
               <time dateTime={batch.expiresAt}>
                 {new Date(batch.expiresAt).toLocaleDateString()}
               </time>. Keep a downloaded source archive in your own storage.
               Committed source originals, component previews, repository PDFs and provenance remain in PeAS.
-            </p>
+            </p> : null}
             <details>
               <summary>Workspace tools</summary>
+              {adminUpload ? <p>Uncommitted sources and temporary archives expire on <time dateTime={batch.expiresAt}>{new Date(batch.expiresAt).toLocaleDateString()}</time>.</p> : null}
               <div className="peas-preparation-actions">
               <Button
                 disabled={busy || batch.status === "expired"}
@@ -509,6 +579,8 @@ export function ImportPreparationWorkspace(
                 onClick={() => {
                   if ((unsavedChanges || sources.some((source) => source.selected && source.status === "Not staged")) && !window.confirm("Start another workspace and leave these unstaged or unsaved changes?")) return;
                   setBatch(null);
+                  setSection("sources");
+                  setReviewedIssueId(null);
                   onBatchIdChange?.(null);
                   requestKey.current = crypto.randomUUID();
                   setRecoverable(null);
@@ -524,12 +596,21 @@ export function ImportPreparationWorkspace(
             </details>
           </div>
         )}
+      {adminUpload && (!batch || editable) ? (
+        <nav aria-label="Preparation steps" className="peas-preparation-steps">
+          <ol role="list">
+            {sections.map(item => <li key={item.id}>
+              <Button variant="ghost" type="button" aria-current={item.id === visibleSection ? "step" : undefined} aria-controls={item.available ? `${sectionId}-${item.id}` : undefined} disabled={busy || !item.available} onClick={() => { setSection(item.id); focusSectionHeading(item.id); }}>{item.label}</Button>
+            </li>)}
+          </ol>
+        </nav>
+      ) : null}
       {(!batch || editable)
-        ? (
+        ? renderSection("sources", <>
           <SourceSection className="peas-preparation-surface">
-            {stageInDisclosure ? <summary>Manage staged files</summary> : <h3>{completeSource ? "1. Select the issue PDF" : "Select source files"}</h3>}
-            {completeSource ? <p>Attach the main issue PDF and any separate cover or foreword PDFs. Assign their roles in collection details, then give each paper a physical page range.</p> : <p>Use the same group name for a manuscript and its appendices. Use separate groups for independent papers.</p>}
-            {completeSource ? <p id={sourceFormatsId}>Each issue, cover or foreword PDF can be up to 100 MB.</p> : <div id={sourceFormatsId}>{sourceFormatHelp}</div>}
+            {stageInDisclosure ? <summary>Manage staged files</summary> : <h3>{completeSource ? adminUpload ? "Select the issue PDF" : "1. Select the issue PDF" : "Select source files"}</h3>}
+            {completeSource ? <p>Choose the complete issue PDF and any separate cover or foreword PDFs.</p> : mode !== "single" ? <p>Group a manuscript and its appendices together. Use a separate group for each paper.</p> : <p>Choose the manuscript and its supporting files.</p>}
+            {completeSource ? <p id={sourceFormatsId}>Up to 100 MB per PDF.</p> : adminUpload ? <p id={sourceFormatsId}>{wordConversionReady ? "PDF or Word. Optional XLSX catalog." : wordConversionReady === null ? "PDF. Checking Word support…" : "PDF only. Export Word files to PDF first."}</p> : <div id={sourceFormatsId}>{sourceFormatHelp}</div>}
             <div className="peas-preparation-grid">
               {!completeSource ? folderPicker : null}
               <Field label={completeSource ? "Issue, cover or foreword files" : "Choose multiple files"}>
@@ -543,10 +624,10 @@ export function ImportPreparationWorkspace(
                 />
               </Field>
             </div>
-            {completeSource ? <details>
-              <summary>Folder and other supported formats</summary>
+            {completeSource || adminUpload ? <details>
+              <summary>{completeSource ? "Folder and other supported formats" : "Supported formats and limits"}</summary>
               {sourceFormatHelp}
-              {folderPicker}
+              {completeSource ? folderPicker : null}
             </details> : null}
             {sources.length
               ? (
@@ -595,7 +676,7 @@ export function ImportPreparationWorkspace(
                     disabled={busy || !sources.some((s) => s.selected)}
                     onClick={() => void action(stage, "Staging files…")}
                   >
-                    {pendingAction === "Staging files…" ? pendingAction : "Stage selected files"}
+                    {pendingAction === "Staging files…" ? "Saving source files…" : adminUpload ? "Save source files privately" : "Stage selected files"}
                   </Button>
                 </>
               )
@@ -640,7 +721,10 @@ export function ImportPreparationWorkspace(
               </details>
             ) : null}
           </SourceSection>
-        )
+          {batch?.assets.some((asset) => asset.kind === "catalog") && editable ? (
+            <CatalogMapping batch={batch} run={action} onChanged={() => refresh().then(() => undefined)} />
+          ) : null}
+        </>)
         : null}
       {!batch && staff ? <details>
         <summary>{mode === "single" ? "Upload a journal issue instead" : "Upload one paper instead"}</summary>
@@ -669,37 +753,29 @@ export function ImportPreparationWorkspace(
         {sources.length ? <p>Stage your selected files before opening a saved workspace.</p> : null}
       </details> : null}
       {diagnostic && !diagnostic.startsWith("Word conversion") ? <p className="peas-preparation-notice">{diagnostic}</p> : null}
-      {batch?.assets.some((a) => a.kind === "catalog") && editable
-        ? (
-          <CatalogMapping
-            batch={batch}
-            run={action}
-            onChanged={() => refresh().then(() => undefined)}
-          />
-        )
-        : null}
       {batch?.mode === "compiled" && editable && (!completeSource || hasStagedPdf)
-        ? (
+        ? renderSection("issue", (
           <CollectionEditor
             key={batch.id}
             batch={batch}
+            adminUpload={adminUpload}
             arrangement={completeSource ? "complete_issue" : "separate_papers"}
             onDirtyChange={setCollectionDirty}
             busy={busy}
             run={action}
             onChanged={() => refresh().then(() => undefined)}
           />
-        )
+        ))
         : null}
-      {batch?.mode === "compiled" && completeSource && editable && batch.collection?.mainAssetId ? <IssueRangeEditor batch={batch} busy={busy} run={action} onChanged={() => refresh().then(() => undefined)} /> : null}
+      {batch?.mode === "compiled" && completeSource && editable && batch.collection?.mainAssetId ? renderSection("ranges", <IssueRangeEditor batch={batch} busy={busy} run={action} onChanged={() => refresh().then(() => undefined)} />) : null}
       {staff && batch && !editable && includedPapers.length ? <section className="peas-preparation-surface">
         <h3>Submitted papers</h3>
         <ul>{includedPapers.map(paper => <li key={paper.id}><a href={`${base(batch.id)}/items/${paper.id}/preview`} target="_blank" rel="noreferrer">{paper.metadata.title}</a></li>)}</ul>
       </section> : null}
       {batch?.items.length && (!staff || editable)
-        ? (
+        ? renderSection("papers", (
           <section className="peas-preparation-surface">
-            <h3>{completeSource ? "4. Prepare and review each paper" : "Prepare and review each paper"}</h3>
+            <h3>{completeSource && !adminUpload ? "4. Prepare and review each paper" : "Prepare and review each paper"}</h3>
             <div className="peas-preparation-grid">
               <Field label="Paper to prepare">
                 <select
@@ -714,11 +790,7 @@ export function ImportPreparationWorkspace(
                 </select>
               </Field>
               <p>
-                {batch.items.filter((i) =>
-                  i.state === "ready" || i.state === "committed"
-                ).length} of{" "}
-                {batch.items.filter((i) => i.state !== "ignored").length}{" "}
-                included papers reviewed
+                {includedPapers.filter(itemIsReady).length} of {includedPapers.length} included papers reviewed
               </p>
             </div>
             {selected
@@ -732,6 +804,7 @@ export function ImportPreparationWorkspace(
                   topics={topics}
                   onTopicLabels={(labels) => setTopics(current => [...current.filter(topic => !labels.some(label => label.id === topic.id)), ...labels])}
                   busy={busy}
+                  adminUpload={adminUpload}
                   run={action}
                   onChanged={() => refresh().then(() => undefined)}
                   onExport={() => action(() => exportSources(selected.id))}
@@ -740,7 +813,7 @@ export function ImportPreparationWorkspace(
               )
               : null}
           </section>
-        )
+        ))
         : null}
       {staff && batch && editable && includedPapers.length ? <section className="peas-preparation-surface">
         <h3>3. Submit for review</h3>
@@ -754,16 +827,14 @@ export function ImportPreparationWorkspace(
           }, "Submitting for review…")}>Submit for review</Button>
       </section> : null}
       {!staff && batch && editable && batch.items.length
-        ? batch.revisionTarget ? <section className="peas-preparation-surface"><h3>3. Review and publish the private correction</h3><p>The current published issue and its paper links remain available while you prepare this draft. Review every paper and the complete PDF. Publishing replaces all reviewed assets and metadata together using their existing record IDs.</p><IssueOutputReview key={JSON.stringify([batch.revision, batch.collection, batch.items.map(i => [i.id, i.revision, i.finalSha256])])} id={batch.revisionTarget.id} revisionBatchId={batch.id} busy={busy || unsavedChanges} run={action} onReviewed={() => { void refresh().then(current => { if (current?.revisionTarget?.published) setMessage("The reviewed issue correction and all paper assets were published together. Existing links are preserved."); }); }} /></section> : (
+        ? batch.revisionTarget ? renderSection("publish", <section className="peas-preparation-surface"><h3>Review and publish the private correction</h3><p>Review all papers and the complete PDF. Publishing replaces the current issue and papers together and preserves their links.</p><IssueOutputReview key={JSON.stringify([batch.revision, batch.collection, batch.items.map(i => [i.id, i.revision, i.finalSha256])])} id={batch.revisionTarget.id} revisionBatchId={batch.id} busy={busy || unsavedChanges} run={action} onReviewed={() => { void refresh().then(current => { if (current?.revisionTarget?.published) setMessage("The reviewed issue correction and all paper assets were published together. Existing links are preserved."); }); }} /></section>) : <>
+          {renderSection("private", (
           <section className="peas-preparation-surface">
-            <h3>3. Commit and publish</h3>
-            <p>
-              Commit saves reviewed papers as private repository records.
-              Publication is a separate decision after every included paper is
-              ready.
-            </p>
+            <h3>Save reviewed papers privately</h3>
+            <p>You can save each reviewed paper now. Publish after all included papers are saved.</p>
+            {unsavedChanges ? <p>Save your edits in the paper or issue details first.</p> : !hasReadyPapers ? <p>{allPapersSaved ? "All included papers are saved privately." : "Mark a paper ready in Prepare and review papers first."}</p> : null}
             <Button
-              disabled={busy || unsavedChanges || !batch.items.some((i) => i.state === "ready")}
+              disabled={busy || unsavedChanges || !hasReadyPapers}
               onClick={() =>
                 void action(async () => {
                   const result = await apiFetch<
@@ -782,16 +853,21 @@ export function ImportPreparationWorkspace(
                     },
                   });
                   await refresh();
-                  setMessage(
-                    result.results.map((r) =>
-                      r.error || `Saved document ${r.documentId} privately`
-                    ).join("\n"),
-                  );
+                  const saved = result.results.filter((item) => item.documentId && !item.error).length;
+                  setMessage(saved ? `Saved ${saved} ${saved === 1 ? "paper" : "papers"} privately.` : "");
+                  setError(result.results.flatMap((item) => item.error ? [item.error] : []).join("\n"));
                 })}
             >
-              Commit reviewed papers privately
+              Save reviewed papers privately
             </Button>
-            {batch.compiledDocumentId ? <IssueOutputReview id={batch.compiledDocumentId} refreshKey={outputRefreshKey} busy={busy || unsavedChanges} run={action} onReviewed={() => setPublishConfirmed(false)} /> : null}
+          </section>
+          ))}
+          {renderSection("publish", (
+          <section className="peas-preparation-surface">
+            <h3>{batch.mode === "compiled" ? "Review the issue and publish" : "Publish approved papers"}</h3>
+            {batch.compiledDocumentId ? <IssueOutputReview id={batch.compiledDocumentId} refreshKey={outputRefreshKey} busy={busy || unsavedChanges} run={action} onReviewed={() => setPublishConfirmed(false)} onReviewStatusChange={setReviewedIssueId} /> : null}
+            {!allPapersSaved ? <p>Save all included papers privately before publishing.</p> : unsavedChanges ? <p>Save your paper or issue edits before publishing.</p> : issueReviewNeeded ? <p>Save the complete issue review before publishing.</p> : null}
+            {allPapersSaved && !issueReviewNeeded ? <>
             <Check
               label={`I approve publishing ${
                 batch.items.filter((i) => i.state !== "ignored").length
@@ -803,9 +879,7 @@ export function ImportPreparationWorkspace(
               onChange={setPublishConfirmed}
             />
             <Button
-              disabled={busy || unsavedChanges || !publishConfirmed || batch.items.some((i) =>
-                i.state !== "ignored" && i.state !== "committed"
-              )}
+              disabled={busy || unsavedChanges || !publishConfirmed}
               onClick={() =>
                 void action(async () => {
                   const published = await apiFetch<ImportBatch>(
@@ -823,8 +897,9 @@ export function ImportPreparationWorkspace(
             >
               Publish approved papers
             </Button>
+            </> : null}
             <Button
-              variant="outline"
+              variant="ghost"
               disabled={busy}
               onClick={() =>
                 void action(async () => {
@@ -839,7 +914,8 @@ export function ImportPreparationWorkspace(
               Cancel this workspace
             </Button>
           </section>
-        )
+          ))}
+        </>
         : null}
       {busy ? <p role="status">{pendingAction}</p> : null}
       {unsavedChanges ? <p role="status">Save the paper and collection changes before preparing, committing or publishing the issue.</p> : null}
@@ -851,6 +927,7 @@ function PaperPreparation({
   item,
   batch,
   busy,
+  adminUpload,
   run,
   onChanged,
   onExport,
@@ -863,6 +940,7 @@ function PaperPreparation({
   item: ImportItem;
   batch: ImportBatch;
   busy: boolean;
+  adminUpload: boolean;
   run: (f: () => Promise<void>, label?: string) => Promise<void>;
   onChanged: () => Promise<void>;
   onExport: () => Promise<void>;
@@ -1364,7 +1442,7 @@ function PaperPreparation({
           )
           : null}
         <div className="peas-preparation-actions">
-          <Button disabled={!dirty} onClick={() => void run(save, "Saving paper changes…")}>
+          <Button variant={adminUpload && !dirty ? "outline" : "default"} disabled={!dirty} onClick={() => void run(save, "Saving paper changes…")}>
             Save metadata and recipe
           </Button>
           <Button
@@ -1383,6 +1461,7 @@ function PaperPreparation({
             Prepare component previews
           </Button>
           <Button
+            variant={adminUpload && (dirty || !!item.finalSha256) ? "outline" : "default"}
             disabled={dirty || item.state === "preparing" ||
               !parts.some((p) => p.included)}
             onClick={() =>
@@ -1446,6 +1525,7 @@ function PaperPreparation({
             <h4>Final PDF review · {item.pageCount} pages</h4>
             <PaperBoundaryReview batch={batch} item={item} onSourceLoaded={id => setOpened(old => new Set([...old, id]))} onFinalLoaded={() => setFinalSeen(true)} />
             <Button
+              variant={adminUpload && finalSeen ? "outline" : "default"}
               onClick={() =>
                 show(
                   `${base(batch.id)}/items/${item.id}/preview`,
@@ -1832,13 +1912,14 @@ function CatalogMapping(
 }
 
 function CollectionEditor(
-  { batch, busy, run, onChanged, arrangement, onDirtyChange }: {
+  { batch, busy, run, onChanged, arrangement, onDirtyChange, adminUpload }: {
     batch: ImportBatch;
     arrangement: "complete_issue" | "separate_papers";
     onDirtyChange: (dirty: boolean) => void;
     busy: boolean;
     run: (fn: () => Promise<void>, label?: string) => Promise<void>;
     onChanged: () => Promise<void>;
+    adminUpload: boolean;
   },
 ) {
   const [collection, setCollection] = useState<ImportCollection>(
@@ -1864,9 +1945,10 @@ function CollectionEditor(
     setCollection({ ...collection, ...value, reviewed: false });
   const pdfs = batch.assets.filter((a) => a.kind === "pdf");
   const orderedIds = [...collection.paperOrder ?? [], ...batch.items.filter(i => i.state !== "ignored" && !collection.paperOrder?.includes(i.id)).map(i => i.id)];
+  const Container = adminUpload ? "section" : "details";
   return (
-    <details className="peas-preparation-surface" open={arrangement === "complete_issue" && !batch.collection?.mainAssetId || undefined}>
-      <summary>Collection metadata, covers and foreword</summary>
+    <Container className="peas-preparation-surface" open={!adminUpload && arrangement === "complete_issue" && !batch.collection?.mainAssetId || undefined}>
+      {adminUpload ? <h3>Issue details, covers and foreword</h3> : <summary>Collection metadata, covers and foreword</summary>}
       <fieldset disabled={busy || !!batch.compiledDocumentId}>
         <div className="peas-preparation-grid">
           <Field label="Collection type">
@@ -1883,7 +1965,7 @@ function CollectionEditor(
           </Field>
           {batch.revisionTarget ? <Field label="Revision source arrangement"><select value={collection.sourceArrangement || "separate_papers"} onChange={e => patch({ sourceArrangement: e.target.value as "complete_issue" | "separate_papers" })}><option value="separate_papers">Separate paper files</option><option value="complete_issue">Complete issue with confirmed paper ranges</option></select></Field> : null}
           {(["startYear", "endYear", "volume", "issue"] as const).map((key) => (
-            <Field key={key} label={key}>
+            <Field key={key} label={adminUpload ? { startYear: "Start year", endYear: "End year", volume: "Volume", issue: "Issue number (optional)" }[key] : key}>
               <input
                 type="number"
                 min={1}
@@ -2018,7 +2100,7 @@ function CollectionEditor(
           await onChanged();
         })}>Save collection draft privately</Button>
       </fieldset>
-    </details>
+    </Container>
   );
 }
 

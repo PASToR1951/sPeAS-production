@@ -5,16 +5,17 @@ const artifacts = process.env.IMPORT_TEST_ARTIFACTS;
 test.skip(!artifacts, "Use the isolated import browser harness");
 test("I03/I04: nested-folder discovery rejects ambiguous catalog paths and supports manual regrouping", async ({ page }) => {
   await page.goto("/admin/Components/upload_document.html");
-  await page.getByText("Journal issue or batch", { exact: true }).click();
-  await page.getByRole("button", { name: "Import a batch", exact: true }).click();
+  await page.getByRole("button", { name: "Change upload type" }).click();
+  await page.getByRole("menuitem", { name: "Import a batch", exact: true }).click();
   await page.getByLabel("Choose a folder", { exact: true }).setInputFiles(
     path.join(artifacts!, "ambiguous"),
   );
-  await page.getByRole("button", { name: "Stage selected files", exact: true })
+  await page.getByRole("button", { name: "Save source files privately", exact: true })
     .click();
   await expect(
     page.getByLabel("Paper to prepare", { exact: true }).locator("option"),
   ).toHaveCount(2);
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Source files", exact: true }).click();
   const mapping = page.locator("details").filter({
     has: page.locator("summary", { hasText: "Optional catalog mapping" }),
   });
@@ -36,6 +37,7 @@ test("I03/I04: nested-folder discovery rejects ambiguous catalog paths and suppo
     (await page.request.get(`/api/admin/import-batches/${batchId}`)).json();
   const batch = await getBatch();
   const [source, target] = batch.items;
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Prepare and review papers", exact: true }).click();
   await page.getByLabel("Paper to prepare", { exact: true }).selectOption(
     source.id,
   );

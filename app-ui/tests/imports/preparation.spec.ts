@@ -10,14 +10,14 @@ test("A05 unmocked multi-file preparation, review, private commit and explicit p
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/admin/Components/upload_document.html");
-  await page.getByText("Paper tools", { exact: true }).click();
-  await page.getByRole("button", { name: "Open advanced paper preparation", exact: true }).click();
+  await page.getByRole("button", { name: "Change upload type" }).click();
+  await page.getByRole("menuitem", { name: "Prepare a paper with advanced controls", exact: true }).click();
   await page.getByLabel("Choose multiple files", { exact: true }).setInputFiles(
     ["front.pdf", "body.pdf", "appendix.pdf"].map((name) =>
       path.join(artifacts!, name)
     ),
   );
-  await page.getByRole("button", { name: "Stage selected files", exact: true })
+  await page.getByRole("button", { name: "Save source files privately", exact: true })
     .click();
   await expect(page.getByLabel("Paper title", { exact: true })).toBeVisible();
   await page.getByLabel("Paper title", { exact: true }).fill(
@@ -26,6 +26,9 @@ test("A05 unmocked multi-file preparation, review, private commit and explicit p
   await page.getByLabel("Original publication date", { exact: true }).fill(
     "2020",
   );
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Source files", exact: true }).click();
+  await page.getByRole("navigation", { name: "Preparation steps" }).getByRole("button", { name: "Prepare and review papers", exact: true }).click();
+  await expect(page.getByLabel("Original publication date", { exact: true })).toHaveValue("2020");
   await page.waitForTimeout(250);
   await page.reload();
   await expect(page.getByLabel("Paper title", { exact: true })).toHaveValue(
@@ -122,13 +125,10 @@ test("A05 unmocked multi-file preparation, review, private commit and explicit p
   await page.getByRole("button", { name: "Mark paper ready", exact: true })
     .click();
   await page.getByRole("button", {
-    name: "Commit reviewed papers privately",
+    name: "Save reviewed papers privately",
     exact: true,
   }).click();
-  await expect(page.getByText(/Saved document \d+ privately/)).toBeVisible();
-  const saved = await page.getByText(/Saved document \d+ privately/)
-    .innerText();
-  const id = Number(saved.match(/document (\d+)/)![1]);
+  await expect(page.getByText(/Saved \d+ papers? privately/)).toBeVisible();
   const anonymous = await page.context().browser()!.newContext({ storageState: { cookies: [], origins: [] } });
   expect((await anonymous.request.get("/api/admin/import-batches")).status())
     .toBe(401);
@@ -139,6 +139,8 @@ test("A05 unmocked multi-file preparation, review, private commit and explicit p
       workspaces.find((b: { mode: string }) => b.mode === "single").id
     }`,
   )).json();
+  const id = workspace.items[0].documentId;
+  expect(id).toBeTruthy();
   expect(
     (await anonymous.request.get(
       `/api/admin/import-batches/${workspace.id}/assets/${
@@ -188,8 +190,8 @@ test("A05 unmocked multi-file preparation, review, private commit and explicit p
 
 test("A01/A02/A03 workspace layouts at 320, 360, 736 and 1024 px with light and dark surface tokens", async ({ page }) => {
   await page.goto("/admin/Components/upload_document.html");
-  await page.getByText("Journal issue or batch", { exact: true }).click();
-  await page.getByRole("button", { name: "Import a batch", exact: true }).click();
+  await page.getByRole("button", { name: "Change upload type" }).click();
+  await page.getByRole("menuitem", { name: "Import a batch", exact: true }).click();
   await page.addScriptTag({ content: axeSource });
   for (const theme of ["light", "dark"]) {
     for (const width of [320, 360, 736, 1024]) {
