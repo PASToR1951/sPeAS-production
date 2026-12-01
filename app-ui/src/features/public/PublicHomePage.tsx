@@ -381,7 +381,11 @@ export function PublicHomePage() {
             .map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </div>
         <div className="peas-public-mission__signoff">
-          <img src="/Components/images/peas.png" alt="St. Paul University Dumaguete Office of Research & Publications seal" width="500" height="500" loading="lazy" decoding="async" />
+          <span className="peas-public-mission__watermark" aria-hidden="true">PeAS</span>
+          <div className="peas-public-mission__seals">
+            <img src="/Components/images/spud_logo_s.png" alt="St. Paul University Dumaguete logo" width="250" height="250" loading="lazy" decoding="async" />
+            <img src="/Components/images/peas.png" alt="St. Paul University Dumaguete Office of Research & Publications seal" width="500" height="500" loading="lazy" decoding="async" />
+          </div>
           <ul className="peas-public-mission__values" aria-label="Mission values" role="list">
             <li>Paulinian formation</li>
             <li>Innovation and discovery</li>

@@ -8267,13 +8267,52 @@ body:has(#react-public-root) {
   gap: clamp(24px, 5vw, 64px);
   grid-column: 1 / -1;
   grid-template-columns: auto minmax(0, 1fr);
+  isolation: isolate;
+  overflow: hidden;
   padding: clamp(20px, 3.2vw, 38px);
+  position: relative;
 }
 
-.peas-public-mission__signoff img {
+.peas-public-mission__watermark {
+  --watermark-fade: linear-gradient(100deg, transparent, rgb(0 0 0 / .45) 27%, #000 64%, rgb(0 0 0 / .58));
+  color: var(--brand-green-dark);
+  font-family: var(--font-display);
+  font-size: clamp(13rem, 27vw, 25rem);
+  font-weight: 700;
+  inset-block-start: 50%;
+  inset-inline-end: -.13em;
+  letter-spacing: -.055em;
+  line-height: .85;
+  mask-image: var(--watermark-fade);
+  opacity: .1;
+  pointer-events: none;
+  position: absolute;
+  transform: translateY(-47%);
+  user-select: none;
+  white-space: nowrap;
+  z-index: -1;
+}
+
+@supports (mask-composite: intersect) {
+  .peas-public-mission__watermark {
+    mask-image: radial-gradient(circle closest-side, #000 52%, transparent 86%), var(--watermark-fade);
+    mask-repeat: repeat, no-repeat;
+    mask-size: 3px 3px, 100% 100%;
+    mask-composite: intersect;
+    opacity: .26;
+  }
+}
+
+.peas-public-mission__seals {
+  align-items: center;
+  display: flex;
+  gap: clamp(8px, 1vw, 14px);
+}
+
+.peas-public-mission__seals img {
   height: auto;
   object-fit: contain;
-  width: clamp(58px, 7.25vw, 88px);
+  width: clamp(48px, 6.25vw, 78px);
 }
 
 .peas-public-mission__values {
@@ -8302,8 +8341,14 @@ body:has(#react-public-root) {
 
 @media (max-width: 580px) {
   .peas-public-mission__signoff { gap: 18px; padding: 19px 16px; }
+  .peas-public-mission__watermark { font-size: clamp(12rem, 53vw, 19rem); inset-inline-end: -.22em; }
+  .peas-public-mission__seals { flex-direction: column; }
   .peas-public-mission__values { gap: 10px; grid-template-columns: minmax(0, 1fr); }
   .peas-public-mission__values li { max-width: none; text-wrap: initial; }
+}
+
+@media (forced-colors: active) {
+  .peas-public-mission__watermark { display: none; }
 }
 
 .peas-public-document-grid {
@@ -10631,7 +10676,14 @@ body:has(#react-public-root) {
   --org-line: color-mix(in srgb, var(--brand-green) 28%, var(--border));
   --org-line-width: 2px;
   --org-outline: var(--border-soft, #dbe6df);
-  background: color-mix(in srgb, var(--card, #fff) 92%, var(--brand-green-mist, #eef7f1));
+  background-color: color-mix(in srgb, var(--card, #fff) 92%, var(--brand-green-mist, #eef7f1));
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--brand-green-dark) 8%, transparent), transparent 1px),
+    radial-gradient(circle, color-mix(in srgb, var(--card) 60%, transparent), transparent 1px),
+    radial-gradient(ellipse 52% 54% at 30% 15%, color-mix(in srgb, var(--brand-green) 23%, transparent), transparent),
+    radial-gradient(ellipse 52% 62% at 71% 62%, color-mix(in srgb, var(--accent-gold) 21%, transparent), transparent);
+  background-position: 0 0, 2px 2px, 0 0, 0 0;
+  background-size: 4px 4px, 4px 4px, 100% 100%, 100% 100%;
   border: 1px solid var(--border-soft, #dbe6df);
   border-radius: var(--radius, 18px);
   box-shadow: var(--shadow-sm);
@@ -10695,6 +10747,24 @@ body:has(#react-public-root) {
   cursor: default;
   text-align: center;
   width: min(100%, 480px);
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .peas-org-node {
+    -webkit-backdrop-filter: blur(14px) saturate(1.36);
+    backdrop-filter: blur(14px) saturate(1.36);
+    background: linear-gradient(145deg,
+      color-mix(in srgb, var(--card, #fff) 54%, transparent),
+      color-mix(in srgb, var(--card, #fff) 20%, transparent));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .peas-org-node {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--card, #fff);
+  }
 }
 
 .peas-org-node::before,
