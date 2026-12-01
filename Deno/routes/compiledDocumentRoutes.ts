@@ -19,6 +19,7 @@ import { getCompiledPreviewManifest } from "../services/compiledPreviewService.t
 import { applyPublicPdfHeaders, isStoredPdfAvailable, publicPdfFileName, readStoredPdf } from "../services/publicPdfService.ts";
 import { bindCompiledUploadReviews, compiledUploadPublicationHold, getUploadJob } from "../services/uploadReviewService.ts";
 import { currentIssueRendition, issueDownloadAvailable, paperPrintedPages } from "../services/issueRenditionService.ts";
+import { compiledCoverImage, publicCompilationFiles, publicCompilationPdfs, streamCompilationZip } from "../services/compiledDownloadService.ts";
 
 const requireDocumentUpload = requireCapability("documents:upload");
 const requireDocumentReview = requireCapability("documents:review");
@@ -338,6 +339,56 @@ const getCompiledCover = async (ctx: RouterContext<any, any, any>) => {
 
 const downloadPublicCompiledCover = async (ctx: RouterContext<any, any, any>) => {
     await deliverCompiledCover(ctx, true);
+};
+
+const getPublicCompiledCoverImage = async (ctx: RouterContext<any, any, any>) => {
+    ctx.response.headers.set("Cache-Control", "no-store");
+    const id = Number(ctx.params.id);
+    const side = ctx.params.side;
+    if (side !== "front" && side !== "back") {
+        ctx.response.status = 404;
+        return;
+    }
+    const compilation = await publicCompilationFiles(id);
+    const bytes = compilation && await compiledCoverImage(id, compilation, side);
+    if (!bytes) {
+        ctx.response.status = 404;
+        return;
+    }
+    ctx.response.headers.set("Content-Type", "image/webp");
+    ctx.response.headers.set("X-Content-Type-Options", "nosniff");
+    ctx.response.headers.set("Content-Length", String(bytes.byteLength));
+    ctx.response.body = bytes;
+};
+
+const downloadPublicCompilation = async (ctx: RouterContext<any, any, any>) => {
+    ctx.response.headers.set("Cache-Control", "no-store");
+    const id = Number(ctx.params.id);
+    const compilation = await publicCompilationFiles(id);
+    const pdfs = compilation && await publicCompilationPdfs(id, compilation.foreword);
+    if (!compilation || !pdfs?.length) {
+        ctx.response.status = 404;
+        ctx.response.body = { error: "No publication files are available to download together." };
+        return;
+    }
+    // fflate writes ZIP32 archives. Leave room for image entries and ZIP headers.
+    if (pdfs.length > 65_000 || pdfs.reduce((total, pdf) => total + pdf.size, 0) > 0xff000000) {
+        ctx.response.status = 413;
+        ctx.response.body = { error: "This compilation is too large for one ZIP. Download the papers individually." };
+        return;
+    }
+    const covers = await Promise.all((["front", "back"] as const).map(async (side) => {
+        const bytes = await compiledCoverImage(id, compilation, side);
+        return bytes && { name: `${side}-cover.webp`, bytes };
+    }));
+    const { category, volume, start_year, end_year } = compilation;
+    const name = publicPdfFileName(`${category}-vol-${volume}-${start_year}-${end_year}`, `compilation-${id}`).replace(/\.pdf$/, ".zip");
+    ctx.response.headers.set("Content-Type", "application/zip");
+    ctx.response.headers.set("Content-Disposition", `attachment; filename="${name}"`);
+    ctx.response.headers.set("X-Content-Type-Options", "nosniff");
+    ctx.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    ctx.response.body = ReadableStream.from(streamCompilationZip([...covers.filter((cover) => cover !== null), ...pdfs]));
+    await recordRepositoryActivity({ recordType: "compiled", recordId: id, audience: "guest", action: "download" }).catch(() => undefined);
 };
 
 const addDocumentsToCompilation = async (ctx: RouterContext<any, any, any>) => {
@@ -822,6 +873,8 @@ export const compiledDocumentRoutes: Route[] = [
     { method: "GET", path: "/public/compiled-documents/:id", handler: getCompiledDocument },
     { method: "GET", path: "/public/compiled-documents/:id/foreword/download", handler: downloadPublicCompiledForeword },
     { method: "GET", path: "/public/compiled-documents/:id/cover/download", handler: downloadPublicCompiledCover },
+    { method: "GET", path: "/public/compiled-documents/:id/cover/image/:side", handler: getPublicCompiledCoverImage },
+    { method: "GET", path: "/public/compiled-documents/:id/compilation/download", handler: downloadPublicCompilation },
     { method: "GET", path: "/guest/compiled-documents/:id/children", handler: getCompiledDocumentChildren },
     { method: "GET", path: "/public/compiled-documents/:id/children", handler: getCompiledDocumentChildren },
     { method: "GET", path: "/guest/compiled-documents/:id/items", handler: getCompiledDocumentItems },

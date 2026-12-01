@@ -5,6 +5,7 @@ type ActionLink = {
   href: string;
   label: string;
   accessibleLabel?: string;
+  descriptionId?: string;
 };
 
 type ReaderToggle = {
@@ -14,14 +15,21 @@ type ReaderToggle = {
 };
 
 export function PublicationActions({ read, download }: {
-  read?: ActionLink | ReaderToggle;
+  read?: (ActionLink & { opensInNewTab?: boolean }) | ReaderToggle;
   download?: ActionLink;
 }) {
   return (
     <div className="peas-publication-actions">
       {read && ("href" in read ? (
-        <a className={buttonVariants()} href={read.href} aria-label={read.accessibleLabel}>
+        <a
+          className={buttonVariants()}
+          href={read.href}
+          aria-label={read.accessibleLabel}
+          target={read.opensInNewTab ? "_blank" : undefined}
+          rel={read.opensInNewTab ? "noopener" : undefined}
+        >
           <BookOpen aria-hidden="true" />{read.label}
+          {read.opensInNewTab && <span className="sr-only"> (opens in a new tab)</span>}
         </a>
       ) : (
         <Button aria-expanded={read.expanded} onClick={read.onClick}>
@@ -29,7 +37,7 @@ export function PublicationActions({ read, download }: {
         </Button>
       ))}
       {download && (
-        <a className={buttonVariants({ variant: "outline" })} href={download.href} aria-label={download.accessibleLabel}>
+        <a className={buttonVariants({ variant: "outline" })} href={download.href} aria-label={download.accessibleLabel} aria-describedby={download.descriptionId}>
           <Download aria-hidden="true" />{download.label}
         </a>
       )}

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { BookCopy, CalendarDays, Download, FileText } from "lucide-react";
+import { CalendarDays, FileText, ZoomIn } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import type { LooseRecord } from "../../lib/api/account";
 import { formatPublicationDate } from "../../lib/formatters/date";
 import type { PublicationDatePrecision } from "../../../../shared/imports";
@@ -17,29 +18,50 @@ interface CompiledPublicationTemplateProps {
   children: LooseRecord[];
 }
 
-/** Shared public collection template for both Confluence and Synergy records. */
+/** Shared public collection template. */
 export function CompiledPublicationTemplate({ id, record, children }: CompiledPublicationTemplateProps) {
+  const title = titleOf(record);
   const classification = classificationOf(record);
   const period = collectionPeriodOf(record);
   const completeIssueAvailable = record.complete_download_available === true;
   const issueUrl = `/api/public/compiled-documents/${encodeURIComponent(id)}`;
+  const downloadableCount = children.filter((child) => child.download_available === true).length;
+  const downloadAvailable = completeIssueAvailable || downloadableCount > 0;
+  const publicationName = publicationNameOf(record);
+  const coverSides = record.cover_download_available === true
+    ? (["front", "back"] as const).filter((side) => Number(record[`${side}_cover_page`]) > 0)
+    : [];
   const [query, setQuery] = useState("");
   const [readingIssue, setReadingIssue] = useState(false);
   const [readerError, setReaderError] = useState("");
   const filtered = children.filter(child => `${titleOf(child)} ${authorReferencesOf(child).map(a => a.full_name).join(" ")}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
 
   return <>
-    <header className="peas-document-hero">
-      <h1>{titleOf(record)}</h1>
-      {period ? <div className="peas-document-hero__meta"><span className="peas-document-hero__date"><CalendarDays aria-hidden="true" /> {period}</span></div> : null}
-      <p>{record.issue_number ? `Issue ${record.issue_number} · ` : ""}{record.department ? `${record.department} · ` : ""}{children.length} research {children.length === 1 ? "paper" : "papers"}</p>
-      {completeIssueAvailable ? <PublicationActions
-        read={{ label: readingIssue ? "Close issue" : "Read issue", expanded: readingIssue, onClick: () => { setReadingIssue(!readingIssue); setReaderError(""); } }}
-        download={{ label: "Download issue", href: `${issueUrl}/complete/download` }}
-      /> : <>
-        <p>The complete issue PDF is currently unavailable. Available paper downloads are listed below.</p>
-        {record.foreword_download_available === true ? <PublicationActions download={{ label: "Download foreword", href: `${issueUrl}/foreword/download` }} /> : null}
-      </>}
+    <header className="peas-document-hero peas-compiled-hero">
+      <div className="peas-compiled-hero__details">
+        <h1>{title}</h1>
+        {period ? <div className="peas-document-hero__meta"><span className="peas-document-hero__date"><CalendarDays aria-hidden="true" /> {period}</span></div> : null}
+        <p>{record.issue_number ? `Issue ${record.issue_number} · ` : ""}{record.department ? `${record.department} · ` : ""}{children.length} research {children.length === 1 ? "paper" : "papers"}</p>
+        {downloadAvailable ? <>
+          <PublicationActions
+            read={completeIssueAvailable ? { label: readingIssue ? "Close issue" : "Read issue", expanded: readingIssue, onClick: () => { setReadingIssue(!readingIssue); setReaderError(""); } } : undefined}
+            download={{
+              label: `Download ${publicationName}`,
+              href: `${issueUrl}/${completeIssueAvailable ? "complete" : "compilation"}/download`,
+              descriptionId: "compilation-download-details",
+            }}
+          />
+          <p className="peas-compiled-hero__download-details" id="compilation-download-details">
+            {completeIssueAvailable
+              ? "One PDF with the papers in publication order and any covers and front matter from the published edition."
+              : `A ZIP with ${downloadableCount} ${downloadableCount === 1 ? "paper PDF" : "paper PDFs"} in publication order, plus any available cover images and foreword. Extract the ZIP to open the files.`}
+          </p>
+        </> : <p className="peas-compiled-hero__download-details">A compilation download is currently unavailable.</p>}
+        {!completeIssueAvailable && record.foreword_download_available === true
+          ? <a className="peas-compiled-hero__foreword" href={`${issueUrl}/foreword/download`}>Download foreword</a>
+          : null}
+      </div>
+      {coverSides.length ? <PublicationCover issueUrl={issueUrl} sides={coverSides} title={title} /> : null}
     </header>
     {readingIssue ? <section className="peas-document-access-popup" aria-label="Complete issue reader">{readerError ? <p role="alert">{readerError}<button onClick={() => setReaderError("")}>Retry complete issue</button></p> : <SimplePdfReader onLoaded={() => {}} title="Complete issue" url={`${issueUrl}/complete/inline`} onError={() => setReaderError("The complete issue could not be opened. Your place in the contents is preserved.")} />}</section> : null}
     <section className="peas-document-abstract">
@@ -52,11 +74,6 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
     </div>
     <div className="peas-document-layout">
       <article>
-        {!completeIssueAvailable && record.cover_download_available === true ? <CollectionCoverPanel
-          id={id}
-          frontPage={positivePage(record.front_cover_page)}
-          backPage={positivePage(record.back_cover_page)}
-        /> : null}
         <section className="peas-document-collection" aria-labelledby="compiled-publication-contents-title">
           <div className="peas-document-collection-heading">
             <div><h2 id="compiled-publication-contents-title">Papers in this issue</h2><p>Read a paper or download only that paper's PDF. Papers appear in publication order.</p></div>
@@ -122,15 +139,44 @@ function TermSection({ title, values, parameter }: { title: string; values: Arra
   return <section className="peas-document-topics"><h2>{title}</h2><div className="peas-document-tags">{values.map((value) => <a key={`${parameter}-${value.id ?? value.name}`} href={`/pages/searchResultsPage.html?${parameter}=${encodeURIComponent(String(value.id || value.name))}`}>{value.name}</a>)}</div></section>;
 }
 
-function CollectionCoverPanel({ id, frontPage, backPage }: { id: string; frontPage: number | null; backPage: number | null }) {
-  const mapping = frontPage && backPage ? `Page ${frontPage} is the front cover and page ${backPage} is the back cover.` : "The publication cover PDF is available.";
-  return <section className="peas-document-access-popup" aria-labelledby="collection-cover-title">
-    <header><div><BookCopy aria-hidden="true" /><h2 id="collection-cover-title">Publication covers</h2></div></header>
-    <p>{mapping}</p>
-    <a className="peas-ui-button peas-ui-button--default peas-ui-button--size-default" href={`/api/public/compiled-documents/${encodeURIComponent(id)}/cover/download`}><Download aria-hidden="true" /> Download cover PDF</a>
-  </section>;
+type CoverSide = "front" | "back";
+const coverLabels = { front: "Front cover", back: "Back cover" };
+
+function PublicationCover({ issueUrl, sides, title }: { issueUrl: string; sides: CoverSide[]; title: string }) {
+  const [failed, setFailed] = useState<CoverSide[]>([]);
+  const preview = sides.find((side) => !failed.includes(side));
+  const image = (side: CoverSide) => (
+    <img src={`${issueUrl}/cover/image/${side}`} alt={`${coverLabels[side]} of ${title}`}
+      onError={() => setFailed((previous) => previous.includes(side) ? previous : [...previous, side])} />
+  );
+
+  return <Dialog>
+    {preview ? <DialogTrigger asChild>
+      <button type="button" className="peas-compiled-cover" aria-label="View cover">
+        {image(preview)}
+        <span><ZoomIn aria-hidden="true" /> View cover</span>
+      </button>
+    </DialogTrigger> : <p className="peas-compiled-hero__download-details">Cover preview unavailable.</p>}
+    <DialogContent className="peas-compiled-cover-dialog" aria-describedby={undefined}>
+      <DialogTitle>Publication covers</DialogTitle>
+      <div className="peas-compiled-cover-dialog__pages">
+        {sides.map((side) => <figure key={side}>
+          {failed.includes(side) ? <p>Image unavailable.</p> : image(side)}
+          <figcaption>{coverLabels[side]}</figcaption>
+        </figure>)}
+      </div>
+    </DialogContent>
+  </Dialog>;
 }
 
+function publicationNameOf(record: LooseRecord) {
+  switch (String(record.category || record.document_type || "").toUpperCase()) {
+    case "CONFLUENCE": return "Confluence";
+    case "SYNERGY": return "Synergy";
+    case "DISSERTATION": return "Dissertation";
+    default: return "compilation";
+  }
+}
 function titleOf(item: LooseRecord) { return String(item.title || item.document_title || `${item.category || "Document"}${item.volume ? ` Volume ${item.volume}` : ""}`); }
 function abstractOf(item: LooseRecord) { return String(item.abstract || item.abstract_foreword || item.foreword || item.description || "").trim(); }
 function collectionPeriodOf(item: LooseRecord) {
@@ -146,7 +192,6 @@ function publicationDateOf(item: LooseRecord) {
   if (item.start_year || item.end_year) return `${item.start_year || ""}${item.end_year ? `–${item.end_year}` : ""}`;
   return "Unknown date";
 }
-function positivePage(value: unknown): number | null { const page = Number(value); return Number.isSafeInteger(page) && page > 0 ? page : null; }
 function printedRangeOf(item: LooseRecord) { const range = item.printed_page_range as { first?: unknown; last?: unknown } | undefined; return typeof range?.first === "string" && typeof range.last === "string" && range.first && range.last ? `${range.first}–${range.last}` : ""; }
 function authorReferencesOf(item: LooseRecord): DisplayAuthorReference[] {
   const nested = item.authors ?? item.enhancedAuthors ?? item.document_authors;

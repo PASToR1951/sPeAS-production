@@ -7,6 +7,8 @@ import { fetchDocuments } from "../services/documentService.ts";
 import { getSearchSuggestions } from "../services/searchSuggestionService.ts";
 import { STORAGE_ROOT } from "../config/storage.ts";
 import { join } from "../deps.ts";
+import { PDFDocument, rgb } from "npm:pdf-lib@1.17.1";
+import { unzipSync } from "npm:fflate@0.8.2";
 
 if (Deno.env.get("DENO_ENV") !== "test" || Deno.env.get("PGDATABASE") !== "peas_import_test" ||
   !Deno.env.get("IMPORT_STAGING_ROOT")?.includes("peas-import-test-")) {
@@ -14,13 +16,13 @@ if (Deno.env.get("DENO_ENV") !== "test" || Deno.env.get("PGDATABASE") !== "peas_
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-async function request(pattern: string, reference: string | number = "") {
+async function request(pattern: string, reference: string | number = "", side?: string) {
   const [routePath] = pattern.split("?");
   const route = routes.find((r) => r.method === "GET" && r.path === routePath);
   assert(route, `Missing route ${pattern}`);
   const ctx = {
-    params: { id: String(reference) }, state: {},
-    request: { url: new URL(`http://localhost${pattern.replace(":id", String(reference))}`), headers: new Headers(), method: "GET" },
+    params: { id: String(reference), side }, state: {},
+    request: { url: new URL(`http://localhost${pattern.replace(":id", String(reference)).replace(":side", side ?? "")}`), headers: new Headers(), method: "GET" },
     response: { status: 200, headers: new Headers(), body: undefined as any },
   };
   await route.handler(ctx);
@@ -30,9 +32,13 @@ async function request(pattern: string, reference: string | number = "") {
 Deno.test("public UUID migration and routes retain publication boundaries", async (t) => {
   try {
     await Deno.mkdir(join(STORAGE_ROOT, "thesis"), { recursive: true });
-    await Deno.writeTextFile(join(STORAGE_ROOT, "thesis/public-id.pdf"), "%PDF-1.4\nfixture\n%%EOF");
+    const fixture = await PDFDocument.create();
+    fixture.addPage([280, 380]).drawRectangle({ width: 280, height: 380, color: rgb(0.1, 0.5, 0.3) });
+    fixture.addPage([280, 380]).drawRectangle({ width: 280, height: 380, color: rgb(0.2, 0.3, 0.6) });
+    const pdf = await fixture.save();
+    await Deno.writeFile(join(STORAGE_ROOT, "thesis/public-id.pdf"), pdf);
     await client.queryObject(`UPDATE compiled_documents SET foreword='storage/thesis/public-id.pdf',
-      cover_file_path='storage/thesis/public-id.pdf', cover_page_count=2, front_cover_page=1, back_cover_page=2`);
+      cover_file_path='storage/thesis/public-id.pdf', cover_page_count=2, front_cover_page=2, back_cover_page=1`);
     const documents = (await client.queryObject<{ id: number; public_id: string }>("SELECT id, public_id FROM documents ORDER BY id")).rows;
     const compilations = (await client.queryObject<{ id: number; public_id: string }>("SELECT id, public_id FROM compiled_documents ORDER BY id")).rows;
     const paper = (id: number) => documents.find((d) => d.id === id)!.public_id;
@@ -62,12 +68,17 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         assertEquals(response.status, 200);
         assertEquals(response.headers.get("content-type"), "application/pdf");
         assert(response.body instanceof Uint8Array);
+        const inline = await request("/api/public/documents/:id/inline", reference);
+        assertEquals(inline.status, 200);
+        assertEquals(inline.headers.get("content-type"), "application/pdf");
+        assertEquals(inline.headers.get("content-disposition"), "inline");
+        assertEquals(await new Response(inline.body).bytes(), pdf);
       }
     });
 
     await t.step("private, pending, deleted, and nonpublic-parent papers stay unavailable", async () => {
       for (const id of [7, 9, 10, 12, 13, 14, 15]) {
-        for (const pattern of ["/api/guest/documents/:id", "/api/public/documents/:id", "/api/guest/documents/:id/authors", "/api/public/documents/:id/authors", "/api/public/documents/:id/download"]) {
+        for (const pattern of ["/api/guest/documents/:id", "/api/public/documents/:id", "/api/guest/documents/:id/authors", "/api/public/documents/:id/authors", "/api/public/documents/:id/download", "/api/public/documents/:id/inline"]) {
           assertEquals((await request(pattern, paper(id))).status, 404, `${pattern}: ${id}`);
         }
       }
@@ -107,6 +118,33 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         assertEquals(response.status, 200);
         assertEquals(response.body.document.contained_documents.map((d: any) => d.public_id), [paper(11)]);
       } finally { DocumentModel.getById = original; }
+    });
+
+    await t.step("compilation ZIP and cover images use only published files", async () => {
+      const coverRoute = "/api/public/compiled-documents/:id/cover/image/:side";
+      const zipRoute = "/api/public/compiled-documents/:id/compilation/download";
+      const front = await request(coverRoute, compiled(8), "front");
+      const back = await request(coverRoute, 8, "back");
+      for (const response of [front, back]) {
+        assertEquals(response.status, 200);
+        assertEquals(response.headers.get("content-type"), "image/webp");
+        assertEquals(new TextDecoder().decode(response.body.subarray(8, 12)), "WEBP");
+      }
+      assert(front.body.some((byte: number, index: number) => byte !== back.body[index]));
+      assertEquals((await request(coverRoute, compiled(8), "3")).status, 404);
+      const download = await request(zipRoute, compiled(8));
+      assertEquals(download.status, 200);
+      assertEquals(download.headers.get("content-type"), "application/zip");
+      assertMatch(download.headers.get("content-disposition")!, /attachment; filename="confluence-vol-1-2024-2025\.zip"/);
+      const entries = unzipSync(new Uint8Array(await new Response(download.body).arrayBuffer()));
+      assertEquals(Object.keys(entries), ["front-cover.webp", "back-cover.webp", "foreword.pdf", "papers/1-public-child-uuid-fixture.pdf"]);
+      assertEquals(entries["front-cover.webp"], front.body);
+      assertEquals(entries["back-cover.webp"], back.body);
+      assertEquals(entries["papers/1-public-child-uuid-fixture.pdf"], pdf);
+      for (const id of [9, 10]) {
+        assertEquals((await request(coverRoute, compiled(id), "front")).status, 404);
+        assertEquals((await request(zipRoute, compiled(id))).status, 404);
+      }
     });
 
     await t.step("browse and autocomplete publish UUID references", async () => {

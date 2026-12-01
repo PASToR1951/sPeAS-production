@@ -371,6 +371,7 @@ body:has(.peas-admin-shell) {
   gap: 16px;
   justify-content: space-between;
   min-width: 0;
+  padding-right: 0;
 }
 
 .peas-pdf-dialog__header > div:first-child {
@@ -380,6 +381,20 @@ body:has(.peas-admin-shell) {
 .peas-pdf-dialog__header .peas-ui-dialog-title,
 .peas-pdf-dialog__header .peas-ui-dialog-description {
   overflow-wrap: anywhere;
+}
+
+.peas-pdf-dialog__actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.peas-pdf-dialog__actions .peas-ui-button { height: 32px; }
+.peas-pdf-dialog__actions .peas-ui-dialog-close { position: static; }
+.peas-pdf-dialog__actions .peas-ui-dialog-close:hover {
+  background: var(--destructive);
+  color: var(--destructive-foreground);
 }
 
 .peas-pdf-dialog__surface {
@@ -607,7 +622,6 @@ body:has(.peas-admin-shell) {
   .peas-pdf-dialog {
     border-radius: 0;
     height: 100dvh;
-    inset: 0;
     max-height: none;
     max-width: none;
     width: 100vw;
@@ -616,12 +630,11 @@ body:has(.peas-admin-shell) {
   .peas-pdf-dialog__header {
     align-items: stretch;
     flex-direction: column;
-    padding-right: 30px;
   }
 
-  .peas-pdf-dialog__header .peas-ui-button {
-    justify-content: center;
-    width: 100%;
+  .peas-pdf-dialog__actions {
+    align-self: flex-end;
+    order: -1;
   }
 }
 

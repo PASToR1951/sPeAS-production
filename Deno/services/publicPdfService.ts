@@ -36,25 +36,28 @@ async function hasPdfFileSignature(path: string): Promise<boolean> {
 }
 
 export async function isStoredPdfAvailable(storedPath: unknown): Promise<boolean> {
-  if (typeof storedPath !== "string" || !storedPath.trim()) return false;
-  const path = resolveStoredPdfPath(storedPath);
-  if (!path || !hasPdfExtension(path)) return false;
-  try {
-    const info = await Deno.stat(path);
-    return info.isFile && info.size >= PDF_SIGNATURE.length && await hasPdfFileSignature(path);
-  } catch {
-    return false;
-  }
+  return (await storedPublicPdfSource(storedPath)) !== null;
 }
 
-export async function readStoredPdf(storedPath: unknown): Promise<PublicPdf | null> {
+export async function storedPublicPdfSource(storedPath: unknown): Promise<{ path: string; size: number } | null> {
   if (typeof storedPath !== "string" || !storedPath.trim()) return null;
   const path = resolveStoredPdfPath(storedPath);
   if (!path || !hasPdfExtension(path)) return null;
   try {
     const info = await Deno.stat(path);
-    if (!info.isFile || info.size < PDF_SIGNATURE.length || !await hasPdfFileSignature(path)) return null;
-    const bytes = await Deno.readFile(path);
+    return info.isFile && info.size >= PDF_SIGNATURE.length && await hasPdfFileSignature(path)
+      ? { path, size: info.size }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readStoredPdf(storedPath: unknown): Promise<PublicPdf | null> {
+  const source = await storedPublicPdfSource(storedPath);
+  if (!source) return null;
+  try {
+    const bytes = await Deno.readFile(source.path);
     return { bytes, size: bytes.byteLength };
   } catch {
     return null;

@@ -47,6 +47,38 @@ export interface OverviewBlockProps {
   visualStyle: "archive-rings";
 }
 
+export const DEFAULT_EXPERIENCE_OVERVIEW: OverviewBlockProps = {
+  id: "peas-overview",
+  eyebrow: "What is PeAS?",
+  title: "A digital home for Paulinian research",
+  summary: "The public research repository of St. Paul University Dumaguete.",
+  pillars: [
+    { id: "preserve", label: "Preserve", description: "Research and publications are organized into four collections." },
+    { id: "discover", label: "Discover", description: "Search by title, author, topic, or keyword." },
+    { id: "access", label: "Access", description: "Download available PDFs directly from public records. No account is required." },
+  ],
+  ctaLabel: "Explore the repository",
+  ctaHref: "/pages/searchResultsPage.html",
+  visualStyle: "archive-rings",
+};
+
+const PREVIOUS_OVERVIEW_SUMMARIES = [
+  "The Paulinian electronic Archiving System preserves the university's academic works, makes approved scholarship easier to discover, and provides immediate downloads for available public PDFs.",
+  "The Paulinian electronic Archiving System preserves the university's academic works, makes scholarship easier to discover, and provides role-appropriate access to repository materials.",
+];
+
+const PREVIOUS_OVERVIEW_DESCRIPTIONS: Record<ExperienceOverviewPillarId, string[]> = {
+  preserve: [
+    "Safeguards Thesis, Dissertation, Confluence, and Synergy collections in one organized repository.",
+    "Safeguards theses, dissertations, Confluence, Synergy, and other scholarly outputs in one organized repository.",
+  ],
+  discover: ["Connects readers with research through structured metadata, authors, topics, keywords, and collection filters."],
+  access: [
+    "Lets visitors open public research records and download available PDFs immediately, without an account.",
+    "Gives guests, registered readers, publishers, and administrators the right experience while protected files remain controlled.",
+  ],
+};
+
 export const ExperienceOverviewPillarIdSchema = z.enum(EXPERIENCE_OVERVIEW_PILLAR_IDS);
 
 export const ExperienceOverviewPillarSchema = z.object({
@@ -421,32 +453,7 @@ export const defaultExperienceConfig: ExperienceConfig = {
           },
           {
             type: "OverviewBlock",
-            props: {
-              id: "peas-overview",
-              eyebrow: "What is PeAS?",
-              title: "A digital home for Paulinian research",
-              summary: "The Paulinian electronic Archiving System preserves the university's academic works, makes approved scholarship easier to discover, and provides immediate downloads for available public PDFs.",
-              pillars: [
-                {
-                  id: "preserve",
-                  label: "Preserve",
-                  description: "Safeguards Thesis, Dissertation, Confluence, and Synergy collections in one organized repository.",
-                },
-                {
-                  id: "discover",
-                  label: "Discover",
-                  description: "Connects readers with research through structured metadata, authors, topics, keywords, and collection filters.",
-                },
-                {
-                  id: "access",
-                  label: "Access",
-                  description: "Lets visitors open public research records and download available PDFs immediately, without an account.",
-                },
-              ],
-              ctaLabel: "Explore the repository",
-              ctaHref: "/pages/searchResultsPage.html",
-              visualStyle: "archive-rings",
-            },
+            props: { ...DEFAULT_EXPERIENCE_OVERVIEW },
           },
           {
             type: "QuickLinksBlock",
@@ -805,24 +812,12 @@ export function migrateExperienceConfigV1ToV2(input: unknown): ExperienceConfig 
 }
 
 function applyDirectDownloadContent(config: ExperienceConfig): void {
-  const defaultOverview = defaultExperienceConfig.pages.landing.data.content.find((block) => block.type === "OverviewBlock");
   const overview = config.pages.landing.data.content.find((block) => block.type === "OverviewBlock");
-  const defaultPillars = Array.isArray(asRecord(defaultOverview?.props).pillars)
-    ? (asRecord(defaultOverview?.props).pillars as unknown[]).map(asRecord)
-    : [];
-  const pillars = Array.isArray(asRecord(overview?.props).pillars)
-    ? (asRecord(overview?.props).pillars as unknown[]).map(asRecord)
-    : [];
-  const directAccessPillar = defaultPillars.find((pillar) => pillar.id === "access");
-  if (overview && directAccessPillar) {
-    const overviewProps = asRecord(overview.props);
-    const legacyOverviewSummary = "The Paulinian electronic Archiving System preserves the university's academic works, makes scholarship easier to discover, and provides role-appropriate access to repository materials.";
+  if (overview) {
+    const pillars = ExperienceOverviewPillarsSchema.parse(asRecord(overview.props).pillars);
     overview.props = {
-      ...overviewProps,
-      summary: overviewProps.summary === legacyOverviewSummary
-        ? asRecord(defaultOverview?.props).summary
-        : overviewProps.summary,
-      pillars: pillars.map((pillar) => pillar.id === "access" ? clone(directAccessPillar) : pillar),
+      ...asRecord(overview.props),
+      pillars: pillars.map((pillar) => pillar.id === "access" ? clone(DEFAULT_EXPERIENCE_OVERVIEW.pillars[2]) : pillar),
     };
   }
 
@@ -1038,13 +1033,15 @@ function migrateBlockProps(type: string, defaults: Record<string, unknown>, sour
 
   if (type === "OverviewBlock" && Array.isArray(defaults.pillars)) {
     const sourcePillars = Array.isArray(source.pillars) ? source.pillars.map(asRecord) : [];
-    const defaultPillars = defaults.pillars.map(asRecord);
-    result.pillars = defaultPillars.map((locked) => {
+    if (typeof result.summary === "string" && PREVIOUS_OVERVIEW_SUMMARIES.includes(result.summary.trim())) {
+      result.summary = defaults.summary;
+    }
+    result.pillars = DEFAULT_EXPERIENCE_OVERVIEW.pillars.map((locked) => {
       const incoming = sourcePillars.find((pillar) => pillar.id === locked.id) ?? {};
+      const description = boundedRequiredString(incoming.description, locked.description, 320);
       return {
-        id: locked.id,
-        label: locked.label,
-        description: boundedRequiredString(incoming.description, String(locked.description ?? ""), 320),
+        ...locked,
+        description: PREVIOUS_OVERVIEW_DESCRIPTIONS[locked.id].includes(description) ? locked.description : description,
       };
     });
     result.ctaLabel = defaults.ctaLabel;

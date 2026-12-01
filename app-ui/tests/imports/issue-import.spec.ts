@@ -337,7 +337,8 @@ test("native complete issue import preserves front matter and serves independent
   await publicPage.getByRole("button", { name: "Read issue", exact: true }).click();
   const reader = publicPage.getByRole("region", { name: "Complete issue reader", exact: true });
   await expect(reader.getByRole("group", { name: "Text on page 1", exact: true })).toContainText("Synthetic covers.pdf page 1");
-  await expect(publicPage.getByRole("link", { name: "Download cover PDF" })).toHaveCount(0);
+  await expect(publicPage.getByRole("link", { name: "Download Synergy" })).toHaveAttribute("href",
+    `/api/public/compiled-documents/${metadata.document.parent_issue.id}/complete/download`);
   await expect(publicPage.getByRole("link", { name: "Download foreword" })).toHaveCount(0);
   await reader.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(reader.getByRole("group", { name: "Text on page 2", exact: true })).toContainText("Synthetic front.pdf page 1");

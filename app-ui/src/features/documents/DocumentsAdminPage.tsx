@@ -42,6 +42,7 @@ import {
 } from "../../components/ui/alert-dialog";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -1009,7 +1010,7 @@ function SingularWorkPreviewDialog({
 
   return (
     <Dialog open={Boolean(document)} onOpenChange={onOpenChange}>
-      {document ? <DialogContent onCloseAutoFocus={onCloseAutoFocus} className="peas-pdf-dialog">
+      {document ? <DialogContent hideClose onCloseAutoFocus={onCloseAutoFocus} className="peas-pdf-dialog">
         <DialogHeader className="peas-pdf-dialog__header">
           <div>
             <DialogTitle>{document?.title ?? "Document preview"}</DialogTitle>
@@ -1017,7 +1018,10 @@ function SingularWorkPreviewDialog({
               {document ? `${document.authorsText} · ${formatPublicationDate(document.publicationDate, document.datePrecision)}` : "PDF preview from the current document record."}
             </DialogDescription>
           </div>
-          {document ? <a className="peas-ui-button peas-ui-button--outline peas-ui-button--size-sm" href={`/api/documents/${document.id}/download?disposition=inline`} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> Open in new tab</a> : null}
+          <div className="peas-pdf-dialog__actions">
+            <a className="peas-ui-button peas-ui-button--outline peas-ui-button--size-sm" href={`/api/documents/${document.id}/download?disposition=inline`} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" /> Open in new tab</a>
+            <DialogClose className="peas-ui-dialog-close" aria-label="Close dialog"><X aria-hidden="true" /></DialogClose>
+          </div>
         </DialogHeader>
         {document?<RecordUploadReviewLink documentId={document.id}/>:null}
         {document ? (
@@ -1094,16 +1098,18 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !pdf) return;
-    const measure = () => {
+    let active = true;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width <= 0 || height <= 0) return;
       pdf.getPage(page).then((pdfPage) => {
+        if (!active) return;
         const viewport = pdfPage.getViewport({ scale: 1 });
-        setFitScale(Math.max(0.25, Math.min((stage.clientWidth - 48) / viewport.width, (stage.clientHeight - 48) / viewport.height)));
+        setFitScale(Math.min(width / viewport.width, height / viewport.height));
       }).catch(() => undefined);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
+    });
     observer.observe(stage);
-    return () => observer.disconnect();
+    return () => { active = false; observer.disconnect(); };
   }, [page, pdf]);
 
   useEffect(() => {
@@ -1164,7 +1170,7 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
       <button type="button" aria-label="Fit page" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>Fit</button>
       <button type="button" aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</button>
     </div>
-    <div ref={stageRef} className="peas-simple-pdf-reader__stage"><canvas ref={canvasRef} /></div>
+    <div ref={stageRef} className="peas-simple-pdf-reader__stage"><div className="peas-pdf-page"><canvas ref={canvasRef} /></div></div>
   </div>;
 }
 

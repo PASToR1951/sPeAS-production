@@ -71,13 +71,14 @@ test("issue actions keep paper downloads distinct, filter contents and remain us
   await expect(page.getByRole("heading", { name: "Papers in this issue" }))
     .toBeVisible();
   const complete = page.getByRole("link", {
-    name: "Download issue",
+    name: "Download Synergy",
   });
   await expect(complete).toHaveAttribute(
     "href",
     `/api/public/compiled-documents/${issue}/complete/download`,
   );
   await expectSingleActionRow(page.getByRole("button", { name: "Read issue" }), complete);
+  await expect(complete).toHaveAccessibleDescription(/One PDF with the papers in publication order/);
   await expect(page.getByRole("heading", { name: "Collection foreword" }))
     .toHaveCount(0);
   await expect(page.getByRole("link", { name: "Download foreword" }))
@@ -157,7 +158,7 @@ test("search and paper details distinguish a paper from its parent issue", async
   await expect(page.getByText(issueLabel, { exact: true })).toBeVisible();
   expect((await browseIssue.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  const read = page.getByRole("button", { name: "Read paper", exact: true });
+  const read = page.getByRole("link", { name: "Read paper (opens in a new tab)", exact: true });
   const download = page.getByRole("link", { name: "Download PDF", exact: true });
   await expect(download).toHaveAttribute("href", `/api/public/documents/${paper}/download`);
   await expectSingleActionRow(read, download);
@@ -165,6 +166,13 @@ test("search and paper details distinguish a paper from its parent issue", async
   await page.getByRole("region", { name: "Full paper" }).screenshot({
     path: testInfo.outputPath("full-paper.png"),
   });
+  const inlineUrl = `/api/public/documents/${paper}/inline`;
+  await page.context().route(`**${inlineUrl}`, (route) => route.fulfill({ body: "Paper PDF response" }));
+  const [paperTab] = await Promise.all([page.waitForEvent("popup"), read.press("Enter")]);
+  await expect(paperTab).toHaveURL(inlineUrl);
+  await expect(page).toHaveURL(`/pages/guest-single.html?id=${paper}`);
+  await paperTab.close();
+
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await browseIssue.focus();
   await expect(browseIssue).toHaveCSS("outline-style", "solid");
@@ -178,7 +186,7 @@ test("search and paper details distinguish a paper from its parent issue", async
   await expect(page).toHaveURL(`/pages/guest-compiled.html?id=${issue}`);
   await expect(page.getByRole("heading", { name: issueTitle })).toBeVisible();
 });
-test("unavailable complete output preserves the table of contents", async ({ page }) => {
+test("legacy collections offer a ZIP of available PDFs and preserve the table of contents", async ({ page }) => {
   await page.route(
     `**/api/guest/compiled-documents/${issue}`,
     (route) =>
@@ -186,28 +194,22 @@ test("unavailable complete output preserves the table of contents", async ({ pag
         json: {
           id: 8,
           public_id: issue,
-          title: "Synergy issue",
+          title: "Dissertation compilation",
+          category: "DISSERTATION",
           complete_download_available: false,
-          cover_download_available: true,
           foreword_download_available: true,
         },
       }),
   );
   await page.goto(`/pages/guest-compiled.html?id=${issue}`);
-  await expect(
-    page.getByRole("link", { name: "Download issue" }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Download cover PDF" }))
-    .toHaveAttribute("href", `/api/public/compiled-documents/${issue}/cover/download`);
+  const compilation = page.getByRole("link", { name: "Download Dissertation" });
+  await expect(compilation).toHaveAttribute("href", `/api/public/compiled-documents/${issue}/compilation/download`);
+  await expect(compilation).toHaveAccessibleDescription(/A ZIP with 5 paper PDFs in publication order/);
+  await expect(page.getByRole("button", { name: "Read issue" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Download foreword" }))
     .toHaveAttribute("href", `/api/public/compiled-documents/${issue}/foreword/download`);
   await expect(page.getByRole("heading", { name: "Collection foreword" }))
     .toHaveCount(0);
-  await expect(
-    page.getByText(
-      "The complete issue PDF is currently unavailable. Available paper downloads are listed below.",
-    ),
-  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Download PDF for Implementing/ }),
   ).toBeVisible();

@@ -58,6 +58,7 @@ try {
     PGPORT: String(port),
     STORAGE_ROOT: path.join(temporary, "storage"),
     IMPORT_STAGING_ROOT: path.join(temporary, "import-staging"),
+    PAPER_PAGE_CACHE_ROOT: path.join(temporary, "paper-pages"),
     IMPORT_PREPARATION_ENABLED: "true",
     VOLUME_READER_ENABLED: "true",
     BETTER_AUTH_SECRET: "test-only-import-secret-with-at-least-32-characters",

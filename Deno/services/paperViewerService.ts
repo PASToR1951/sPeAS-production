@@ -43,7 +43,7 @@ export async function readPaperPdf(pdfPath: string): Promise<Uint8Array> {
 }
 
 export async function renderPaperPageAsWebp(
-  paperId: number,
+  sourceKey: number | string,
   pdfPath: string,
   pageNumber: number,
 ): Promise<PaperPageImage> {
@@ -62,18 +62,18 @@ export async function renderPaperPageAsWebp(
   const sourceVersion = `${sourceStat.size}-${sourceStat.mtime?.getTime() ?? 0}`;
   const cacheDirectory = join(
     PAPER_PAGE_CACHE_ROOT,
-    String(paperId),
+    String(sourceKey),
     sourceVersion,
   );
   const cachePath = join(cacheDirectory, `page-${pageNumber}.webp`);
-  const etag = `"paper-${paperId}-${sourceVersion}-page-${pageNumber}"`;
+  const etag = `"paper-${sourceKey}-${sourceVersion}-page-${pageNumber}"`;
 
   const cached = await Deno.readFile(cachePath).catch(() => null);
   if (cached && isWebp(cached)) {
     return { bytes: cached, pageCount, etag };
   }
 
-  const inFlightKey = `${paperId}:${sourceVersion}:${pageNumber}`;
+  const inFlightKey = `${sourceKey}:${sourceVersion}:${pageNumber}`;
   const existingRender = inFlightRenders.get(inFlightKey);
   if (existingRender) return await existingRender;
 

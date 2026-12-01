@@ -11,23 +11,24 @@ export interface PublicExperienceConfig {
 }
 
 export function usePublicExperience(page: "landing" | "faq") {
-  const [config, setConfig] = useState<PublicExperienceConfig | null>(null);
+  const [config, setConfig] = useState<PublicExperienceConfig | null>();
   const params = new URLSearchParams(window.location.search);
   const canvasMode = window.parent !== window && params.get("experienceCanvas") === "1";
+  const draftPreview = params.get("experiencePreview") === "draft";
 
   useEffect(() => {
     let active = true;
     if (!canvasMode) {
-      const path = params.get("experiencePreview") === "draft"
+      const path = draftPreview
         ? "/api/admin/experience/draft"
         : "/api/experience/public";
       fetch(path, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } })
         .then(async (response) => response.ok ? await response.json() : null)
+        .catch(() => null)
         .then((payload) => {
           const candidate = payload?.config ?? payload;
-          if (active && isExperienceConfig(candidate)) setConfig(candidate);
-        })
-        .catch(() => undefined);
+          if (active) setConfig(isExperienceConfig(candidate) ? candidate : null);
+        });
     }
 
     const onMessage = (event: MessageEvent) => {
@@ -37,7 +38,7 @@ export function usePublicExperience(page: "landing" | "faq") {
     window.addEventListener("message", onMessage);
     if (canvasMode) window.parent.postMessage({ type: "experience-canvas-ready", page }, window.location.origin);
     return () => { active = false; window.removeEventListener("message", onMessage); };
-  }, [canvasMode, page]);
+  }, [canvasMode, draftPreview, page]);
 
   useEffect(() => {
     if (!canvasMode) return;
@@ -61,10 +62,10 @@ export function usePublicExperience(page: "landing" | "faq") {
     };
   }, [canvasMode]);
 
-  return { config, canvasMode };
+  return { config, canvasMode, draftPreview };
 }
 
-export function experienceBlockProps(config: PublicExperienceConfig | null, page: "landing" | "faq", type: string) {
+export function experienceBlockProps(config: PublicExperienceConfig | null | undefined, page: "landing" | "faq", type: string) {
   return config?.pages?.[page]?.data?.content.find((block) => block.type === type)?.props ?? {};
 }
 

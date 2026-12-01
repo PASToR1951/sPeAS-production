@@ -136,15 +136,85 @@ test("catalog rows use labeled actions and dashboard-aligned metadata", async ({
   expect(documentCardBorder).toBe("1px");
 });
 
-test("document preview uses the authenticated inline delivery route", async ({ page }) => {
+test("catalog pagination keeps all four pages reachable", async ({ page }) => {
+  await page.route("**/api/documents?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const currentPage = Number(params.get("page"));
+    const pageSize = Number(params.get("size"));
+    const totalCount = 32;
+    const offset = (currentPage - 1) * pageSize;
+    const documents = Array.from({ length: Math.min(pageSize, totalCount - offset) }, (_, index) => {
+      const id = offset + index + 1;
+      return { id, title: `Document ${id}`, document_type: "THESIS", review_status: "approved" };
+    });
+    return route.fulfill({ json: { documents, totalCount, totalPages: Math.ceil(totalCount / pageSize), currentPage } });
+  });
+  await page.goto("/admin/Components/documents_list.html");
+
+  const pagination = page.getByRole("navigation", { name: "Documents pagination" });
+  const pageButtons = pagination.getByRole("button", { name: /^\d+$/ });
+  await expect(pageButtons).toHaveText(["1", "2", "3", "4"]);
+  await expect(pagination.getByRole("button", { name: "Previous" })).toBeDisabled();
+
+  await pagination.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByText("Document 11", { exact: true })).toBeVisible();
+  await expect(pageButtons).toHaveText(["1", "2", "3", "4"]);
+  await expect(pagination.getByRole("button", { name: "2", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await pagination.getByRole("button", { name: "4", exact: true }).click();
+  await expect(page.getByText("Document 32", { exact: true })).toBeVisible();
+  await expect(pageButtons).toHaveText(["1", "2", "3", "4"]);
+  await expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
+});
+
+test("document preview centers and fits the authenticated PDF", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/api/documents/1/download?disposition=inline", (route) => route.fulfill({ contentType: "application/pdf", body: createSinglePagePdf() }));
   await page.goto("/admin/Components/documents_list.html");
   await page.getByRole("button", { name: "View", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Single Thesis Sample" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".peas-simple-pdf-reader")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Open in new tab" })).toHaveAttribute("href", "/api/documents/1/download?disposition=inline");
+  const openLink = dialog.getByRole("link", { name: "Open in new tab" });
+  const closeButton = dialog.getByRole("button", { name: "Close dialog" });
+  await expect(openLink).toHaveAttribute("href", "/api/documents/1/download?disposition=inline");
+
+  const actionsAligned = async () => {
+    const [link, close] = await Promise.all([openLink.boundingBox(), closeButton.boundingBox()]);
+    return !!link && !!close && Math.abs(link.y - close.y) < 1 && link.x + link.width < close.x;
+  };
+  await expect.poll(actionsAligned).toBe(true);
+  await closeButton.hover();
+  await expect(closeButton).toHaveCSS("background-color", "rgb(220, 38, 38)");
+
+  const stage = dialog.locator(".peas-simple-pdf-reader__stage");
+  const fittedLayout = () => stage.evaluate((element) => {
+    const frame = element.getBoundingClientRect();
+    const canvas = element.querySelector("canvas")!.getBoundingClientRect();
+    const left = canvas.left - frame.left;
+    const right = frame.right - canvas.right;
+    const top = canvas.top - frame.top;
+    const bottom = frame.bottom - canvas.bottom;
+    return {
+      centered: Math.abs(left - right) < 1 && Math.abs(top - bottom) < 1,
+      fits: Math.min(left, right, top, bottom) >= 15,
+      fillsAvailableSpace: Math.min(left, top) < 17,
+      preservesAspectRatio: Math.abs(canvas.width / canvas.height - 595 / 842) < 0.01,
+    };
+  });
+  const expectedFit = { centered: true, fits: true, fillsAvailableSpace: true, preservesAspectRatio: true };
+  await expect.poll(fittedLayout).toEqual(expectedFit);
+
+  await dialog.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect.poll(() => stage.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await dialog.getByRole("button", { name: "Fit page", exact: true }).click();
+  await expect.poll(fittedLayout).toEqual(expectedFit);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(openLink).toBeInViewport({ ratio: 1 });
+  await expect(closeButton).toBeInViewport({ ratio: 1 });
+  await expect.poll(actionsAligned).toBe(true);
+  await expect.poll(fittedLayout).toEqual(expectedFit);
 });
 
 test("preview dialogs repeatedly unmount and return focus to View", async ({ page }) => {

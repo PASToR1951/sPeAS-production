@@ -11,8 +11,6 @@ import type { DocumentRecord, PublicAuthorReference } from "../../lib/api/types"
 import { CompiledPublicationTemplate } from "./CompiledPublicationTemplate";
 import { PublicationActions } from "./PublicationActions";
 
-import { SimplePdfReader } from "../../components/documents/SimplePdfReader";
-
 type DisplayAuthorReference = { id?: string; full_name: string };
 
 export function PublicDocumentDetailPage() {
@@ -118,18 +116,16 @@ function TermSection({ title, values, parameter }: { title: string; values: Arra
 }
 
 function DocumentDownloadPanel({ id, available }: { id: string; available: boolean }) {
-  const [reading, setReading] = useState(false), [error, setError] = useState("");
   const pdfUrl = `/api/public/documents/${encodeURIComponent(id)}`;
   return (
     <section className="peas-document-access-popup" aria-labelledby="document-access-title">
       <header><div><BookOpen aria-hidden="true" /><h2 id="document-access-title">Full paper</h2></div></header>
       {available ? (
         <PublicationActions
-          read={{ label: reading ? "Close paper" : "Read paper", expanded: reading, onClick: () => { setReading(!reading); setError(""); } }}
+          read={{ label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true }}
           download={{ label: "Download PDF", href: `${pdfUrl}/download` }}
         />
       ) : <p>The PDF file is currently unavailable. The reviewed repository record remains accessible.</p>}
-      {reading ? error ? <p role="alert">{error}<button onClick={() => setError("")}>Retry paper</button></p> : <SimplePdfReader onLoaded={() => {}} title="Paper" url={`${pdfUrl}/inline`} onError={() => setError("This paper PDF is unavailable. Please retry later.")} /> : null}
     </section>
   );
 }

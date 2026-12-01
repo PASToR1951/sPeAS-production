@@ -82,29 +82,32 @@ test("home search docks and returns with the same draft and keyboard focus", asy
   await expect(trigger).toBeHidden();
 });
 
-test("home search follows the scroll position and honors reduced motion", async ({ page, isMobile }) => {
+test("home search fades in place and honors reduced motion", async ({ page, isMobile }) => {
   await page.setViewportSize({ width: isMobile ? 393 : 1512, height: 850 });
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
   await page.goto("/index.html");
-  const hero = page.locator(".peas-public-hero");
-  const trigger = page.getByRole("button", { name: "Search the repository from navigation" });
+  const form = page.locator(".peas-public-hero-search");
+  const trigger = page.locator(".peas-home-search-trigger");
   const slot = page.locator(".peas-home-search-slot");
-  await expect(hero.getByRole("searchbox")).toBeVisible();
-  await hero.evaluate((el) => {
-    const field = el.querySelector(".peas-public-search-combobox")!.getBoundingClientRect();
-    const header = document.querySelector("header")!.getBoundingClientRect();
-    window.scrollBy(0, (field.top + el.getBoundingClientRect().bottom) / 2 - header.bottom);
-  });
-  await expect(trigger).toBeVisible();
-  const moving = (await trigger.boundingBox())!;
-  const target = (await slot.boundingBox())!;
-  expect(moving.y).toBeGreaterThan(target.y + 5);
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(form).toBeVisible();
   await expect(trigger).toBeHidden();
-  await hero.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom));
-  await expect(trigger).toBeInViewport();
-  await expect(trigger).toHaveCSS("transform", "none");
+  await form.evaluate((el) => {
+    const header = document.querySelector("header")!.getBoundingClientRect();
+    window.scrollBy(0, el.getBoundingClientRect().top - header.bottom + 24);
+  });
+  await expect(trigger).toHaveCSS("transition-property", "opacity, visibility");
+  await expect(trigger).toHaveCSS("opacity", "1");
+  await expect(form).toBeHidden();
   expect(await trigger.boundingBox()).toEqual(await slot.boundingBox());
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(form).toHaveCSS("transition-property", "opacity, visibility");
+  await expect(form).toHaveCSS("opacity", "1");
+  await expect(trigger).toBeHidden();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(form).toHaveCSS("transition-duration", "0s");
+  await expect(trigger).toHaveCSS("transition-duration", "0s");
 });
 
 test("public search autocomplete groups mixed destinations and supports keyboard selection", async ({ page }) => {

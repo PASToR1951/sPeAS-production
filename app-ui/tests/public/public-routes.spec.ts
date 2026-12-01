@@ -259,6 +259,10 @@ test("guest compiled records render the collection overview and child works", as
       },
     }] }),
   }));
+  await page.route("**/api/public/compiled-documents/53/cover/image/*", (route) => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aapoAAAAASUVORK5CYII=", "base64"),
+  }));
 
   await page.goto("/pages/guest-compiled.html?id=53");
 
@@ -281,8 +285,22 @@ test("guest compiled records render the collection overview and child works", as
   await expect(page.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("link", { name: "Download foreword" })).toHaveAttribute("href", "/api/public/compiled-documents/53/foreword/download");
   await expect(page.getByRole("heading", { name: "Collection foreword" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Download cover PDF" })).toHaveAttribute("href", "/api/public/compiled-documents/53/cover/download");
-  await expect(page.getByText("Page 1 is the front cover and page 4 is the back cover.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Download Confluence" })).toHaveAttribute("href", "/api/public/compiled-documents/53/compilation/download");
+  const cover = page.getByRole("button", { name: "View cover" });
+  const coverImage = cover.locator("img");
+  const coverLabel = cover.getByText("View cover");
+  await expect(coverImage).toHaveJSProperty("naturalWidth", 1);
+  await expect(coverLabel).toBeVisible();
+  const [imageBox, labelBox] = await Promise.all([coverImage.boundingBox(), coverLabel.boundingBox()]);
+  expect(labelBox!.y).toBeGreaterThanOrEqual(imageBox!.y);
+  expect(labelBox!.y + labelBox!.height).toBeLessThanOrEqual(imageBox!.y + imageBox!.height);
+  await cover.focus();
+  await page.keyboard.press("Enter");
+  const gallery = page.getByRole("dialog", { name: "Publication covers" });
+  await expect(gallery.getByRole("img", { name: /Front cover/ })).toHaveJSProperty("naturalWidth", 1);
+  await expect(gallery.getByRole("img", { name: /Back cover/ })).toHaveJSProperty("naturalWidth", 1);
+  await page.keyboard.press("Escape");
+  await expect(cover).toBeFocused();
   await expect(page.getByText(/request access/i)).toHaveCount(0);
   await expect(page.locator(".peas-error-page")).toHaveCount(0);
   expect(requestedUrls).toContain("/api/guest/compiled-documents/53");
@@ -303,7 +321,8 @@ test("compiled records omit unavailable foreword downloads while retaining child
 
   await page.goto("/pages/guest-compiled.html?id=54");
   await expect(page.getByRole("link", { name: "Download foreword" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Download cover PDF" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "View cover" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Download Synergy" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Collection foreword" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Read paper titled Available child record" })).toHaveAttribute("href", "/pages/guest-single.html?id=32");
   await expect(page.getByRole("link", { name: "Download PDF for Available child record" })).toHaveCount(0);
@@ -946,43 +965,37 @@ test("home presents recent research as scannable repository cards", async ({ pag
   await expect(overview.getByRole("link", { name: "Explore the repository" })).toHaveAttribute("href", "/pages/searchResultsPage.html");
   const overviewTabs = overview.getByRole("tab");
   await expect(overviewTabs).toHaveCount(3);
-  await expect(overviewTabs.locator("img")).toHaveCount(0);
-  await expect(overview.getByRole("tab", { name: "Preserve" })).toHaveAttribute("aria-selected", "true");
-  await overview.getByRole("tab", { name: "Discover" }).hover();
-  await expect(overview.getByRole("tab", { name: "Discover" })).toHaveAttribute("aria-selected", "true");
-  await expect(overview.getByRole("tabpanel")).toContainText("structured metadata");
-  await expect(overview.locator(".peas-overview__stage")).toHaveClass(/peas-overview__stage--discover/);
-  await expect(overview.locator(".peas-overview__wordmark")).toContainText("Discovery field");
-  await page.waitForTimeout(450);
-  const activeCardLayout = await overview.locator(".peas-overview__active-copy.is-active").evaluate((card) => {
-    const cardBox = card.getBoundingClientRect();
-    const stackBox = card.closest(".peas-overview__card-swap")?.getBoundingClientRect();
-    const tabsBox = card.closest(".peas-overview__stage-content")
-      ?.querySelector(".peas-overview__tabs")
-      ?.getBoundingClientRect();
-
-    return {
-      isContained: Boolean(stackBox)
-        && cardBox.left >= stackBox!.left - 1
-        && cardBox.right <= stackBox!.right + 1
-        && cardBox.top >= stackBox!.top - 1
-        && cardBox.bottom <= stackBox!.bottom + 1,
-      staysAboveTabs: Boolean(tabsBox) && cardBox.bottom <= tabsBox!.top + 1,
-    };
-  });
-  expect(activeCardLayout.isContained).toBe(true);
-  expect(activeCardLayout.staysAboveTabs).toBe(true);
-  await overview.getByRole("tab", { name: "Access" }).click();
-  await page.mouse.move(0, 0);
-  await expect(overview.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
-  await expect(overview.locator(".peas-overview__stage")).toHaveClass(/peas-overview__stage--access/);
-  await expect(overview.locator(".peas-overview__wordmark")).toContainText("Protected gateway");
-  await overview.getByRole("tab", { name: "Access" }).press("Home");
-  await expect(overview.getByRole("tab", { name: "Preserve" })).toHaveAttribute("aria-selected", "true");
-  await overview.getByRole("tab", { name: "Preserve" }).press("End");
-  await expect(overview.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
-  await expect(overview.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "peas-overview-tab-access");
-  await expect(overview.locator(".peas-overview-shader")).toHaveAttribute("data-renderer", /webgl2|css-fallback/);
+  const preserve = overview.getByRole("tab", { name: "Preserve" });
+  const discover = overview.getByRole("tab", { name: "Discover" });
+  const access = overview.getByRole("tab", { name: "Access" });
+  const activePanel = overview.getByRole("tabpanel");
+  await expect(preserve).toHaveAttribute("aria-selected", "true");
+  await expect(activePanel).toContainText("organized into four collections");
+  await expect(activePanel.getByRole("list", { name: "Research collections" }).getByRole("link")).toHaveCount(4);
+  await expect(activePanel.getByRole("link", { name: "Confluence" })).toHaveAttribute("href", /category=CONFLUENCE$/);
+  if (testInfo.project.name === "pixel-7") {
+    await discover.tap();
+  } else {
+    await discover.hover();
+    await expect(preserve).toHaveAttribute("aria-selected", "true");
+    await discover.click();
+  }
+  await expect(activePanel).toHaveAccessibleName("Discover");
+  await expect(activePanel).toContainText("Search by title, author, topic, or keyword.");
+  await expect(activePanel.getByRole("link", { name: "Browse research agendas" })).toHaveAttribute("href", "#research-agenda");
+  await discover.press("ArrowRight");
+  await expect(access).toBeFocused();
+  await expect(activePanel).toHaveAccessibleName("Access");
+  await expect(activePanel).toContainText("available PDFs");
+  await expect(activePanel.getByRole("link", { name: "Download help" })).toHaveAttribute("href", "/faq.html#faq-category-accounts-and-access");
+  await access.press("Home");
+  await expect(preserve).toBeFocused();
+  await expect(activePanel).toHaveAccessibleName("Preserve");
+  await preserve.press("End");
+  await expect(access).toBeFocused();
+  await expect(activePanel).toHaveAccessibleName("Access");
+  await access.press("Tab");
+  await expect(activePanel).toBeFocused();
 
   const collectionSection = page.locator("section").filter({ has: page.getByRole("heading", { name: "Browse the repository by collection" }) });
   const collectionCards = collectionSection.locator(".peas-public-category-card");
@@ -1026,7 +1039,7 @@ test("home presents recent research as scannable repository cards", async ({ pag
   expect(critical).toEqual([]);
 });
 
-test("PeAS overview keeps a static shader fallback for reduced motion", async ({ page }) => {
+test("PeAS overview changes tabs without animation for reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("**/api/experience/public", (route) => route.fulfill({
     status: 200,
@@ -1043,10 +1056,13 @@ test("PeAS overview keeps a static shader fallback for reduced motion", async ({
   }));
 
   await page.goto("/index.html");
-  const shader = page.locator(".peas-overview-shader");
-  await expect(shader).toHaveAttribute("data-renderer", "css-fallback");
-  await expect(shader).toHaveAttribute("data-motion", "static");
-  await expect(page.getByRole("heading", { name: "A digital home for Paulinian research" })).toBeVisible();
+  const overview = page.locator(".peas-overview");
+  const discover = overview.getByRole("tab", { name: "Discover" });
+  await discover.click();
+  const panel = overview.getByRole("tabpanel", { name: "Discover" });
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveCSS("animation-name", "none");
+  await expect(discover).toHaveCSS("transition-duration", "0s");
 });
 
 test("repository search presents focused filters and scannable results", async ({ page }, testInfo) => {
@@ -1233,6 +1249,53 @@ test("repository search refreshes catalog data when the visitor returns to the p
 
   await expect(page.getByText("Current approved thesis", { exact: true })).toBeVisible();
   await expect(page.getByText("Collection pending removal", { exact: true })).toHaveCount(0);
+});
+
+test("home hero shuffles published photos and changes the opener on refresh", async ({ page }) => {
+  const publishedImages = [2, 3, 4].map((number) => ({
+    url: `/Components/images/${number}.jpg`,
+    alt: `Research initiative ${number}`,
+  }));
+  const { promise: settingsReady, resolve: releaseSettings } = Promise.withResolvers<void>();
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/experience/public", async (route) => {
+    await settingsReady;
+    await route.fulfill({ json: { config: {
+      schemaVersion: 6,
+      pages: {
+        landing: { data: { content: [{ type: "HeroBlock", props: { images: publishedImages } }] } },
+        login: { data: { content: [] } },
+        faq: { data: { content: [] } },
+      },
+    } } });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // Repeat the same shuffle on each load to exercise the opening-photo check.
+  await page.addInitScript(() => { Math.random = () => 0; });
+
+  await page.goto("/index.html");
+  const hero = page.locator(".peas-public-hero");
+  const images = hero.locator(".peas-public-hero__image");
+  const activeImage = hero.locator(".peas-public-hero__image.is-active");
+  try {
+    await expect(hero).toBeVisible();
+    await expect(images).toHaveCount(0);
+  } finally {
+    releaseSettings();
+  }
+
+  await expect(images).toHaveCount(publishedImages.length);
+  const displayedOrder = await images.evaluateAll((items) => items.map((image) => image.getAttribute("src")));
+  const publishedOrder = publishedImages.map((image) => image.url);
+  expect(displayedOrder).not.toEqual(publishedOrder);
+  expect(displayedOrder.toSorted()).toEqual(publishedOrder.toSorted());
+
+  for (let refresh = 0; refresh < 3; refresh += 1) {
+    const previousOpening = await activeImage.getAttribute("src");
+    await page.reload();
+    await expect(images).toHaveCount(publishedImages.length);
+    expect(await activeImage.getAttribute("src")).not.toBe(previousOpening);
+  }
 });
 
 test("home hero covers the initial viewport without a trailing gap", async ({ page }, testInfo) => {

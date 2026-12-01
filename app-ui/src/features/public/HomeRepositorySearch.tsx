@@ -25,48 +25,29 @@ export function HomeRepositorySearch({ slot, canvasMode }: { slot: HTMLElement |
     const field = form?.querySelector<HTMLElement>(".peas-public-search-combobox");
     if (!form || !trigger || !hero || !header || !field || !slot || canvasMode) return;
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
-    let previous = -1;
-    let triggerActive = false;
-    const paint = () => {
+    let triggerActive: boolean | undefined;
+    const update = () => {
       frame = 0;
       const navBottom = header.getBoundingClientRect().bottom;
-      const source = field.getBoundingClientRect();
-      const heroBottom = hero.getBoundingClientRect().bottom;
-      // Lift the query out of the form near the sticky bar. Land as the last of the hero leaves.
-      const travel = heroBottom - source.top + 48;
+      // Keep autocomplete available while its results extend below the hero.
       const readingSuggestions = field.getAttribute("aria-expanded") === "true";
-      const progress = reduced.matches || readingSuggestions ? Number(heroBottom <= navBottom)
-        : Math.max(0, Math.min(1, (navBottom + 48 - source.top) / Math.max(1, travel)));
-      if ((progress === 0 || progress === 1) && previous === progress) return;
-      const target = slot.getBoundingClientRect();
-      const remaining = 1 - progress * progress * (3 - 2 * progress);
-      const scale = 1 + (source.width / target.width - 1) * remaining;
-      const x = (source.left - 12 - target.left) * remaining;
-      const y = (Math.max(source.top, navBottom) - target.top) * (1 - progress ** 3);
-      const reveal = Math.min(1, progress * 5);
-      const useTrigger = reveal >= 0.5;
+      const useTrigger = readingSuggestions
+        ? hero.getBoundingClientRect().bottom <= navBottom
+        : form.getBoundingClientRect().top <= navBottom;
+      if (useTrigger === triggerActive) return;
       const moveFocus = useTrigger ? form.contains(document.activeElement) : document.activeElement === trigger;
 
-      form.style.opacity = String(1 - reveal);
-      form.style.visibility = reveal === 1 ? "hidden" : "";
+      form.classList.toggle("is-faded", useTrigger);
+      trigger.classList.toggle("is-visible", useTrigger);
       form.inert = useTrigger;
       trigger.inert = !useTrigger;
-      trigger.style.visibility = progress > 0 ? "visible" : "hidden";
-      trigger.style.opacity = String(reveal);
-      trigger.style.transform = progress === 1 ? "" : `translate3d(${x}px, ${y}px, 0) scaleX(${scale})`;
-      trigger.style.setProperty("--search-content-scale", String(1 / scale));
-      trigger.style.setProperty("--search-label-opacity", String(remaining));
       if (moveFocus) (useTrigger ? trigger : form.querySelector("input"))?.focus({ preventScroll: true });
-      if (useTrigger !== triggerActive) {
-        triggerActive = useTrigger;
-        setCompact(useTrigger);
-      }
-      previous = progress;
+      triggerActive = useTrigger;
+      setCompact(useTrigger);
     };
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(paint);
+      if (!frame) frame = requestAnimationFrame(update);
     }
     const visibility = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) window.addEventListener("scroll", schedule, { passive: true });
@@ -78,17 +59,14 @@ export function HomeRepositorySearch({ slot, canvasMode }: { slot: HTMLElement |
     for (const element of [form, hero, slot, header]) sizes.observe(element);
     const suggestions = new MutationObserver(schedule);
     suggestions.observe(field, { attributes: true, attributeFilter: ["aria-expanded"] });
-    reduced.addEventListener("change", schedule);
-    paint();
+    update();
     return () => {
       visibility.disconnect();
       sizes.disconnect();
       suggestions.disconnect();
-      reduced.removeEventListener("change", schedule);
       window.removeEventListener("scroll", schedule);
       cancelAnimationFrame(frame);
-      form.style.opacity = "";
-      form.style.visibility = "";
+      form.classList.remove("is-faded");
       form.inert = false;
     };
   }, [canvasMode, slot]);

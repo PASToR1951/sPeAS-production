@@ -21,16 +21,50 @@ import { CATEGORY_ORDER, getCategoryMeta, type DocumentCategory } from "../../li
 import { experienceBlockProps, usePublicExperience } from "../../lib/api/experience";
 import { ExperienceCanvasText, sendCanvasMessage } from "../../components/public/ExperienceCanvasText";
 
+type HeroImage = { url: string; alt?: string };
+const fallbackHeroImage: HeroImage = { url: "/Components/images/1.jpg", alt: "" };
+const openingHeroImageKey = "peas-home-opening-photo-v1";
+
+function getHeroImages(images: unknown): HeroImage[] {
+  return Array.isArray(images) && images.length
+    ? images.map((image) => ({ url: image?.url || fallbackHeroImage.url, alt: image?.alt }))
+    : [fallbackHeroImage];
+}
+
+function shuffleHeroImages(images: HeroImage[]) {
+  const shuffled = [...images];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+  }
+
+  try {
+    const previous = sessionStorage.getItem(openingHeroImageKey);
+    if (shuffled[0].url === previous) {
+      const alternatives = shuffled.flatMap((image, index) => image.url !== previous ? [index] : []);
+      if (alternatives.length) {
+        const next = alternatives[Math.floor(Math.random() * alternatives.length)];
+        [shuffled[0], shuffled[next]] = [shuffled[next], shuffled[0]];
+      }
+    }
+    sessionStorage.setItem(openingHeroImageKey, shuffled[0].url);
+  } catch {
+    // The slideshow still shuffles when browser storage is unavailable.
+  }
+  return shuffled;
+}
+
 export function PublicHomePage() {
   const [data, setData] = useState<PublicHomeData | null>(null);
   const { session } = usePublicSession();
-  const { config, canvasMode } = usePublicExperience("landing");
+  const { config, canvasMode, draftPreview } = usePublicExperience("landing");
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [latestNews, setLatestNews] = useState<NewsPost[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
   const [researchAgendas, setResearchAgendas] = useState<PublicResearchAgenda[]>([]);
   const [researchAgendaError, setResearchAgendaError] = useState<string | null>(null);
+  const [shuffledHeroImages, setShuffledHeroImages] = useState<HeroImage[]>([]);
   const [activeHeroImage, setActiveHeroImage] = useState(0);
   const [heroSlideshowPaused, setHeroSlideshowPaused] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -94,18 +128,21 @@ export function PublicHomePage() {
   const organization = experienceBlockProps(config, "landing", "ImageFeatureBlock");
   const agenda = experienceBlockProps(config, "landing", "ResearchAgendaBlock");
   const contactCta = experienceBlockProps(config, "landing", "CtaBlock");
-  const heroImages = Array.isArray(hero.images) ? hero.images as Array<{ url?: string; alt?: string }> : [];
-  const displayedHeroImages = heroImages.length
-    ? heroImages
-    : [{ url: "/Components/images/1.jpg", alt: "" }];
+  const heroImages = hero.images;
+  const displayedHeroImages = canvasMode || draftPreview ? getHeroImages(heroImages) : shuffledHeroImages;
   const heroImageIndex = Math.min(activeHeroImage, displayedHeroImages.length - 1);
-  const heroImageSignature = displayedHeroImages.map((image) => image.url || "").join("|");
+  const heroImageSignature = displayedHeroImages.map((image) => image.url).join("|");
   const quickLinkItems = Array.isArray(quickLinks.links)
     ? quickLinks.links as Array<{ label?: string; description?: string; href?: string }>
     : [];
   const organizationRoles = Array.isArray(organization.roles)
     ? organization.roles as OrgChartRoleContent[]
     : undefined;
+
+  useEffect(() => {
+    if (canvasMode || draftPreview || config === undefined) return;
+    setShuffledHeroImages(shuffleHeroImages(getHeroImages(heroImages)));
+  }, [canvasMode, draftPreview, config, heroImages]);
 
   useEffect(() => {
     if (!canvasMode) setActiveHeroImage(0);
@@ -137,7 +174,7 @@ export function PublicHomePage() {
         <div className="peas-public-hero__images" aria-label="Featured research photos" aria-live="off">
           {displayedHeroImages.map((image, index) => (
             <img
-              src={image.url || "/Components/images/1.jpg"}
+              src={image.url}
               alt={image.alt || ""}
               fetchPriority={index === heroImageIndex ? "high" : "low"}
               aria-hidden={index !== heroImageIndex}

@@ -6337,7 +6337,7 @@ body:has(#react-public-root) {
   align-items: center;
   background: #f6faf8;
   border: 0;
-  border-radius: calc(22px * var(--search-content-scale, 1)) / 22px;
+  border-radius: 22px;
   color: #52665f;
   cursor: pointer;
   display: flex;
@@ -6348,9 +6348,19 @@ body:has(#react-public-root) {
   padding: 0;
   position: absolute;
   text-align: start;
-  transform-origin: left center;
-  visibility: hidden;
   width: 100%;
+}
+
+.peas-home-search-trigger,
+.peas-public-hero-search {
+  transition: opacity .18s ease, visibility 0s;
+}
+
+.peas-home-search-trigger:not(.is-visible),
+.peas-public-hero-search.is-faded {
+  opacity: 0;
+  transition-delay: 0s, .18s;
+  visibility: hidden;
 }
 
 .peas-home-search-trigger__content {
@@ -6359,8 +6369,6 @@ body:has(#react-public-root) {
   gap: 8px;
   padding-inline: 12px;
   pointer-events: none;
-  transform: scaleX(var(--search-content-scale, 1));
-  transform-origin: left center;
   white-space: nowrap;
 }
 
@@ -6374,7 +6382,6 @@ body:has(#react-public-root) {
 .peas-home-search-trigger:focus-visible { outline: none; }
 .peas-home-search-trigger:focus-visible::after {
   border: 2px solid var(--brand-gold);
-  border-inline-width: calc(2px * var(--search-content-scale, 1));
   border-radius: inherit;
   content: "";
   inset: 0;
@@ -7107,6 +7114,8 @@ body:has(#react-public-root) {
 @media (prefers-reduced-motion: reduce) {
   .peas-public-search-overlay,
   .peas-public-search-overlay *,
+  .peas-home-search-trigger,
+  .peas-public-hero-search,
   .peas-public-navbar-search .peas-public-search-combobox,
   .peas-public-navbar-search .peas-public-search-combobox *,
   .peas-public-mobile-search .peas-public-search-combobox,
@@ -9764,7 +9773,7 @@ body:has(#react-public-root) {
     column-gap: 8px;
   }
 
-  .peas-home-search-trigger__content > span { opacity: var(--search-label-opacity, 0); }
+  .peas-home-search-trigger__content > span { display: none; }
 
   .peas-public-navbar {
     grid-template-columns: minmax(0, 1fr) auto;

@@ -1,5 +1,6 @@
 import type { Config } from "@puckeditor/core";
 import React from "react";
+import { DEFAULT_EXPERIENCE_OVERVIEW } from "../../../Deno/shared/experienceConfig";
 
 type LinkItem = {
   label?: string;
@@ -269,30 +270,17 @@ export const experiencePuckConfig: Config = {
         ctaHref: { type: "text" },
         visualStyle: {
           type: "select",
-          options: [{ label: "Archive rings", value: "archive-rings" }],
+          options: [{ label: "Overview tabs", value: "archive-rings" }],
         },
       },
-      defaultProps: {
-        id: "peas-overview",
-        eyebrow: "What is PeAS?",
-        title: "A digital home for Paulinian research",
-        summary: "The Paulinian electronic Archiving System preserves the university's academic works, makes scholarship easier to discover, and provides role-appropriate access to repository materials.",
-        pillars: [
-          { id: "preserve", label: "Preserve", description: "Safeguards Thesis, Dissertation, Confluence, and Synergy collections in one organized repository." },
-          { id: "discover", label: "Discover", description: "Connects readers with research through structured metadata, authors, topics, keywords, and collection filters." },
-          { id: "access", label: "Access", description: "Gives guests, registered readers, publishers, and administrators the right experience while protected files remain controlled." },
-        ],
-        ctaLabel: "Explore the repository",
-        ctaHref: "/pages/searchResultsPage.html",
-        visualStyle: "archive-rings",
-      },
+      defaultProps: { ...DEFAULT_EXPERIENCE_OVERVIEW },
       render: ({ id, eyebrow, title, summary, pillars }) => (
         <section id={id} className="xp-overview">
           <SectionHeader eyebrow={eyebrow} title={title} body={summary} />
           <div className="xp-overview-preview">
             <div className="xp-overview-preview__copy">
-              <strong>Interactive archive rings</strong>
-              <p>Visitors can focus each pillar to explore how PeAS preserves, discovers, and governs access to research.</p>
+              <strong>Overview tabs</strong>
+              <p>Visitors select Preserve, Discover, or Access to see what PeAS offers readers.</p>
             </div>
             <div className="xp-overview-preview__pillars">
               {asArray<OverviewPillarItem>(pillars).map((pillar) => (

@@ -183,8 +183,8 @@ Deno.test("overview migration preserves approved copy and locks structure", () =
   assertEquals(migratedOverview.props.summary, "A concise explanation of the repository.");
   assertEquals(migratedOverview.props.pillars, [
     { id: "preserve", label: "Preserve", description: "Approved preserve copy." },
-    { id: "discover", label: "Discover", description: "Connects readers with research through structured metadata, authors, topics, keywords, and collection filters." },
-    { id: "access", label: "Access", description: "Lets visitors open public research records and download available PDFs immediately, without an account." },
+    { id: "discover", label: "Discover", description: "Search by title, author, topic, or keyword." },
+    { id: "access", label: "Access", description: "Download available PDFs directly from public records. No account is required." },
   ]);
   assertEquals(migratedOverview.props.ctaLabel, "Explore the repository");
   assertEquals(migratedOverview.props.ctaHref, "/pages/searchResultsPage.html");
@@ -510,7 +510,7 @@ Deno.test("v4 request-specific FAQ IDs migrate to direct downloads without disca
     migrated.pages.faq.data.content.find((block) => block.type === "FaqBlock")!.props,
   );
   assertEquals(migrated.schemaVersion, 6);
-  assertEquals(migratedOverview.props.summary, "The Paulinian electronic Archiving System preserves the university's academic works, makes approved scholarship easier to discover, and provides immediate downloads for available public PDFs.");
+  assertEquals(migratedOverview.props.summary, "The public research repository of St. Paul University Dumaguete.");
   assertEquals(migratedFaq.categories.some((category) => category.id === "verified-request-access"), false);
   assertEquals(migratedFaq.categories.some((category) => category.items.some((item) => item.id === "outsider-access-request")), false);
   const migratedAccounts = migratedFaq.categories.find((category) => category.id === "accounts-and-access")!;
@@ -521,6 +521,8 @@ Deno.test("v4 request-specific FAQ IDs migrate to direct downloads without disca
 Deno.test("v5 preserves current administrator-authored direct-download copy", () => {
   const input = legacyV5Config();
   const overview = input.pages.landing.data.content.find((block: any) => block.type === "OverviewBlock");
+  overview.props.summary = "The Paulinian electronic Archiving System preserves the university's academic works, makes approved scholarship easier to discover, and provides immediate downloads for available public PDFs.";
+  overview.props.pillars.find((pillar: any) => pillar.id === "preserve").description = "Safeguards Thesis, Dissertation, Confluence, and Synergy collections in one organized repository.";
   overview.props.pillars.find((pillar: any) => pillar.id === "access").description = "Public PDFs are available from each eligible record.";
   const faq = input.pages.faq.data.content.find((block: any) => block.type === "FaqBlock");
   faq.props.categories.find((category: any) => category.id === "accounts-and-access")
@@ -529,6 +531,8 @@ Deno.test("v5 preserves current administrator-authored direct-download copy", ()
   const migrated = migrateExperienceConfigToV6(input);
   const migratedOverview = migrated.pages.landing.data.content.find((block) => block.type === "OverviewBlock")!;
   const migratedFaq = FaqBlockPropsSchema.parse(migrated.pages.faq.data.content.find((block) => block.type === "FaqBlock")!.props);
+  assertEquals(migratedOverview.props.summary, "The public research repository of St. Paul University Dumaguete.");
+  assertEquals((migratedOverview.props.pillars as any[]).find((pillar) => pillar.id === "preserve").description, "Research and publications are organized into four collections.");
   assertEquals((migratedOverview.props.pillars as any[]).find((pillar) => pillar.id === "access").description, "Public PDFs are available from each eligible record.");
   assertEquals(migratedFaq.categories.find((category) => category.id === "accounts-and-access")!.items.find((item) => item.id === "full-paper-access")!.answer, "Choose the download action on the public record.");
 });
