@@ -11,7 +11,6 @@ import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { HomeRepositorySearch } from "./HomeRepositorySearch";
 import { usePublicSession } from "../../components/public/PublicSessionProvider";
 import { PrismDiagram } from "../../components/public/PrismDiagram";
-import BorderGlow from "../../components/BorderGlow/BorderGlow";
 import Grainient from "../../components/Grainient";
 import SpecularButton from "../../components/SpecularButton/SpecularButton";
 import { Button } from "../../components/ui/button";
@@ -345,25 +344,17 @@ export function PublicHomePage() {
           <div className="peas-public-section-head">
             <h2 id="quick-links-title"><ExperienceCanvasText enabled={canvasMode} block="QuickLinksBlock" field="title" label="Explore PeAS title" value={String(quickLinks.title || "Explore PeAS")} /></h2>
           </div>
-          <div>
+          <div className="peas-public-quick-links__grid">
             {quickLinkItems.map((item, index) => (
-              <BorderGlow
-                className="peas-public-quick-link-glow"
+              <a
+                className="peas-public-quick-link"
                 key={`${item.label}-${index}`}
-                borderRadius={18}
-                colors={["#0b7659", "#c39416", "#3b9c7d"]}
-                fillOpacity={0.1}
-                glowIntensity={0.35}
-                glowRadius={22}
+                href={String(item.href || ["#mission", "#org-chart", "#research-agenda"][index] || "#")}
               >
-                <a
-                  className="peas-public-quick-link"
-                  href={String(item.href || ["#mission", "#org-chart", "#research-agenda"][index] || "#")}
-                >
-                  <strong><ExperienceCanvasText enabled={canvasMode} block="QuickLinksBlock" field={`links.${index}.label`} label={`Quick link ${index + 1} text`} value={String(item.label || "")} /></strong>
-                  <span><ExperienceCanvasText enabled={canvasMode} block="QuickLinksBlock" field={`links.${index}.description`} label={`Quick link ${index + 1} description`} value={String(item.description || "")} /></span>
-                </a>
-              </BorderGlow>
+                <strong><ExperienceCanvasText enabled={canvasMode} block="QuickLinksBlock" field={`links.${index}.label`} label={`Quick link ${index + 1} text`} value={String(item.label || "")} /></strong>
+                <span><ExperienceCanvasText enabled={canvasMode} block="QuickLinksBlock" field={`links.${index}.description`} label={`Quick link ${index + 1} description`} value={String(item.description || "")} /></span>
+                <ArrowRight aria-hidden="true" />
+              </a>
             ))}
           </div>
         </section>
