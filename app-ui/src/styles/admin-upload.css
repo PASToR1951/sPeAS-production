@@ -210,12 +210,183 @@
   accent-color: var(--primary);
 }
 
-.peas-upload-pdf-disclosure > summary,
-.peas-upload-review-notes > summary {
+.peas-upload-pdf-disclosure > summary {
   color: var(--foreground);
   cursor: pointer;
   font-weight: 650;
   padding-block: 8px;
+}
+
+.peas-upload-review-section {
+  background: var(--surface);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.peas-upload-review-section > summary {
+  align-items: center;
+  border-radius: inherit;
+  color: var(--foreground);
+  cursor: pointer;
+  display: flex;
+  font-size: .95rem;
+  font-weight: 700;
+  gap: 10px;
+  list-style: none;
+  min-height: 48px;
+  padding: 10px clamp(12px, 2.25cqi, 20px);
+}
+
+.peas-upload-review-section > summary::-webkit-details-marker { display: none; }
+.peas-upload-review-section > summary:hover { background: var(--surface-muted); }
+.peas-upload-review-section > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.peas-upload-review-section > summary > svg {
+  color: var(--muted-foreground);
+  flex: none;
+  height: 18px;
+  margin-inline-start: auto;
+  width: 18px;
+}
+.peas-upload-review-section[open] > summary > svg { transform: rotate(180deg); }
+
+.peas-upload-review-section__meta {
+  background: var(--surface-muted);
+  border-radius: var(--radius);
+  color: var(--foreground);
+  flex: none;
+  font-size: .75rem;
+  font-weight: 600;
+  padding: 3px 7px;
+}
+
+.peas-upload-review-section__body {
+  display: grid;
+  gap: 16px;
+  padding: 4px clamp(12px, 2.25cqi, 20px) 16px;
+}
+
+.peas-upload-originals {
+  background: var(--surface-muted);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.peas-upload-originals > li {
+  align-items: center;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-block: 4px;
+}
+
+.peas-upload-originals > li > svg {
+  color: var(--primary);
+  height: 18px;
+  width: 18px;
+}
+
+.peas-upload-originals__file {
+  display: grid;
+  font-size: .875rem;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peas-upload-originals__file small {
+  color: var(--muted-foreground);
+  font-size: .78rem;
+}
+
+.peas-upload-originals a {
+  color: var(--primary);
+  min-height: 40px;
+}
+
+.peas-upload-review-section__links,
+.peas-upload-review-section__actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.peas-upload-review-section__links a,
+.peas-upload-review-note-help summary {
+  color: var(--primary);
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.peas-upload-review-note-help summary { cursor: pointer; }
+.peas-upload-review-note-help p {
+  color: var(--muted-foreground);
+  font-size: .875rem;
+  line-height: 1.5;
+  margin: 6px 0 0;
+  max-width: 70ch;
+}
+
+.peas-upload-review-notes .peas-review-notes > legend {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  width: 1px;
+}
+
+.peas-upload-review-notes .peas-review-notes > label {
+  align-content: start;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.peas-upload-review-notes .peas-review-notes :is(select, textarea) {
+  font: inherit;
+  font-weight: 400;
+}
+
+.peas-upload-review-notes .peas-review-notes textarea {
+  min-height: 80px;
+}
+
+.peas-upload-review-notes .peas-review-notes__confirmation {
+  align-items: center;
+  min-height: 40px;
+}
+
+.peas-upload-review-notes input[type="checkbox"] {
+  accent-color: var(--primary);
+}
+
+.peas-upload-review-section__actions > p {
+  font-size: .875rem;
+  margin: 0;
+}
+.peas-upload-review-section__actions > [role="alert"] { color: var(--destructive); }
+
+@container (min-width: 560px) {
+  .peas-upload-review-notes .peas-review-notes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .peas-upload-review-notes .peas-review-notes__confirmation {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 360px) {
+  .peas-upload-originals > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .peas-upload-originals > li > svg { display: none; }
 }
 
 .peas-upload-file-group {

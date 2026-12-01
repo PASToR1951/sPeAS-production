@@ -27,6 +27,14 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Review page 1", exact: true }))
     .toBeVisible();
+  const originalsToggle = review.locator("summary").filter({ hasText: "Originals and conversion details" });
+  await originalsToggle.press("Enter");
+  const originals = review.getByRole("list", { name: "Original files in assembly order" });
+  await expect(originals.getByRole("listitem").first()).toContainText("Assembled page 1");
+  await expect(originals.getByRole("listitem").last()).toContainText("Assembled pages 2–3");
+  await expect(originals.getByRole("link", { name: "Download appendix.pdf" })).toHaveAttribute(
+    "href", `/api/content/upload/jobs/${result.uploadJobId}/assets/1.source`,
+  );
   await review.getByText("Internal review and publication holds", { exact: true }).click();
   await review.getByRole("combobox", { name: "Completeness", exact: true })
     .selectOption(
@@ -68,6 +76,9 @@ test("guided upload retains sources, saves incomplete manuscripts privately and 
     expect(critical).toEqual([]);
     await page.locator(".peas-file-review").screenshot({
       path: test.info().outputPath(`converted-review-${width}.png`),
+    });
+    await review.locator(".peas-upload-review-notes").screenshot({
+      path: test.info().outputPath(`review-form-${width}.png`),
     });
   }
   await page.getByRole("button", { name: "Add document details", exact: true }).click();

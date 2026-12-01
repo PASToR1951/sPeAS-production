@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, FolderOpen } from "lucide-react";
+import { ChevronDown, Download, FileText, FolderOpen } from "lucide-react";
 import { apiFetch, getErrorMessage } from "../../lib/api/http";
 import {
   type UploadedFileResult,
@@ -15,7 +15,7 @@ import {
 } from "../../../../shared/uploadReview";
 import { SimplePdfReader } from "../../components/documents/SimplePdfReader";
 import { PdfReviewThumbnails } from "./PdfReviewThumbnails";
-import { Button } from "../../components/ui/button";
+import { Button, buttonVariants } from "../../components/ui/button";
 import { Textarea } from "../../components/ui/textarea";
 
 const base = "/api/content/upload/jobs";
@@ -123,11 +123,11 @@ export function UploadFileReview({
       {jobId && compact ? (
         <details className="peas-upload-pdf-disclosure" open={preparedHere.current === jobId || undefined}>
           <summary ref={previewRef}>Preview prepared PDF</summary>
-          <SavedUploadReview key={jobId} jobId={jobId} />
+          <SavedUploadReview key={jobId} jobId={jobId} linkToSavedReview />
         </details>
       ) : jobId ? (
         <div ref={(element) => { previewRef.current = element; }} tabIndex={-1} role="group" aria-label="Prepared PDF">
-          <SavedUploadReview key={jobId} jobId={jobId} />
+          <SavedUploadReview key={jobId} jobId={jobId} linkToSavedReview />
         </div>
       ) : null}
     </section>
@@ -170,10 +170,11 @@ export function ConversionProgress({ job }: { job: UploadJob }) {
     </>
   );
 }
-export function SavedUploadReview({ jobId }: { jobId: string }) {
+export function SavedUploadReview({ jobId, linkToSavedReview = false }: { jobId: string; linkToSavedReview?: boolean }) {
   const [job, setJob] = useState<UploadJob | null>(null),
     [notes, setNotes] = useState<UploadReviewNotes>(emptyUploadReview),
     [error, setError] = useState(""),
+    [saveError, setSaveError] = useState(""),
     [message, setMessage] = useState(""),
     [preview, setPreview] = useState("final"),
     [seen, setSeen] = useState(false),
@@ -197,19 +198,18 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
   }, [job?.state, jobId]);
   async function save() {
     setSaving(true);
-    setError("");
+    setSaveError("");
+    setMessage("");
     try {
-      setJob(
-        await apiFetch<UploadJob>(`${base}/${jobId}/review`, {
-          method: "PUT",
-          json: notes,
-        }),
-      );
-      setMessage(
-        "Internal review saved. Publication is a separate decision.",
-      );
+      const updatedJob = await apiFetch<UploadJob>(`${base}/${jobId}/review`, {
+        method: "PUT",
+        json: notes,
+      });
+      setJob(updatedJob);
+      setNotes(updatedJob.review);
+      setMessage("Internal review saved.");
     } catch (e) {
-      setError(getErrorMessage(e));
+      setSaveError(getErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -297,39 +297,71 @@ export function SavedUploadReview({ jobId }: { jobId: string }) {
                         )}
                     />
                   </div>
-                  <details>
-                    <summary>Originals and conversion details</summary>
-                    <ConversionProgress job={job} />
-                    <ul>
-                      {job.components.map((c, i) => (
-                        <li key={i}>
-                          <a href={`${base}/${jobId}/assets/${i}.source`}>
-                            Download {c.name}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                    <a href={`${base}/${jobId}/assets/manifest`}>
-                      Download inclusion, order and conversion manifest
-                    </a>
+                  <details className="peas-upload-review-section">
+                    <summary>
+                      <span>Originals and conversion details</span>
+                      <span className="peas-upload-review-section__meta">{job.components.length} {job.components.length === 1 ? "file" : "files"}</span>
+                      <ChevronDown aria-hidden="true" />
+                    </summary>
+                    <div className="peas-upload-review-section__body">
+                      <ol className="peas-upload-originals" aria-label="Original files in assembly order" role="list">
+                        {job.components.map((component, index) => (
+                          <li key={index}>
+                            <FileText aria-hidden="true" />
+                            <div className="peas-upload-originals__file">
+                              <strong>{component.name}</strong>
+                              {component.firstPage && component.lastPage ? (
+                                <small>{component.firstPage === component.lastPage
+                                  ? `Assembled page ${component.firstPage}`
+                                  : `Assembled pages ${component.firstPage}–${component.lastPage}`}</small>
+                              ) : null}
+                            </div>
+                            <a
+                              href={`${base}/${jobId}/assets/${index}.source`}
+                              className={buttonVariants({ variant: "outline", size: "sm" })}
+                              aria-label={`Download ${component.name}`}
+                            >
+                              <Download aria-hidden="true" />
+                              Download
+                            </a>
+                          </li>
+                        ))}
+                      </ol>
+                      <div className="peas-upload-review-section__links">
+                        <a href={`${base}/${jobId}/assets/manifest`}>Download conversion manifest</a>
+                        {linkToSavedReview ? <a href={`?upload_review=${job.id}`}>Open saved review</a> : null}
+                      </div>
+                    </div>
                   </details>
-                  <details className="peas-upload-review-notes">
-                    <summary>Internal review and publication holds</summary>
-                    <p>If a printed number is skipped, repeated, or out of order, record the filename, PDF page, and printed number. Choose Original source error if it also appears in the original. Add a publication hold if it needs correction.</p>
-                    <ReviewNoteFields
-                      notes={notes}
-                      disabled={saving}
-                      layoutEnabled={seen || notes.layoutReviewed}
-                      onChange={setNotes}
-                    />
-                    <Button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void save()}
-                    >
-                      {saving ? "Saving review…" : "Save internal review"}
-                    </Button>
-                    {message ? <p role="status">{message}</p> : null}
+                  <details className="peas-upload-review-section peas-upload-review-notes">
+                    <summary>
+                      <span>Internal review and publication holds</span>
+                      {job.review.holdReason.trim() ? <span className="peas-upload-review-section__meta">On hold</span> : null}
+                      <ChevronDown aria-hidden="true" />
+                    </summary>
+                    <div className="peas-upload-review-section__body">
+                      <details className="peas-upload-review-note-help">
+                        <summary>How to record a page-number issue</summary>
+                        <p>Note the filename, PDF page, and printed number. Choose <strong>Original source error</strong> if the issue appears in the original. Enter a hold reason if it must be fixed before publication.</p>
+                      </details>
+                      <ReviewNoteFields
+                        notes={notes}
+                        disabled={saving}
+                        layoutEnabled={seen || notes.layoutReviewed}
+                        onChange={(updatedNotes) => {
+                          setNotes(updatedNotes);
+                          setMessage("");
+                          setSaveError("");
+                        }}
+                      />
+                      <div className="peas-upload-review-section__actions">
+                        <Button type="button" disabled={saving} onClick={() => void save()}>
+                          {saving ? "Saving review…" : "Save internal review"}
+                        </Button>
+                        <p role="status">{message}</p>
+                        {saveError ? <p role="alert">{saveError}</p> : null}
+                      </div>
+                    </div>
                   </details>
                 </>
               )
@@ -381,28 +413,53 @@ export function ReviewNoteFields(
     <fieldset disabled={disabled} className="peas-review-notes">
       <legend>Internal manuscript review</legend>
       <label>
-        Completeness{" "}
-        <select
-          value={notes.completeness}
-          onChange={(e) =>
-            onChange({
-              ...notes,
-              completeness: e.target.value as UploadReviewNotes["completeness"],
-            })}
-        >
-          <option value="unchecked">Not checked</option>
-          <option value="complete">Complete source set</option>
-          <option value="missing_sections">
-            Missing sections — private review only
-          </option>
-        </select>
+        Completeness
+        <span className="peas-review-notes__select">
+          <select
+            value={notes.completeness}
+            onChange={(e) =>
+              onChange({
+                ...notes,
+                completeness: e.target.value as UploadReviewNotes["completeness"],
+              })}
+          >
+            <option value="unchecked">Not checked</option>
+            <option value="complete">Complete source set</option>
+            <option value="missing_sections">
+              Missing sections — private review only
+            </option>
+          </select>
+          <ChevronDown aria-hidden="true" />
+        </span>
+      </label>
+      <label>
+        Observation label
+        <span className="peas-review-notes__select">
+          <select
+            value={notes.issueKind}
+            onChange={(e) =>
+              onChange({
+                ...notes,
+                issueKind: e.target.value as UploadReviewNotes["issueKind"],
+              })}
+          >
+            <option value="none">No issue recorded</option>
+            <option value="source_error">Original source error</option>
+            <option value="incomplete_sources">Incomplete source set</option>
+            <option value="browser_interruption">Browser interruption</option>
+            <option value="suspected_conversion">
+              Suspected conversion issue
+            </option>
+            <option value="confirmed_defect">Confirmed PeAS defect</option>
+          </select>
+          <ChevronDown aria-hidden="true" />
+        </span>
       </label>
       <label>
         Internal remarks<Textarea
           value={notes.remarks}
           maxLength={10000}
           onChange={(e) => onChange({ ...notes, remarks: e.target.value })}
-          placeholder="Missing title/approval pages, source order, editorial notes…"
         />
       </label>
       <label>
@@ -412,27 +469,7 @@ export function ReviewNoteFields(
           onChange={(e) => onChange({ ...notes, holdReason: e.target.value })}
         />
       </label>
-      <label>
-        Observation label{" "}
-        <select
-          value={notes.issueKind}
-          onChange={(e) =>
-            onChange({
-              ...notes,
-              issueKind: e.target.value as UploadReviewNotes["issueKind"],
-            })}
-        >
-          <option value="none">No issue recorded</option>
-          <option value="source_error">Original source error</option>
-          <option value="incomplete_sources">Incomplete source set</option>
-          <option value="browser_interruption">Browser interruption</option>
-          <option value="suspected_conversion">
-            Suspected conversion issue
-          </option>
-          <option value="confirmed_defect">Confirmed PeAS defect</option>
-        </select>
-      </label>
-      <label>
+      <label className="peas-review-notes__confirmation">
         <input
           type="checkbox"
           disabled={!layoutEnabled}

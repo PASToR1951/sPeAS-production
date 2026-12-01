@@ -1991,6 +1991,26 @@ body:has(.peas-admin-shell) {
 .peas-review-notes select, .peas-review-notes textarea { min-width: 0; width: 100%; }
 .peas-review-notes label:has(input[type="checkbox"]) { align-items: start; display: flex; gap: 10px; }
 .peas-review-notes select, .peas-saved-upload-review select { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--foreground); min-height: 44px; padding: 8px; max-width: 100%; }
+.peas-review-notes__select { position: relative; min-width: 0; }
+.peas-review-notes__select > select {
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  height: 44px;
+  padding-block: 0;
+  padding-inline: 10px 32px;
+}
+.peas-review-notes__select > select:disabled { cursor: default; }
+.peas-review-notes__select > select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.peas-review-notes__select > svg {
+  color: var(--muted-foreground);
+  height: 16px;
+  inset-block-start: 14px;
+  inset-inline-end: 10px;
+  pointer-events: none;
+  position: absolute;
+  width: 16px;
+}
 .peas-review-pdf { display: grid; gap: 16px; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr); min-width: 0; }
 .peas-review-pdf > div, .peas-abstract-source { min-width: 0; }
 .peas-pdf-thumbnails { max-height: 650px; overflow: auto; padding: 4px; }
