@@ -17,17 +17,6 @@
   overflow-wrap: anywhere;
 }
 
-.peas-overview__eyebrow {
-  align-items: center;
-  color: var(--brand-green-dark);
-  display: flex;
-  font-size: .85rem;
-  font-weight: 650;
-  gap: 8px;
-}
-
-.peas-overview__eyebrow img { flex: none; object-fit: contain; }
-
 .peas-overview__copy h2 {
   color: var(--brand-green-dark);
   font-family: var(--font-display);
@@ -35,7 +24,7 @@
   font-weight: 700;
   letter-spacing: -.04em;
   line-height: .98;
-  margin: 14px 0;
+  margin: 0 0 14px;
   max-width: 16ch;
   text-wrap: balance;
 }

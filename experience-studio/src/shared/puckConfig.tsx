@@ -1,6 +1,6 @@
 import type { Config } from "@puckeditor/core";
 import React from "react";
-import { DEFAULT_EXPERIENCE_OVERVIEW } from "../../../Deno/shared/experienceConfig";
+import { DEFAULT_EXPERIENCE_CONTACT_CTA, DEFAULT_EXPERIENCE_OVERVIEW } from "../../../Deno/shared/experienceConfig";
 
 type LinkItem = {
   label?: string;
@@ -473,13 +473,7 @@ export const experiencePuckConfig: Config = {
         label: { type: "text" },
         href: { type: "text" },
       },
-      defaultProps: {
-        id: "cta",
-        title: "Ready to collaborate?",
-        body: "Reach out to the office.",
-        label: "Contact us",
-        href: "/contact.html",
-      },
+      defaultProps: { ...DEFAULT_EXPERIENCE_CONTACT_CTA },
       render: ({ id, title, body, label, href }) => (
         <section id={id} className="xp-cta">
           <h2>{title}</h2>

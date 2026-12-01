@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, Building2, FileSearch, GraduationCap, Pause, Play, Sparkles, UsersRound } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRight, ArrowUpRight, Building2, FileSearch, Pause, Play } from "lucide-react";
 import { motion } from "motion/react";
+import { DEFAULT_EXPERIENCE_CONTACT_CTA } from "../../../../Deno/shared/experienceConfig";
 import { CategoryIcon } from "../../components/documents/CategoryIcon";
 import { PublicDocumentResultCard } from "../../components/public/PublicDocumentResultCard";
 import { NewsPreviewCard } from "../../components/public/NewsPreviewCard";
@@ -124,6 +125,7 @@ export function PublicHomePage() {
   const hero = experienceBlockProps(config, "landing", "HeroBlock");
   const overview = experienceBlockProps(config, "landing", "OverviewBlock");
   const mission = experienceBlockProps(config, "landing", "RichTextBlock");
+  const missionBody = String(mission.body || "The office supports faculty and student research that advances knowledge, promotes ethical inquiry, and responds to the needs of the populations we serve.");
   const quickLinks = experienceBlockProps(config, "landing", "QuickLinksBlock");
   const organization = experienceBlockProps(config, "landing", "ImageFeatureBlock");
   const agenda = experienceBlockProps(config, "landing", "ResearchAgendaBlock");
@@ -191,11 +193,8 @@ export function PublicHomePage() {
           transition={{ duration: 0.45, ease: "easeOut" }}
         >
           <div className="peas-public-hero-kicker">
-            <span className="peas-public-hero-logo-group">
-              <img className="peas-public-hero-logo-mark" src="/Components/images/spud_logo_s.png" alt="St. Paul University Dumaguete logo" />
-              <img className="peas-public-hero-logo-mark" src="/Components/images/peas.png" alt="PeAS system logo" />
-            </span>
-            {hero.eyebrow || canvasMode ? <span className="peas-public-hero-eyebrow"><ExperienceCanvasText enabled={canvasMode} block="HeroBlock" field="eyebrow" label="Text above the welcome title" value={String(hero.eyebrow || "")} /></span> : null}
+            <img className="peas-public-hero-logo-mark" src="/Components/images/spud_logo_s.png" alt="St. Paul University Dumaguete logo" />
+            <img className="peas-public-hero-logo-mark" src="/Components/images/peas.png" alt="PeAS system logo" />
           </div>
           <h1 id="public-home-title"><ExperienceCanvasText enabled={canvasMode} block="HeroBlock" field="title" label="Welcome title" value={String(hero.title || "Office of Research & Publications")} /></h1>
           <p>
@@ -252,7 +251,6 @@ export function PublicHomePage() {
       <section className="peas-public-band peas-public-news-preview" aria-labelledby="home-news-title">
         <div className="peas-public-news-preview__head">
           <div className="peas-public-section-head">
-            <span>Department Updates</span>
             <h2 id="home-news-title">Latest news</h2>
             <p>Announcements, research activities, events, opportunities, and publication milestones from the office.</p>
           </div>
@@ -287,7 +285,6 @@ export function PublicHomePage() {
 
       <section className="peas-public-band" aria-labelledby="discover-title">
         <div className="peas-public-section-head">
-          <span>Discover</span>
           <h2 id="discover-title">Browse the repository by collection</h2>
           <p>Jump into theses, dissertations, Confluence volumes, and Synergy collections.</p>
         </div>
@@ -346,7 +343,6 @@ export function PublicHomePage() {
       {quickLinkItems.length ? (
         <section className="peas-public-quick-links" data-experience-section={canvasMode ? "QuickLinksBlock" : undefined} aria-labelledby="quick-links-title">
           <div className="peas-public-section-head">
-            <span>Explore</span>
             <h2 id="quick-links-title"><ExperienceCanvasText enabled={canvasMode} block="QuickLinksBlock" field="title" label="Explore PeAS title" value={String(quickLinks.title || "Explore PeAS")} /></h2>
           </div>
           <div>
@@ -373,24 +369,29 @@ export function PublicHomePage() {
         </section>
       ) : null}
 
-      <section className="peas-public-split" id="mission" data-experience-section={canvasMode ? "RichTextBlock" : undefined} aria-labelledby="mission-title">
-        <div className="peas-public-section-head">
-          <span>Mission</span>
-          <h2 id="mission-title"><ExperienceCanvasText enabled={canvasMode} block="RichTextBlock" field="title" label="Mission title" value={String(mission.title || "Research in service of community")} /></h2>
-          <p>
-            <ExperienceCanvasText enabled={canvasMode} block="RichTextBlock" field="body" label="Mission text" value={String(mission.body || "The office supports faculty and student research that advances knowledge, promotes ethical inquiry, and responds to the needs of the populations we serve.")} multiline />
-          </p>
+      <section className="peas-public-mission" id="mission" data-experience-section={canvasMode ? "RichTextBlock" : undefined} aria-labelledby="mission-title">
+        <h2 className="peas-public-mission__heading" id="mission-title"><ExperienceCanvasText enabled={canvasMode} block="RichTextBlock" field="title" label="Mission title" value={String(mission.title || "Research in service of community")} /></h2>
+        <div className="peas-public-mission__body">
+          {canvasMode ? (
+            <ExperienceCanvasText enabled block="RichTextBlock" field="body" label="Mission text" value={missionBody} multiline />
+          ) : missionBody
+            .split(/(?:\r?\n[ \t]*){2,}/)
+            .map((paragraph) => paragraph.trim())
+            .filter(Boolean)
+            .map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </div>
-        <div className="peas-public-feature-list">
-          <FeatureItem icon={<GraduationCap aria-hidden="true" />} title="Paulinian formation" />
-          <FeatureItem icon={<Sparkles aria-hidden="true" />} title="Innovation and discovery" />
-          <FeatureItem icon={<UsersRound aria-hidden="true" />} title="Community partnership" />
+        <div className="peas-public-mission__signoff">
+          <img src="/Components/images/peas.png" alt="St. Paul University Dumaguete Office of Research & Publications seal" width="500" height="500" loading="lazy" decoding="async" />
+          <ul className="peas-public-mission__values" aria-label="Mission values" role="list">
+            <li>Paulinian formation</li>
+            <li>Innovation and discovery</li>
+            <li>Community partnership</li>
+          </ul>
         </div>
       </section>
 
       <section className="peas-public-band peas-public-framework" aria-labelledby="prism-title">
         <div className="peas-public-section-head">
-          <span>Framework</span>
           <h2 id="prism-title">The PRISM framework</h2>
         </div>
         <PrismDiagram />
@@ -400,7 +401,6 @@ export function PublicHomePage() {
         <div className="peas-public-latest__inner">
           <div className="peas-public-latest__head">
             <div className="peas-public-section-head">
-              <span>Fresh from the archive</span>
               <h2 id="latest-title">Recently added research</h2>
               <p>Discover the newest theses, dissertations, and university publications preserved in PeAS.</p>
             </div>
@@ -447,7 +447,6 @@ export function PublicHomePage() {
 
       <section className="peas-public-media-section" id="org-chart" data-experience-section={canvasMode ? "ImageFeatureBlock" : undefined} aria-labelledby="org-title">
         <div className="peas-public-section-head">
-          <span>Office Structure</span>
           <h2 id="org-title"><ExperienceCanvasText enabled={canvasMode} block="ImageFeatureBlock" field="title" label="Organizational chart title" value={String(organization.title || "Research and publications team")} /></h2>
           <p><ExperienceCanvasText enabled={canvasMode} block="ImageFeatureBlock" field="body" label="Organizational chart introduction" value={String(organization.body || "The unit coordinating research activity, publication support, and institutional scholarly output.")} multiline /></p>
         </div>
@@ -456,7 +455,6 @@ export function PublicHomePage() {
 
       <section className="peas-public-band" id="research-agenda" data-experience-section={canvasMode ? "ResearchAgendaBlock" : undefined} aria-labelledby="agenda-title">
         <div className="peas-public-section-head">
-          <span>Focus Areas</span>
           <h2 id="agenda-title"><ExperienceCanvasText enabled={canvasMode} block="ResearchAgendaBlock" field="title" label="Research agenda title" value={String(agenda.title || "Research Agenda")} /></h2>
           <p><ExperienceCanvasText enabled={canvasMode} block="ResearchAgendaBlock" field="body" label="Research agenda introduction" value={String(agenda.body || "Twenty priority areas guide faculty and student research across identity, education, technology, wellness, sustainability, and partnerships.")} multiline /></p>
         </div>
@@ -480,7 +478,6 @@ export function PublicHomePage() {
       {trendingKeywords.length > 0 ? (
         <section className="peas-public-keywords" aria-labelledby="keywords-title">
           <div className="peas-public-section-head">
-            <span>Trending</span>
             <h2 id="keywords-title">Popular search paths</h2>
           </div>
           <div>
@@ -495,8 +492,11 @@ export function PublicHomePage() {
 
       <section className="peas-public-contact-cta" data-experience-section={canvasMode ? "CtaBlock" : undefined} aria-labelledby="public-contact-cta-title">
         <Grainient className="peas-public-contact-cta__shader" color1="#0b5c47" color2="#087658" color3="#043e32" timeSpeed={0.12} warpStrength={0.55} warpFrequency={3.2} warpSpeed={0.35} warpAmplitude={90} rotationAmount={70} noiseScale={1.3} grainAmount={0.025} grainScale={1.5} contrast={1.05} saturation={0.9} zoom={1.1} />
-        <div className="peas-public-contact-cta__content"><span>Connect</span><h2 id="public-contact-cta-title"><ExperienceCanvasText enabled={canvasMode} block="CtaBlock" field="title" label="Contact invitation title" value={String(contactCta.title || "Contact the Office of Research & Publications")} /></h2><p><ExperienceCanvasText enabled={canvasMode} block="CtaBlock" field="body" label="Contact invitation text" value={String(contactCta.body || "Questions about research, publications, or repository access? Send the office an inquiry.")} multiline /></p></div>
-        <SpecularButton href="/contact.html" className="peas-public-contact-cta__button"><ExperienceCanvasText enabled={canvasMode} block="CtaBlock" field="label" label="Contact button text" value={String(contactCta.label || "Get in touch")} /></SpecularButton>
+        <div className="peas-public-contact-cta__content">
+          <h2 id="public-contact-cta-title"><ExperienceCanvasText enabled={canvasMode} block="CtaBlock" field="title" label="Contact invitation title" value={String(contactCta.title || DEFAULT_EXPERIENCE_CONTACT_CTA.title)} /></h2>
+          <p><ExperienceCanvasText enabled={canvasMode} block="CtaBlock" field="body" label="Contact invitation text" value={String(contactCta.body || DEFAULT_EXPERIENCE_CONTACT_CTA.body)} multiline /></p>
+        </div>
+        <SpecularButton href={DEFAULT_EXPERIENCE_CONTACT_CTA.href} className="peas-public-contact-cta__button"><ExperienceCanvasText enabled={canvasMode} block="CtaBlock" field="label" label="Contact button text" value={String(contactCta.label || DEFAULT_EXPERIENCE_CONTACT_CTA.label)} /></SpecularButton>
       </section>
       <div className="peas-public-contact-transition" aria-hidden="true" />
     </PublicPageShell>
@@ -523,15 +523,6 @@ function StatItem({ label, value }: { label: string; value: string }) {
     <div>
       <strong>{value}</strong>
       <span>{label}</span>
-    </div>
-  );
-}
-
-function FeatureItem({ icon, title }: { icon: ReactNode; title: string }) {
-  return (
-    <div>
-      {icon}
-      <span>{title}</span>
     </div>
   );
 }

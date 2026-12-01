@@ -904,6 +904,31 @@ test("home has no critical Axe violations and mobile navigation opens", async ({
   expect(critical).toEqual([]);
 });
 
+test("home mission preserves published paragraph breaks and lists its values", async ({ page }) => {
+  const title = "Advancing knowledge in service of the community";
+  const paragraphs = [
+    "The office supports research by faculty and students.",
+    "Their research serves the university and its communities.",
+    "The research agenda supports national sustainability goals.",
+  ];
+  await page.route("**/api/experience/public", (route) => route.fulfill({ json: {
+    config: {
+      schemaVersion: 6,
+      pages: {
+        landing: { data: { content: [{ type: "RichTextBlock", props: { title, body: paragraphs.join("\r\n\r\n") } }] } },
+        login: { data: { content: [] } },
+      },
+    },
+  } }));
+
+  await page.goto("/index.html#mission");
+  const mission = page.getByRole("region", { name: title });
+  await expect(mission.getByRole("paragraph")).toHaveText(paragraphs);
+  await expect(mission.getByRole("list", { name: "Mission values" }).getByRole("listitem")).toHaveText([
+    "Paulinian formation", "Innovation and discovery", "Community partnership",
+  ]);
+});
+
 test("home presents recent research as scannable repository cards", async ({ page }, testInfo) => {
   const documents = [
     {

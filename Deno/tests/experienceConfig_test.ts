@@ -1,5 +1,6 @@
 import { assertEquals, assert } from "https://deno.land/std@0.190.0/testing/asserts.ts";
 import {
+  DEFAULT_EXPERIENCE_CONTACT_CTA,
   defaultExperienceConfig,
   EXPERIENCE_DEFAULT_ORGANIZATION_ROLES,
   EXPERIENCE_HERO_IMAGE_LIMIT,
@@ -8,6 +9,7 @@ import {
   FaqBlockPropsSchema,
   getExperiencePublishErrors,
   migrateExperienceConfigToV6,
+  parseExperienceConfig,
 } from "../shared/experienceConfig.ts";
 
 function legacyV5Config(): any {
@@ -122,6 +124,21 @@ Deno.test("the website editor keeps sign-in content fixed and saves Home edits",
   const saved = migrateExperienceConfigToV6(draft);
   assertEquals(saved.pages.login, defaultExperienceConfig.pages.login);
   assertEquals(saved.pages.landing.data.content.find((block) => block.type === "HeroBlock")?.props.title, "Updated welcome heading");
+});
+
+Deno.test("saved contact invitations replace the old defaults and preserve custom copy", () => {
+  const saved = structuredClone(defaultExperienceConfig);
+  const contact = saved.pages.landing.data.content.find((block) => block.type === "CtaBlock");
+  assert(contact);
+  contact.props.title = "Collaborate with the Office of Research & Publications";
+  contact.props.body = "Have a research inquiry, an idea for a publication, or a question about our work? We'd love to hear from you.";
+
+  const readContact = () => parseExperienceConfig(saved).pages.landing.data.content.find((block) => block.type === "CtaBlock")?.props;
+  assertEquals(readContact(), DEFAULT_EXPERIENCE_CONTACT_CTA);
+
+  contact.props.title = "Contact the library";
+  contact.props.body = "Ask for help with repository access.";
+  assertEquals(readContact(), { ...DEFAULT_EXPERIENCE_CONTACT_CTA, title: contact.props.title, body: contact.props.body });
 });
 
 Deno.test("v1 experience content migrates while layout and theme stay locked", () => {

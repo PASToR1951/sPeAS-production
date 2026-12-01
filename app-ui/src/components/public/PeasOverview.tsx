@@ -15,7 +15,6 @@ function normalizeOverviewProps(input: PeasOverviewProps) {
   const sourcePillars = Array.isArray(input.pillars) ? input.pillars : [];
   return {
     ...defaults,
-    eyebrow: typeof input.eyebrow === "string" && input.eyebrow.trim() ? input.eyebrow : defaults.eyebrow,
     title: typeof input.title === "string" && input.title.trim() ? input.title : defaults.title,
     summary: typeof input.summary === "string" && input.summary.trim() ? input.summary : defaults.summary,
     pillars: defaults.pillars.map((fallback) => {
@@ -38,10 +37,6 @@ export function PeasOverview(props: PeasOverviewProps & { canvasMode?: boolean }
     <section className="peas-overview" data-experience-section={canvasMode ? "OverviewBlock" : undefined} aria-labelledby="peas-overview-title">
       <div className="peas-overview__layout">
         <div className="peas-overview__copy">
-          <span className="peas-overview__eyebrow">
-            <img src="/Components/images/peas.png" alt="" width="32" height="32" />
-            <ExperienceCanvasText enabled={canvasMode} block="OverviewBlock" field="eyebrow" label="Text above the PeAS overview title" value={overview.eyebrow} />
-          </span>
           <h2 id="peas-overview-title"><ExperienceCanvasText enabled={canvasMode} block="OverviewBlock" field="title" label="PeAS overview title" value={overview.title} /></h2>
           <p><ExperienceCanvasText enabled={canvasMode} block="OverviewBlock" field="summary" label="PeAS overview summary" value={overview.summary} multiline /></p>
           <a className="peas-overview__cta" href={overview.ctaHref}>

@@ -424,6 +424,14 @@ export function parseUserExperiencePreferences(input: unknown): UserExperiencePr
   return UserExperiencePreferencesSchema.parse(input ?? {});
 }
 
+export const DEFAULT_EXPERIENCE_CONTACT_CTA = {
+  id: "bottom-cta",
+  title: "Contact the Office of Research & Publications",
+  body: "Send us a message if you ran into an issue while using PeAS or have another question.",
+  label: "Get in touch",
+  href: "/contact.html",
+};
+
 export const defaultExperienceConfig: ExperienceConfig = {
   schemaVersion: EXPERIENCE_SCHEMA_VERSION,
   title: "PeAS Experience",
@@ -514,13 +522,7 @@ export const defaultExperienceConfig: ExperienceConfig = {
           },
           {
             type: "CtaBlock",
-            props: {
-              id: "bottom-cta",
-              title: "Collaborate with the Office of Research & Publications",
-              body: "Have a research inquiry, an idea for a publication, or a question about our work? We'd love to hear from you.",
-              label: "Get in touch",
-              href: "/contact.html",
-            },
+            props: { ...DEFAULT_EXPERIENCE_CONTACT_CTA },
           },
           {
             type: "FooterLinksBlock",
@@ -998,6 +1000,13 @@ function migrateBlockProps(type: string, defaults: Record<string, unknown>, sour
   const result = clone(defaults);
   for (const field of EDITABLE_STRING_FIELDS[type] ?? []) {
     if (typeof source[field] === "string") result[field] = source[field];
+  }
+
+  if (type === "CtaBlock") {
+    if (result.title === "Collaborate with the Office of Research & Publications") result.title = defaults.title;
+    if (result.body === "Have a research inquiry, an idea for a publication, or a question about our work? We'd love to hear from you.") {
+      result.body = defaults.body;
+    }
   }
 
   if (type === "HeroBlock" && Array.isArray(source.images)) {

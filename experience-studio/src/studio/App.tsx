@@ -112,8 +112,8 @@ const sections: Record<string, { name: string; preview: string }> = {
 
 const sectionName = (type: string) => sections[type]?.name ?? "Website section";
 const editableFields: Record<string, readonly string[]> = {
-  HeroBlock: ["images", "eyebrow", "title", "body"],
-  OverviewBlock: ["eyebrow", "title", "summary", "pillars"],
+  HeroBlock: ["images", "title", "body"],
+  OverviewBlock: ["title", "summary", "pillars"],
   QuickLinksBlock: ["title", "links"],
   RichTextBlock: ["title", "body"],
   ImageFeatureBlock: ["title", "body", "roles"],
