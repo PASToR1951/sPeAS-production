@@ -55,6 +55,33 @@ Deno.test("security headers support staged and enforced CSP modes", () => {
   assertEquals(readCspMode("enforce"), "enforce");
 });
 
+Deno.test("app HSTS requires opt-in and HTTPS from a trusted production proxy", () => {
+  const defaults = { cspMode: "report-only", isProduction: true } as const;
+  const appHsts = {
+    peerIp: "192.0.2.10",
+    forwardedProto: "https",
+    proxyIp: "192.0.2.10",
+  };
+  const header = "Strict-Transport-Security";
+  const secure = new Headers();
+  applySecurityHeaders(secure, { ...defaults, appHsts });
+  assertEquals(secure.get(header), "max-age=31536000; includeSubDomains");
+
+  for (const options of [
+    defaults,
+    { ...defaults, isProduction: false, appHsts },
+    { ...defaults, appHsts: { ...appHsts, peerIp: "198.51.100.20" } },
+    { ...defaults, appHsts: { ...appHsts, proxyIp: "192.0.2.0/24" } },
+    { ...defaults, appHsts: { ...appHsts, forwardedProto: null } },
+    { ...defaults, appHsts: { ...appHsts, forwardedProto: "http" } },
+    { ...defaults, appHsts: { ...appHsts, forwardedProto: "https, http" } },
+  ]) {
+    const response = new Headers();
+    applySecurityHeaders(response, options);
+    assertEquals(response.get(header), null, JSON.stringify(options));
+  }
+});
+
 Deno.test("client IP forwarding is trusted only from configured proxies", () => {
   const ranges = trustedProxyRanges("10.20.30.40,192.168.50.0/24");
   assertEquals(resolveClientIp("10.20.30.40", "203.0.113.9", ranges), "203.0.113.9");

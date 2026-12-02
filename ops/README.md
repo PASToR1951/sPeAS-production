@@ -19,7 +19,11 @@ evidence that the live host has already migrated.
    especially `PEAS_CSP_MODE=report-only`, proxy ranges, security contact and
    expiry, explicit native bind address, and a stable public document ID.
 3. Render every `{{TOKEN}}` in `ops/nginx/peas.conf.template`; run `nginx -t`
-   and perform a zero-downtime reload.
+   and perform a zero-downtime reload. On a native deployment with an
+   externally managed edge, set `PEAS_APP_HSTS_PROXY` to the exact TLS proxy IP.
+   This covers PeAS responses if the proxy overwrites `X-Forwarded-Proto`
+   with the connection scheme and passes the upstream HSTS header. Use one
+   issuer for the header. Responses generated at the edge need its own policy.
 4. From an elevated PowerShell session, review then apply the scoped firewall:
 
    ```powershell

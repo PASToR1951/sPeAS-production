@@ -1,7 +1,14 @@
 import type { Context } from "../deps.ts";
 import type { Next } from "https://deno.land/x/oak@v12.6.1/mod.ts";
+import { isTrustedProxy } from "../utils/clientIp.ts";
 
 export type CspMode = "report-only" | "enforce";
+
+type AppHstsRequest = {
+  peerIp: string;
+  forwardedProto: string | null;
+  proxyIp: string;
+};
 
 const BASE_CSP_DIRECTIVES = [
   "default-src 'self'",
@@ -35,11 +42,17 @@ export function contentSecurityPolicy(upgradeInsecureRequests: boolean): string 
 
 export function applySecurityHeaders(
   headers: Headers,
-  options: { cspMode?: CspMode; isProduction?: boolean } = {},
+  options: { cspMode?: CspMode; isProduction?: boolean; appHsts?: AppHstsRequest } = {},
 ) {
   const cspMode = options.cspMode ?? readCspMode();
   const isProduction = options.isProduction ??
     String(Deno.env.get("DENO_ENV") ?? "development").toLowerCase() === "production";
+
+  const appHsts = options.appHsts;
+  if (isProduction && appHsts?.forwardedProto === "https" &&
+    !appHsts.proxyIp.includes("/") && isTrustedProxy(appHsts.peerIp, [appHsts.proxyIp])) {
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
 
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -60,6 +73,14 @@ export async function securityHeadersMiddleware(ctx: Context, next: Next) {
   try {
     await next();
   } finally {
-    applySecurityHeaders(ctx.response.headers);
+    const proxyIp = Deno.env.get("PEAS_APP_HSTS_PROXY")?.trim();
+    const appHsts = proxyIp
+      ? {
+        peerIp: ctx.request.ip,
+        forwardedProto: ctx.request.headers.get("x-forwarded-proto"),
+        proxyIp,
+      }
+      : undefined;
+    applySecurityHeaders(ctx.response.headers, { appHsts });
   }
 }

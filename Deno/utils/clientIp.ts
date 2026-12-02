@@ -54,13 +54,18 @@ export function trustedProxyRanges(value = Deno.env.get("TRUSTED_PROXY_RANGES") 
   return ranges;
 }
 
+export function isTrustedProxy(peerIp: string, ranges = trustedProxyRanges()): boolean {
+  const peer = normalizeIp(peerIp);
+  return !!peer && ranges.some((range) => matchesTrustedRange(peer, range));
+}
+
 export function resolveClientIp(
   peerIp: string,
   forwardedFor: string | null,
   ranges = trustedProxyRanges(),
 ): string {
   const peer = normalizeIp(peerIp || "unknown");
-  if (!ranges.some((range) => matchesTrustedRange(peer, range)) || !forwardedFor) return peer;
+  if (!forwardedFor || !isTrustedProxy(peer, ranges)) return peer;
 
   const forwarded = forwardedFor.split(",")
     .map(normalizeIp)
