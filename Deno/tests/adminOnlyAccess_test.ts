@@ -1,6 +1,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertStringIncludes,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
@@ -152,7 +153,7 @@ Deno.test("administrator password recovery emails a single-use link without a do
   assertStringIncludes(emailService, "requireTLS: !EMAIL_CONFIG.useTLS");
   assertStringIncludes(emailService, 'logEmailActivity("PASSWORD_RESET_EMAIL_SENT"');
   assertEquals(emailService.includes("denomailer@1.6.0"), false);
-  assertStringIncludes(bootstrap, 'required(\n  "Administrator email"');
+  assertMatch(bootstrap, /required\(\s*"Administrator email"/);
   assert(!authentication.includes("AUTH_ALLOWED_EMAIL_DOMAIN"));
   assert(!bootstrap.includes("AUTH_ALLOWED_EMAIL_DOMAIN"));
 

@@ -176,9 +176,9 @@ try {
   const deletedArtifacts = await client.queryObject<{ authors: number | bigint; counters: number | bigint; rollups: number | bigint; notifications: number | bigint }>(
     `SELECT
        (SELECT COUNT(*) FROM authors WHERE id = $1::uuid) AS authors,
-       (SELECT COUNT(*) FROM author_visits_counter WHERE author_id = $1) AS counters,
+       (SELECT COUNT(*) FROM author_visits_counter WHERE author_id = $1::text) AS counters,
        (SELECT COUNT(*) FROM author_activity_rollups WHERE author_id = $1::uuid) AS rollups,
-       (SELECT COUNT(*) FROM admin_notifications WHERE entity_id = $1 AND resolved_at IS NULL) AS notifications`,
+       (SELECT COUNT(*) FROM admin_notifications WHERE entity_id = $1::text AND resolved_at IS NULL) AS notifications`,
     [ids.unlinked],
   );
   assertEquals(
@@ -202,8 +202,8 @@ try {
        (SELECT COUNT(*) FROM authors WHERE id = $2::uuid) AS target_exists,
        (SELECT COUNT(*) FROM document_authors WHERE document_id = $3 AND author_id = $1::uuid) AS source_links,
        (SELECT COUNT(*) FROM document_authors WHERE document_id = $3 AND author_id = $2::uuid) AS target_links,
-       (SELECT visit_count FROM author_visits_counter WHERE author_id = $1 AND date = CURRENT_DATE AND visitor_type = 'guest') AS source_counter,
-       (SELECT visit_count FROM author_visits_counter WHERE author_id = $2 AND date = CURRENT_DATE AND visitor_type = 'guest') AS target_counter`,
+       (SELECT visit_count FROM author_visits_counter WHERE author_id = $1::text AND date = CURRENT_DATE AND visitor_type = 'guest') AS source_counter,
+       (SELECT visit_count FROM author_visits_counter WHERE author_id = $2::text AND date = CURRENT_DATE AND visitor_type = 'guest') AS target_counter`,
     [ids.rollbackSource, ids.rollbackTarget, documentIds[2]],
   );
   assertEquals(

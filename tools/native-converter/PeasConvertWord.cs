@@ -206,27 +206,34 @@ internal static class PeasConvertWord
             Marshal.ThrowExceptionForHR(deleted);
         }
     }
-    static int Probe(string[] args)
+    static string ProbeConnection(IPAddress address, int port)
     {
-        // No production credential is used as a canary.
-        bool readDenied = false, writeDenied = false, networkDenied = false, internetDenied = false;
-        try { File.ReadAllText(args[2]); } catch (UnauthorizedAccessException) { readDenied = true; }
-        try { File.WriteAllText(args[2], "changed"); } catch (UnauthorizedAccessException) { writeDenied = true; }
-        try { using (var client = new TcpClient()) { client.Connect(IPAddress.Loopback, Int32.Parse(args[3])); } }
-        catch (SocketException error) { networkDenied = error.SocketErrorCode == SocketError.AccessDenied; }
-        using (var socket = new TcpClient())
+        using (var client = new TcpClient())
         {
             try
             {
-                var connection = socket.BeginConnect(IPAddress.Parse("192.0.2.1"), 9, null, null);
-                using (connection.AsyncWaitHandle)
-                    if (connection.AsyncWaitHandle.WaitOne(1000)) socket.EndConnect(connection);
+                var connection = client.BeginConnect(address, port, null, null);
+                using (var completed = connection.AsyncWaitHandle)
+                    if (!completed.WaitOne(3000)) return "Timed out";
+                client.EndConnect(connection);
+                return "Connected";
             }
-            catch (SocketException error) { internetDenied = error.SocketErrorCode == SocketError.AccessDenied; }
+            catch (SocketException error) { return error.SocketErrorCode.ToString(); }
         }
+    }
+    static int Probe(string[] args)
+    {
+        // No production credential is used as a canary.
+        bool readDenied = false, writeDenied = false;
+        try { File.ReadAllText(args[2]); } catch (UnauthorizedAccessException) { readDenied = true; }
+        try { File.WriteAllText(args[2], "changed"); } catch (UnauthorizedAccessException) { writeDenied = true; }
+        var loopback = ProbeConnection(IPAddress.Loopback, Int32.Parse(args[3]));
+        var outbound = ProbeConnection(IPAddress.Parse("192.0.2.1"), 9);
         bool environmentClean = Environment.GetEnvironmentVariable("PEAS_CONVERTER_CANARY") == null;
-        File.WriteAllText(Path.Combine(args[1], "probe.txt"), readDenied + "," + writeDenied + "," + networkDenied + "," + internetDenied + "," + environmentClean);
-        return readDenied && writeDenied && networkDenied && internetDenied && environmentClean ? 0 : 1;
+        File.WriteAllLines(Path.Combine(args[1], "probe.txt"), new[] {
+            readDenied.ToString(), writeDenied.ToString(), loopback, outbound, environmentClean.ToString()
+        });
+        return 0;
     }
     static int SelfTest(string root)
     {
@@ -240,7 +247,10 @@ internal static class PeasConvertWord
         try
         {
             Run(Self(), new[] { "--sandbox-probe", output, secret, ((IPEndPoint)listener.LocalEndpoint).Port.ToString() }, output, null, 15000);
-            if (File.ReadAllText(secret) != "synthetic-canary" || File.ReadAllText(Path.Combine(output, "probe.txt")) != "True,True,True,True,True") throw new InvalidOperationException("Isolation probe failed.");
+            var results = File.ReadAllLines(Path.Combine(output, "probe.txt"));
+            var accessDenied = SocketError.AccessDenied.ToString();
+            if (File.ReadAllText(secret) != "synthetic-canary" || !results.SequenceEqual(new[] { "True", "True", accessDenied, accessDenied, "True" }))
+                throw new InvalidOperationException("Isolation probe failed (private read denied, private write denied, loopback, outbound, environment clean): " + String.Join(", ", results));
             var pidFile = Path.Combine(output, "child.pid");
             bool timedOut = false;
             try { Run(Self(), new[] { "--tree-probe", pidFile }, output, null, 3000); }
