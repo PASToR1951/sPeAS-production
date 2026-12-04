@@ -1,4 +1,6 @@
-export function PublicFooter() {
+import { useEffect, useRef } from "react";
+
+export function PublicFooter({ canvasMode }: { canvasMode: boolean }) {
   return (
     <footer className="peas-public-footer">
       <div className="peas-public-footer__inner">
@@ -34,6 +36,38 @@ export function PublicFooter() {
           <p>Paulinian electronic Archiving System</p>
         </div>
       </div>
+      {canvasMode ? null : <FooterCredits />}
     </footer>
+  );
+}
+
+function FooterCredits() {
+  const creditsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const credits = creditsRef.current;
+    const page = document.scrollingElement;
+    if (!credits || !page) return;
+
+    function updateOverscroll() {
+      if (!credits || !page) return;
+      const overscroll = Math.max(0, page.scrollTop - (page.scrollHeight - page.clientHeight));
+      credits.style.setProperty("--peas-bottom-overscroll", `${overscroll}px`);
+      credits.toggleAttribute("data-overscrolling", overscroll > 1);
+    }
+
+    window.addEventListener("scroll", updateOverscroll, { passive: true });
+    return () => window.removeEventListener("scroll", updateOverscroll);
+  }, []);
+
+  return (
+    <div className="peas-public-footer__credits" ref={creditsRef}>
+      <span>Developed by</span>
+      <ul>
+        <li>Christian James B. Anadon</li>
+        <li>James Dale A. Grafe</li>
+        <li>Kurt Dustine L. Yrad</li>
+      </ul>
+    </div>
   );
 }

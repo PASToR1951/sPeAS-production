@@ -105,7 +105,7 @@ export function PublicPageShell({
       <a className="peas-skip-link" href="#main-content">Skip to main content</a>
       {showNavbar ? <PublicNavbar canvasMode={canvasMode} search={navbarSearch} /> : null}
       <main id="main-content" className={mainClassName}>{children}</main>
-      {showFooter ? <PublicFooter /> : null}
+      {showFooter ? <PublicFooter canvasMode={canvasMode} /> : null}
     </div>
   );
 }

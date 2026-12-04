@@ -8890,6 +8890,44 @@ body:has(#react-public-root) {
   line-height: 1.4;
 }
 
+.peas-public-footer__credits {
+  align-content: center;
+  background: var(--brand-green-dark);
+  bottom: 0;
+  color: #fff;
+  display: none;
+  gap: 6px;
+  inset-inline: 0;
+  min-height: 54px;
+  padding: 6px 18px;
+  pointer-events: none;
+  position: fixed;
+  text-align: center;
+  z-index: 1;
+}
+
+.peas-public-footer__credits[data-overscrolling] {
+  clip-path: inset(calc(100% - var(--peas-bottom-overscroll)) 0 0);
+  display: grid;
+}
+
+.peas-public-footer__credits > span {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: .78rem;
+}
+
+.peas-public-footer__credits ul {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: .875rem;
+  font-weight: 650;
+  gap: 6px 24px;
+  justify-content: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 @media (max-width: 720px) {
   .peas-public-footer {
     padding-bottom: 22px;
@@ -8911,6 +8949,10 @@ body:has(#react-public-root) {
     align-items: flex-start;
     flex-direction: column;
     gap: 6px;
+  }
+
+  .peas-public-footer__credits ul {
+    flex-direction: column;
   }
 }
 
