@@ -73,7 +73,7 @@ try {
     "trust",
     "--no-locale",
     "-E",
-    "UTF8",
+    group === "public-ids" && process.argv.includes("--win1252") ? "WIN1252" : "UTF8",
   ]);
   await run(pg("pg_ctl"), [
     "-D",

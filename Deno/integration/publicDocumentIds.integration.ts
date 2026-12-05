@@ -2,11 +2,12 @@ import { assert, assertEquals, assertMatch, assertRejects } from "https://deno.l
 import { client } from "../db/denopost_conn.ts";
 import { pool } from "../config/db.ts";
 import { routes } from "../routes/index.ts";
+import searchRoutes from "../routes/searchRoutes.ts";
 import { DocumentModel } from "../models/documentModel.ts";
 import { fetchDocuments } from "../services/documentService.ts";
 import { getSearchSuggestions } from "../services/searchSuggestionService.ts";
 import { STORAGE_ROOT } from "../config/storage.ts";
-import { join } from "../deps.ts";
+import { Application, join } from "../deps.ts";
 import { PDFDocument, rgb } from "npm:pdf-lib@1.17.1";
 import { unzipSync } from "npm:fflate@0.8.2";
 
@@ -224,6 +225,15 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
           assertMatch(suggestions.author[0].description, /1 public work$/);
         }
       }
+      const searchApp = new Application();
+      searchApp.use(searchRoutes.routes());
+      const response = await searchApp.handle(
+        new Request("http://localhost/api/search/suggestions?q=student&category=All&limit=8"),
+      );
+      assert(response);
+      assertEquals(response.status, 200);
+      const autocomplete = await response.json();
+      assertEquals(autocomplete.suggestions.work[0]?.label, "Students’ Perceived Progress");
       assertEquals((await request("/api/documents?search=%25%25")).body.totalCount, 0);
       assertEquals((await getSearchSuggestions("%%")).total, 0);
 
