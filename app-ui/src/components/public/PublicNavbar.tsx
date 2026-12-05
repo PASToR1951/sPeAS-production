@@ -1,15 +1,8 @@
-import { isStaffRole, ROLE_LABELS, STAFF_WORKSPACE } from "../../../../shared/staffRoles";
+import { isStaffRole, STAFF_WORKSPACE } from "../../../../shared/staffRoles";
 import { getNewsArticleSlug } from "../../../../shared/newsArticlePaths";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
-import { Button } from "../ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { KeyRound, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import { Button, buttonVariants } from "../ui/button";
 import { usePublicSession } from "./PublicSessionProvider";
 import { PublicSearchCombobox } from "./PublicSearchCombobox";
 import { PublicSearchOverlay } from "./PublicSearchOverlay";
@@ -28,6 +21,7 @@ const repositoryLink = { label: "Browse Repository", href: "/pages/searchResults
 export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: boolean; search?: ReactNode } = {}) {
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const suppressSearchFocusRef = useRef(false);
   const suppressSearchFocusTimerRef = useRef<number | null>(null);
   const [scrolled, setScrolled] = useState(false);
@@ -38,10 +32,8 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
   const authenticated = Boolean(session?.authenticated && (isAdmin || isStaffRole(role)));
   const passwordPending = session?.user?.passwordSetupRequired;
   const workspacePath = passwordPending ? "/log-in.html?setup=1" : isAdmin ? "/admin/dashboard.html" : STAFF_WORKSPACE;
-  const workspaceLabel = passwordPending ? "Set your password" : isAdmin ? "Administrator dashboard" : "Staff workspace";
-  const roleLabel = isAdmin || isStaffRole(role) ? ROLE_LABELS[role] : "";
-  const userName = String(session?.user?.name ?? session?.username ?? session?.userId ?? "Administrator");
-  const userImage = normalizeProfileImage(session?.user?.image);
+  const workspaceLabel = passwordPending ? "Set your password" : isAdmin ? "Dashboard" : "Staff workspace";
+  const WorkspaceIcon = passwordPending ? KeyRound : LayoutDashboard;
 
   useEffect(() => {
     if (alwaysGreen) return;
@@ -76,9 +68,14 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
     };
   }, [open]);
 
-  const handleLogout = useCallback(async () => {
-    await signOut();
-  }, [signOut]);
+  const handleLogout = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   const closeSearch = useCallback(() => {
     suppressSearchFocusRef.current = true;
@@ -94,10 +91,11 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
     <header inert={canvasMode} className={`peas-public-navbar${alwaysGreen || scrolled ? " is-scrolled" : ""}`}>
       <a className="peas-public-brand" href="/index.html" aria-label="PeAS home">
         <img src="/Components/images/spud_logo_s.png" alt="" />
-        <span>
+        <span className="peas-public-brand__text">
           <strong>Office of Research & Publications</strong>
           <small>St. Paul University – Dumaguete</small>
         </span>
+        <strong className="peas-public-brand__compact" aria-hidden="true">PeAS</strong>
       </a>
 
       {search ?? <NavbarSearch className="peas-public-navbar-search" onFocus={() => { if (!suppressSearchFocusRef.current) setSearchOpen(true); }} />}
@@ -115,13 +113,33 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
           {repositoryLink.label}
         </a>
         {authenticated ? (
-          <AccountMenu userImage={userImage} userName={userName} roleLabel={roleLabel} workspacePath={workspacePath} workspaceLabel={workspaceLabel} onLogout={handleLogout} />
+          <>
+            <a
+              className={buttonVariants({ variant: "ghost", className: "peas-public-workspace-button" })}
+              href={workspacePath}
+              aria-label={workspaceLabel}
+              title={workspaceLabel}
+            >
+              <WorkspaceIcon aria-hidden="true" />
+              <span>{workspaceLabel}</span>
+            </a>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="peas-public-logout-button"
+              aria-label="Logout"
+              title="Logout"
+              disabled={signingOut}
+              onClick={handleLogout}
+            >
+              <LogOut aria-hidden="true" />
+            </Button>
+          </>
         ) : null}
+        <button className="peas-public-mobile-toggle" type="button" aria-label="Open navigation" onClick={() => setOpen(true)}>
+          <Menu aria-hidden="true" />
+        </button>
       </div>
-
-      <button className="peas-public-mobile-toggle" type="button" aria-label="Open navigation" onClick={() => setOpen(true)}>
-        <Menu aria-hidden="true" />
-      </button>
 
       {open ? (
         <div className="peas-public-mobile-menu" onMouseDown={(event) => {
@@ -159,15 +177,6 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
             >
               {repositoryLink.label}
             </a>
-            {authenticated ? (
-              <>
-                <MobileAccountIdentity userImage={userImage} userName={userName} />
-                <a href={workspacePath}><LayoutDashboard aria-hidden="true" /> {workspaceLabel}</a>
-                <Button variant="outline" onClick={handleLogout}>
-                  Logout
-                </Button>
-              </>
-            ) : null}
           </div>
         </div>
       ) : null}
@@ -205,81 +214,6 @@ function NavbarSearch({ className, onFocus }: { className: string; onFocus?: () 
       />
     </form>
   );
-}
-
-function AccountMenu({ userImage, userName, roleLabel, workspacePath, workspaceLabel, onLogout }: {
-  userImage: string;
-  userName: string;
-  roleLabel: string;
-  workspacePath: string;
-  workspaceLabel: string;
-  onLogout: () => Promise<void>;
-}) {
-  const initials = getInitials(userName);
-
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button className="peas-public-account-trigger" type="button" aria-label={`Open account menu for ${userName}`}>
-          <AccountAvatar image={userImage} initials={initials} />
-          <span className="peas-public-account-trigger__name">{userName}</span>
-          <ChevronDown className="peas-public-account-trigger__chevron" aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="peas-public-account-menu" align="end" sideOffset={10} collisionPadding={12}>
-        <div className="peas-public-account-menu__identity">
-          <AccountAvatar image={userImage} initials={initials} large />
-          <div>
-            <strong>{userName}</strong>
-            <small>{roleLabel}</small>
-          </div>
-        </div>
-        <DropdownMenuItem asChild>
-          <a href={workspacePath}>
-            <LayoutDashboard aria-hidden="true" />
-            <span>{workspaceLabel}</span>
-          </a>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem destructive onSelect={() => void onLogout()}>
-          <LogOut aria-hidden="true" />
-          <span>Logout</span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function MobileAccountIdentity({ userImage, userName }: { userImage: string; userName: string }) {
-  return (
-    <div className="peas-public-mobile-identity">
-      <AccountAvatar image={userImage} initials={getInitials(userName)} large />
-      <div>
-        <strong>{userName}</strong>
-        <small>Signed in to PeAS</small>
-      </div>
-    </div>
-  );
-}
-
-function AccountAvatar({ image, initials, large = false }: { image: string; initials: string; large?: boolean }) {
-  return (
-    <span className={`peas-public-account-avatar${large ? " is-large" : ""}`} aria-hidden="true">
-      {image ? <img src={image} alt="" /> : <span>{initials}</span>}
-    </span>
-  );
-}
-
-function normalizeProfileImage(value: unknown) {
-  const image = String(value ?? "").trim();
-  if (!image) return "";
-  return image.startsWith("http") || image.startsWith("/") || image.startsWith("data:") ? image : `/${image}`;
-}
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length > 1) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-  return (parts[0]?.[0] || "U").toUpperCase();
 }
 
 function usesAlwaysGreenNavbar() {

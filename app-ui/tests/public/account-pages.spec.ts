@@ -12,7 +12,7 @@ const sessionPayload = {
   },
 };
 
-async function mockSignedIn(page: Page, role = "admin", userOverrides: Partial<typeof sessionPayload.user> = {}) {
+async function mockSignedIn(page: Page, role = "admin", userOverrides: { passwordSetupRequired?: boolean } = {}) {
   await page.route("**/api/auth/get-session", (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -69,7 +69,7 @@ const libraryItems = [
   },
 ];
 
-test("saved documents renders document and compiled cards with optimistic undo", async ({ page }, testInfo) => {
+test("saved documents renders document and compiled cards with optimistic undo", async ({ page }) => {
   await mockSignedIn(page);
   await page.route("**/api/user/library**", async (route) => {
     if (route.request().method() === "DELETE" || route.request().method() === "POST") {
@@ -94,28 +94,6 @@ test("saved documents renders document and compiled cards with optimistic undo",
 
   await page.goto("/pages/SavedDocument.html");
   await expect(page.getByRole("heading", { name: "Saved Items" })).toBeVisible();
-  if (testInfo.project.name === "pixel-7") {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/admin/dashboard.html");
-  } else {
-    const accountTrigger = page.getByRole("button", { name: "Open account menu for Admin M User" });
-    await expect(accountTrigger).toBeVisible();
-    await accountTrigger.click();
-    const accountMenu = page.getByRole("menu");
-    await expect(accountMenu.getByRole("menuitem", { name: "Dashboard" })).toHaveAttribute("href", "/admin/dashboard.html");
-    await expect(accountMenu.getByRole("menuitem", { name: "Saved Items" })).toHaveAttribute("href", "/pages/SavedDocument.html");
-    await expect(accountMenu.getByRole("menuitem", { name: "History" })).toHaveAttribute("href", "/pages/UserHistory.html");
-    await expect(accountMenu.getByRole("menuitem", { name: "Profile" })).toHaveAttribute("href", "/pages/UserProfile.html");
-    await expect(accountMenu.getByText("Logout", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(accountMenu).toBeHidden();
-    await expect(accountTrigger).toBeFocused();
-  }
-  if (testInfo.project.name === "pixel-7") {
-    await expect(page.getByRole("banner").getByRole("link", { name: "Saved Items", exact: true }).locator("svg.lucide-book-marked")).toBeVisible();
-    await expect(page.getByRole("banner").getByRole("link", { name: "History", exact: true }).locator("svg.lucide-clock-3")).toBeVisible();
-    await page.getByRole("button", { name: "Close navigation" }).click();
-  }
   await expect(page.getByRole("navigation", { name: "Account navigation" }).getByRole("link", { name: "Saved Items" }).locator("svg.lucide-book-marked")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Account navigation" }).getByRole("link", { name: "History" }).locator("svg.lucide-clock-3")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
@@ -171,73 +149,22 @@ test("saved items news view renders cards and supports optimistic remove/undo", 
   await expect(page.locator(".peas-account-news-record")).toHaveCount(1);
 });
 
-test("regular users do not receive the admin dashboard shortcut", async ({ page }) => {
-  await mockSignedIn(page, "user");
-  await page.route("**/api/user/library**", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({ success: true, items: [], documents: [], count: 0, totalCount: 0, totalPages: 0, currentPage: 1, filters: { availableCategories: [] } }),
-  }));
-
-  await page.goto("/pages/SavedDocument.html");
-  if (page.viewportSize()?.width && page.viewportSize()!.width <= 1120) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.getByRole("link", { name: "Dashboard" })).toHaveCount(0);
-  } else {
-    const accountTrigger = page.getByRole("button", { name: "Open account menu for Admin M User" });
-    await accountTrigger.click();
-    await expect(page.getByRole("menu").getByRole("menuitem", { name: "Dashboard" })).toHaveCount(0);
-  }
-});
-
-test("admin dashboard remains available from the mobile account menu", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test("public header shows Dashboard and Logout directly for administrators", async ({ page }) => {
   await mockSignedIn(page);
-
   await page.goto("/faq.html");
-  await page.getByRole("button", { name: "Open navigation" }).click();
-  const dashboard = page.getByRole("link", { name: "Administrator dashboard" });
+
+  const header = page.getByRole("banner");
+  const dashboard = header.getByRole("link", { name: "Dashboard", exact: true });
+  const logout = header.getByRole("button", { name: "Logout", exact: true });
   await expect(dashboard).toBeVisible();
   await expect(dashboard).toHaveAttribute("href", "/admin/dashboard.html");
-});
+  await expect(logout).toBeVisible();
+  await dashboard.focus();
+  await page.keyboard.press("Tab");
+  await expect(logout).toBeFocused();
 
-test("account menu shows the full identity and supports keyboard navigation", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const name = "Alexandria Maximilian Researcher With A Very Long Display Name";
-  await mockSignedIn(page, "admin", { name });
-
-  await page.goto("/faq.html");
-  const trigger = page.getByRole("button", { name: `Open account menu for ${name}` });
-  await trigger.press("ArrowDown");
-  const menu = page.getByRole("menu");
-  const identity = menu.getByText(name, { exact: true });
-  await expect(identity).toBeVisible();
-  expect(await identity.evaluate((element) => {
-    const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
-    return element.scrollWidth <= element.clientWidth && element.clientHeight > lineHeight;
-  })).toBe(true);
-  await expect(menu.getByText("Administrator", { exact: true })).toBeVisible();
-  const dashboard = menu.getByRole("menuitem", { name: "Administrator dashboard" });
-  await expect(dashboard).toHaveAttribute("href", "/admin/dashboard.html");
-  await expect(dashboard).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(menu.getByRole("menuitem", { name: "Logout" })).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-  await expect(trigger).toBeFocused();
-});
-
-test("account menu has no serious or critical accessibility violations", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await mockSignedIn(page);
-
-  await page.goto("/faq.html");
-  await page.getByRole("button", { name: "Open account menu for Admin M User" }).click();
-  const menu = page.getByRole("menu");
-  await expect(menu).toBeVisible();
   await page.addScriptTag({ content: axeSource });
-  const results = await menu.evaluate(async (element) => {
+  const results = await header.evaluate(async (element) => {
     const axe = (window as Window & { axe?: { run: (context: Element) => Promise<{ violations: Array<{ impact?: string | null }> }> } }).axe;
     if (!axe) throw new Error("axe-core did not load");
     return axe.run(element);
@@ -245,48 +172,49 @@ test("account menu has no serious or critical accessibility violations", async (
   expect(results.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical")).toEqual([]);
 });
 
-test("account identity normalizes profile images and truncates long names without overflow", async ({ page }) => {
-  const longName = "Alexandria Maximilian Researcher With A Very Long Display Name";
-  await mockSignedIn(page, "user", { name: longName, image: "storage/users/avatar.png" });
-  await page.route("**/api/user/library**", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({ success: true, items: [], documents: [], count: 0, totalCount: 0, totalPages: 0, currentPage: 1, filters: { availableCategories: [] } }),
-  }));
+test("public header keeps compact account actions visible on a narrow home page", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: {} }));
+  await mockSignedIn(page);
+  await page.goto("/index.html");
 
-  await page.goto("/pages/SavedDocument.html");
-  if ((page.viewportSize()?.width ?? 0) <= 1120) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    const identity = page.locator(".peas-public-mobile-identity");
-    await expect(identity.locator("img")).toHaveAttribute("src", "/storage/users/avatar.png");
-    await expect(identity.locator("strong")).toHaveText(longName);
-  } else {
-    const trigger = page.getByRole("button", { name: `Open account menu for ${longName}` });
-    await expect(trigger.locator("img")).toHaveAttribute("src", "/storage/users/avatar.png");
-    await expect(trigger.locator(".peas-public-account-trigger__name")).toHaveText(longName);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Dashboard" })).toBeInViewport({ ratio: 1 });
+  await expect(header.getByRole("button", { name: "Logout" })).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, 800));
+  await expect(header.getByRole("button", { name: "Search the repository from navigation" })).toBeVisible();
+  expect(await header.getByRole("link", { name: "PeAS home" })
+    .evaluate((brand) => brand.scrollWidth <= brand.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await header.getByRole("button", { name: "Open navigation" }).click();
+  await expect(header.getByRole("dialog").getByRole("link", { name: "Browse Repository" })).toBeVisible();
 });
 
-test("account identity falls back to name-derived initials", async ({ page }) => {
-  await mockSignedIn(page, "user", { name: "Ada Lovelace", image: null });
-  await page.route("**/api/user/library**", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({ success: true, items: [], documents: [], count: 0, totalCount: 0, totalPages: 0, currentPage: 1, filters: { availableCategories: [] } }),
-  }));
+test("public header keeps staff workspace and password setup shortcuts", async ({ page }) => {
+  await mockSignedIn(page, "repository_assistant");
+  await page.goto("/faq.html");
 
-  await page.goto("/pages/SavedDocument.html");
-  if ((page.viewportSize()?.width ?? 0) <= 1120) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.locator(".peas-public-mobile-identity .peas-public-account-avatar")).toHaveText("AL");
-  } else {
-    const trigger = page.getByRole("button", { name: "Open account menu for Ada Lovelace" });
-    await expect(trigger.locator(".peas-public-account-avatar")).toHaveText("AL");
-  }
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Staff workspace" })).toHaveAttribute("href", "/admin/Components/staff-workspace.html");
+  await expect(header.getByRole("link", { name: "Dashboard", exact: true })).toHaveCount(0);
+
+  await mockSignedIn(page, "repository_assistant", { passwordSetupRequired: true });
+  await page.reload();
+  await expect(header.getByRole("link", { name: "Set your password" })).toHaveAttribute("href", "/log-in.html?setup=1");
 });
 
-test("account menu logout invokes the existing sign-out flow", async ({ page }) => {
+test("public header omits account actions for regular users", async ({ page }) => {
+  await mockSignedIn(page, "user");
+  const session = page.waitForResponse("**/api/auth/get-session");
+  await page.goto("/faq.html");
+  await session;
+
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Dashboard", exact: true })).toHaveCount(0);
+  await expect(header.getByRole("button", { name: "Logout", exact: true })).toHaveCount(0);
+});
+
+test("public header Logout invokes the existing sign-out flow", async ({ page }) => {
   let signOutCalls = 0;
   await mockSignedIn(page);
   await page.route("**/api/auth/sign-out", (route) => {
@@ -295,17 +223,8 @@ test("account menu logout invokes the existing sign-out flow", async ({ page }) 
   });
 
   await page.goto("/faq.html");
-  const mobileNavigation = page.getByRole("button", { name: "Open navigation" });
-  await expect(page.getByRole("banner")).toBeVisible();
-  const navigation = page.waitForURL(/\/index\.html\?logout=true&t=/);
-  if (await mobileNavigation.isVisible()) {
-    await mobileNavigation.click();
-    await page.getByRole("button", { name: "Logout" }).click();
-  } else {
-    await page.getByRole("button", { name: "Open account menu for Admin M User" }).click();
-    await page.getByRole("menu").getByRole("menuitem", { name: "Logout" }).click();
-  }
-  await navigation;
+  await page.getByRole("banner").getByRole("button", { name: "Logout", exact: true }).click();
+  await expect(page).toHaveURL(/\/index\.html\?logout=true&t=/);
   expect(signOutCalls).toBe(1);
 });
 
