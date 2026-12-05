@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, FileSearch, LibraryBig, UsersRound, X } from "lucide-react";
 import { motion } from "motion/react";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
@@ -22,7 +22,7 @@ const PAGE_SIZE = 8;
 export function PublicSearchPage() {
   const initial = useMemo(() => readSearchParams(), []);
   const { session } = usePublicSession();
-  const [query, setQuery] = useState(initial.query);
+  const [draftQuery, setQuery] = useState<string | null>(null);
   const [submittedQuery, setSubmittedQuery] = useState(initial.query);
   const [queryMode, setQueryMode] = useState<"search" | "keyword">(initial.mode);
   const [topicFilter, setTopicFilter] = useState(initial.topic);
@@ -37,8 +37,14 @@ export function PublicSearchPage() {
   const [result, setResult] = useState<DocumentsPageResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const activeRequest = useRef<AbortController | null>(null);
+  const keywordName = result?.keywordName ?? (/^\d+$/u.test(submittedQuery) ? "" : submittedQuery);
+  const query = draftQuery ?? (queryMode === "keyword" ? keywordName : submittedQuery);
 
   const loadResults = useCallback(() => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
     setLoading(true);
     setError("");
     updateSearchUrl({ query: submittedQuery, mode: queryMode, topic: topicFilter, year: yearFilter, category, sort, page });
@@ -52,13 +58,18 @@ export function PublicSearchPage() {
       keyword: queryMode === "keyword" ? submittedQuery : undefined,
       topic: topicFilter || undefined,
       year: yearFilter || undefined,
-    })
-      .then(setResult)
+    }, controller.signal)
+      .then((nextResult) => {
+        if (controller.signal.aborted) return;
+        setResult(nextResult);
+        if (nextResult.currentPage !== page) setPage(nextResult.currentPage);
+      })
       .catch((searchError) => {
+        if (controller.signal.aborted) return;
         setError(getErrorMessage(searchError));
         setResult(null);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
   }, [category, page, queryMode, sort, submittedQuery, topicFilter, yearFilter]);
 
   useEffect(() => {
@@ -88,6 +99,7 @@ export function PublicSearchPage() {
 
   useEffect(() => {
     loadResults();
+    return () => activeRequest.current?.abort();
   }, [loadResults]);
 
   useEffect(() => {
@@ -135,7 +147,7 @@ export function PublicSearchPage() {
   const visibleCount = result?.documents.length ?? 0;
   const hasFilters = Boolean(submittedQuery || topicFilter || yearFilter || category !== "All" || sort !== "latest");
   const resultLabel = submittedQuery
-    ? queryMode === "keyword" ? `Keyword “${submittedQuery}”` : `Results for “${submittedQuery}”`
+    ? queryMode === "keyword" ? (keywordName ? `Keyword “${keywordName}”` : "Keyword") : `Results for “${submittedQuery}”`
     : topicFilter
         ? topicName ? `Topic “${topicName}”` : "Topic"
       : yearFilter
@@ -226,7 +238,7 @@ export function PublicSearchPage() {
           <div className="peas-public-search-collections">
             <div>
               <span id="collection-filter-label">Browse by collection</span>
-              <small>Choose a collection to narrow the archive.</small>
+              <small>Counts show the full archive totals for each collection.</small>
             </div>
             <div className="peas-public-search-categories" role="group" aria-labelledby="collection-filter-label">
               {CATEGORY_ORDER.map((item) => {
@@ -238,7 +250,7 @@ export function PublicSearchPage() {
                   <button
                     className={`peas-public-search-chip peas-category-tone-${meta.tone}${category === item ? " is-active" : ""}`}
                     type="button"
-                    aria-label={`Filter by ${meta.label}, ${count} ${count === 1 ? "record" : "records"}`}
+                    aria-label={`Filter by ${meta.label}, ${count} ${count === 1 ? "record" : "records"} in the full archive`}
                     aria-pressed={category === item}
                     key={item}
                     onClick={() => {
@@ -365,7 +377,8 @@ function readSearchParams() {
   const year = /^\d{4}$/u.test(params.get("year") ?? "") ? params.get("year") ?? "" : "";
   const category = normalizeCategory(params.get("category"));
   const sort: "latest" | "earliest" = params.get("sort") === "earliest" ? "earliest" : "latest";
-  const page = Math.max(1, Number(params.get("page") || 1) || 1);
+  const requestedPage = Number(params.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
   return { query, category, sort, page, mode, topic, year };
 }

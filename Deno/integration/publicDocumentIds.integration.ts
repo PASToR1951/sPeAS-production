@@ -176,5 +176,67 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       assertEquals(child.parent_compiled_id, 8);
       assertEquals(child.parent_issue.id, compiled(8));
     });
+
+    await t.step("keyword links resolve by name and ID and only show matching public records", async () => {
+      const { rows: [keyword, privateKeyword] } = await client.queryObject<{ id: number }>(`
+        INSERT INTO keywords (term, normalized_term)
+        VALUES ('Student Nurses', 'student nurses'), ('Private classification fixture', 'private classification fixture') RETURNING id
+      `);
+      await client.queryObject(`INSERT INTO document_keywords (document_id, keyword_id)
+        VALUES (6, $1), (7, $1), (12, $1), (14, $1), (7, $2)`, [keyword.id, privateKeyword.id]);
+
+      for (const term of ["Student+Nurses", String(keyword.id)]) {
+        const { body } = await request(`/api/documents?keyword=${term}`);
+        assertEquals(body.keywordName, "Student Nurses");
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [paper(6)]);
+      }
+      const { suggestions } = await getSearchSuggestions("Student    Nurses", "THESIS");
+      assertEquals(suggestions.keyword[0]?.description, "Keyword · 1 public work");
+
+      const { body: noMatches } = await request(`/api/documents?keyword=${keyword.id}&category=DISSERTATION&page=99`);
+      assertEquals(noMatches.keywordName, "Student Nurses");
+      assertEquals(noMatches.totalCount, 0);
+      assertEquals(noMatches.currentPage, 1);
+      const { body: privateMatches } = await request(`/api/documents?keyword=${privateKeyword.id}`);
+      assertEquals(privateMatches.keywordName, undefined);
+      assertEquals(privateMatches.totalCount, 0);
+
+      await client.queryObject("INSERT INTO document_keywords (document_id, keyword_id) VALUES (11, $1)", [keyword.id]);
+      const { body: matchingIssue } = await request(`/api/documents?keyword=${keyword.id}&category=CONFLUENCE&doc_types=compiled`);
+      assertEquals(matchingIssue.documents.map((row: { public_id: string }) => row.public_id), [compiled(8)]);
+      const { body: matchingTheses } = await request(`/api/documents?keyword=${keyword.id}&category=THESIS&doc_types=single`);
+      assertEquals(matchingTheses.documents.map((row: { public_id: string }) => row.public_id), [paper(6), paper(11)]);
+    });
+
+    await t.step("query variants work in results and suggestions, and dates and paging share the same order", async () => {
+      await client.queryObject(`UPDATE documents SET title='Students’ Perceived Progress', publication_date='2022-06-15' WHERE id=6`);
+      await client.queryObject(`UPDATE documents SET publication_date='2024-08-15' WHERE id=8`);
+      await client.queryObject(`WITH inserted AS (INSERT INTO authors(full_name) VALUES ('Jane Iñigo') RETURNING id)
+        INSERT INTO document_authors(document_id, author_id, author_order) SELECT 6, id, 1 FROM inserted`);
+
+      for (const query of ["Students’ Perceived", "Students' Perceived", "jAnE    Inigo"]) {
+        const { body } = await request(`/api/documents?search=${encodeURIComponent(query)}`);
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [paper(6)]);
+        const { suggestions } = await getSearchSuggestions(query);
+        assertEquals(suggestions.work[0]?.label, "Students’ Perceived Progress");
+        if (query.includes("Inigo")) {
+          assertEquals(suggestions.author[0]?.label, "Jane Iñigo");
+          assertMatch(suggestions.author[0].description, /1 public work$/);
+        }
+      }
+      assertEquals((await request("/api/documents?search=%25%25")).body.totalCount, 0);
+      assertEquals((await getSearchSuggestions("%%")).total, 0);
+
+      for (const [sort, expected] of [["latest", [compiled(8), paper(8), paper(6)]], ["earliest", [paper(6), paper(8), compiled(8)]]] as const) {
+        const { body } = await request(`/api/documents?size=1&sort=${sort}&page=2`);
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [expected[1]]);
+        const { body: all } = await request(`/api/documents?sort=${sort}`);
+        assertEquals(all.documents.map((row: { public_id: string }) => row.public_id), [...expected]);
+      }
+      const { body } = await request("/api/documents?category=THESIS&size=1&sort=latest&page=99");
+      assertEquals(body.totalCount, 2);
+      assertEquals(body.currentPage, 2);
+      assertEquals(body.documents[0].public_id, paper(6));
+    });
   } finally { await pool.end(); }
 });

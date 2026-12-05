@@ -12,6 +12,7 @@ import type {
 interface RawDocumentsResponse {
   paperCount?: number;
   issueCount?: number;
+  keywordName?: string;
   documents?: Array<Record<string, unknown>>;
   totalCount?: number;
   total_count?: number;
@@ -58,7 +59,7 @@ export async function fetchAvailablePublicationYears(): Promise<string[]> {
     .sort((left, right) => Number(right) - Number(left));
 }
 
-export async function fetchDocuments(params: FetchDocumentsParams): Promise<DocumentsPageResult> {
+export async function fetchDocuments(params: FetchDocumentsParams, signal?: AbortSignal): Promise<DocumentsPageResult> {
   const searchParams = new URLSearchParams({
     page: String(params.page),
     size: String(params.size),
@@ -74,7 +75,7 @@ export async function fetchDocuments(params: FetchDocumentsParams): Promise<Docu
   if (params.topic?.trim()) searchParams.set("topic", params.topic.trim());
   if (/^\d{4}$/u.test(params.year?.trim() ?? "")) searchParams.set("year", params.year!.trim());
 
-  const payload = await apiFetch<RawDocumentsResponse>(`/api/documents?${searchParams.toString()}`);
+  const payload = await apiFetch<RawDocumentsResponse>(`/api/documents?${searchParams.toString()}`, { signal });
   const documents = (payload.documents ?? []).map(normalizeDocumentRecord);
   const totalCount = Number(payload.totalCount ?? payload.total_count ?? payload.total_documents ?? documents.length);
   const totalPages = Number(payload.totalPages ?? payload.total_pages ?? (Math.ceil(totalCount / params.size) || 0));
@@ -84,6 +85,7 @@ export async function fetchDocuments(params: FetchDocumentsParams): Promise<Docu
     documents,
     paperCount: payload.paperCount,
     issueCount: payload.issueCount,
+    keywordName: payload.keywordName,
     totalCount,
     totalPages,
     currentPage,

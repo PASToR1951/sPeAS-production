@@ -1,6 +1,8 @@
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { getDocumentClassification, getDocumentClassifications, type DocumentClassification } from "./documentClassificationService.ts";
 import { publicIssueContext } from "./issueRenditionService.ts";
+import { normalizeClassificationTerm } from "../../shared/classification.ts";
+import { foldedSearchColumn, foldSearchText } from "./catalogSearchText.ts";
 
 // Define interfaces for our data structures
 export interface DocumentOptions {
@@ -67,6 +69,7 @@ interface Topic {
 export interface DocumentsResponse {
   paperCount?: number;
   issueCount?: number;
+  keywordName?: string;
   documents: Document[];
   totalCount: number;
   totalPages: number;
@@ -131,8 +134,8 @@ export async function fetchDocuments(
   try {
         
     const {
-      page = 1,
-      limit = 10,
+      page: requestedPage = 1,
+      limit: requestedLimit = 10,
       category = null,
       search = null,
       keyword = null,
@@ -146,12 +149,14 @@ export async function fetchDocuments(
       reviewStatus = 'all',
       publicOnly = false,
     } = options;
+    const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2_147_483_647 ? requestedLimit : 10;
+    const includeRegularDocs = docTypes !== 'compiled';
+    const includeCompiledDocs = docTypes !== 'single';
     
     // Build the parameters array
     const params: any[] = [];
     let paramIndex = 1;
-    let searchParamIndex: number | null = null;
-    let keywordParamIndex: number | null = null;
     let agendaParamIndex: number | null = null;
     let topicParamIndex: number | null = null;
     
@@ -161,58 +166,72 @@ export async function fetchDocuments(
     
     const sortField = validSortFields.includes(sort) ? sort : 'id';
     const sortOrder = validOrders.includes(order.toUpperCase()) ? order.toUpperCase() : 'ASC';
+    // Use the issue's ending publication year as its year-precision date.
+    const sortColumn = publicOnly && sortField === 'publication_date' ? 'catalog_date' : sortField;
     
     // For search filtering
+    const hasSearch = Boolean(search?.trim());
+    const normalizedSearch = foldSearchText(search ?? "");
+    const searchParamIndex = hasSearch ? paramIndex++ : null;
+    const matchesSearch = (column: string) => `STRPOS(${foldedSearchColumn(column)}, NULLIF($${searchParamIndex}, '')) > 0`;
     let searchWhereClause = '';
-    if (search) {
-      searchParamIndex = paramIndex;
+    if (searchParamIndex !== null) {
       searchWhereClause = `AND (
-        d.title ILIKE $${paramIndex} OR 
-        d.description ILIKE $${paramIndex} OR
-        d.abstract ILIKE $${paramIndex} OR
-        EXISTS (SELECT 1 FROM compiled_documents parent WHERE parent.id=d.compiled_parent_id AND CONCAT_WS(' ',parent.category,'Vol. '||parent.volume,'No. '||parent.issue_number,'AY '||parent.start_year||'-'||parent.end_year,parent.department) ILIKE $${paramIndex}) OR
+        ${matchesSearch("d.title")} OR
+        ${matchesSearch("d.description")} OR
+        ${matchesSearch("d.abstract")} OR
+        EXISTS (SELECT 1 FROM compiled_documents parent WHERE parent.id=d.compiled_parent_id AND ${matchesSearch("CONCAT_WS(' ',parent.category,'Vol. '||parent.volume,'No. '||parent.issue_number,'AY '||parent.start_year||'-'||parent.end_year,parent.department)")}) OR
         EXISTS (
           SELECT 1 FROM authors a 
           JOIN document_authors da ON a.id = da.author_id
-          WHERE da.document_id = d.id AND a.full_name ILIKE $${paramIndex}
+          WHERE da.document_id = d.id AND ${matchesSearch("a.full_name")}
         ) OR
         EXISTS (
           SELECT 1 FROM research_agenda ra
           JOIN document_research_agenda dra ON ra.id = dra.research_agenda_id
           WHERE dra.document_id = d.id
             AND ra.is_official = TRUE
-            AND LOWER(REGEXP_REPLACE(BTRIM(ra.name), '[[:space:]]+', ' ', 'g')) LIKE LOWER($${paramIndex})
+            AND ${matchesSearch("ra.name")}
         ) OR
         EXISTS (
           SELECT 1 FROM document_topics dt
           JOIN topics t ON t.id = dt.topic_id
-          WHERE dt.document_id = d.id AND t.status = 'approved' AND t.normalized_name LIKE LOWER($${paramIndex})
+          WHERE dt.document_id = d.id AND t.status = 'approved' AND ${matchesSearch("t.name")}
         ) OR
         EXISTS (
           SELECT 1 FROM document_keywords dk
           JOIN keywords k ON k.id = dk.keyword_id
-          WHERE dk.document_id = d.id AND k.normalized_term LIKE LOWER($${paramIndex})
+          WHERE dk.document_id = d.id AND ${matchesSearch("k.term")}
         )
       )`;
-      params.push(`%${search}%`);
-      paramIndex++;
+      params.push(normalizedSearch);
     }
     
     // For keyword filtering
-    let keywordWhereClause = '';
-    if (keyword) {
-      keywordParamIndex = paramIndex;
-      keywordWhereClause = `AND (
-        EXISTS (
-          SELECT 1 FROM document_keywords dk
-          JOIN keywords k ON k.id = dk.keyword_id
-          WHERE dk.document_id = d.id
-            AND k.normalized_term = LOWER(REGEXP_REPLACE(BTRIM($${paramIndex}), '[[:space:]]+', ' ', 'g'))
-        )
-      )`;
-      params.push(`%${keyword}%`);
-      paramIndex++;
-    }
+    const keywordTerm = normalizeClassificationTerm(keyword ?? "");
+    const keywordId = /^\d+$/u.test(keywordTerm) && Number(keywordTerm) <= 2_147_483_647 ? Number(keywordTerm) : null;
+    const keywordParamIndex = keywordTerm ? paramIndex++ : null;
+    const keywordIdParamIndex = keywordId !== null ? paramIndex++ : null;
+    if (keywordTerm) params.push(keywordTerm);
+    if (keywordId !== null) params.push(keywordId);
+    const selectedKeyword = keywordTerm ? `selected_keyword AS (
+      SELECT k.id, k.term FROM keywords k
+      WHERE (k.normalized_term = $${keywordParamIndex}${keywordId !== null ? ` OR k.id = $${keywordIdParamIndex}` : ""})
+        ${publicOnly ? `AND EXISTS (
+          SELECT 1 FROM document_keywords dk JOIN documents d ON d.id = dk.document_id
+          WHERE dk.keyword_id = k.id AND d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE
+            AND (d.compiled_parent_id IS NULL OR EXISTS (
+              SELECT 1 FROM compiled_documents p WHERE p.id = d.compiled_parent_id
+                AND p.deleted_at IS NULL AND p.review_status = 'approved' AND NOT p.contents_needs_resolution
+            ))
+        )` : ""}
+      ORDER BY (k.normalized_term = $${keywordParamIndex}) DESC
+      LIMIT 1
+    ), ` : '';
+    const keywordWhereClause = keywordTerm ? `AND EXISTS (
+      SELECT 1 FROM document_keywords dk
+      WHERE dk.document_id = d.id AND dk.keyword_id = (SELECT id FROM selected_keyword)
+    )` : '';
 
     const typedAgendaId = agenda && /^\d+$/u.test(agenda) ? Number(agenda) : null;
     const typedTopicId = topic && /^\d+$/u.test(topic) ? Number(topic) : null;
@@ -256,8 +275,8 @@ export async function fetchDocuments(
       ? "AND child.review_status = 'approved' AND child.is_public IS TRUE"
       : "";
     let compiledSearchWhereClause = '';
-    if (search) {
-      compiledSearchWhereClause = `AND (CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department) ILIKE $${searchParamIndex} OR EXISTS (
+    if (searchParamIndex !== null) {
+      compiledSearchWhereClause = `AND (${matchesSearch("CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department)")} OR EXISTS (
         SELECT 1
         FROM documents child
         LEFT JOIN document_authors child_da ON child_da.document_id = child.id
@@ -272,16 +291,24 @@ export async function fetchDocuments(
           ${childVisibilityClause}
           AND (child.compiled_parent_id = cd.id OR EXISTS (SELECT 1 FROM compiled_document_items link WHERE link.compiled_document_id = cd.id AND link.document_id = child.id))
           AND (
-            child.title ILIKE $${searchParamIndex}
-            OR child.description ILIKE $${searchParamIndex}
-            OR child.abstract ILIKE $${searchParamIndex}
-            OR child_author.full_name ILIKE $${searchParamIndex}
-            OR (child_ra.is_official = TRUE AND child_ra.name ILIKE $${searchParamIndex})
-            OR (child_topic.status = 'approved' AND child_topic.normalized_name ILIKE $${searchParamIndex})
-            OR child_keyword.normalized_term ILIKE $${searchParamIndex}
+            ${matchesSearch("child.title")}
+            OR ${matchesSearch("child.description")}
+            OR ${matchesSearch("child.abstract")}
+            OR ${matchesSearch("child_author.full_name")}
+            OR (child_ra.is_official = TRUE AND ${matchesSearch("child_ra.name")})
+            OR (child_topic.status = 'approved' AND ${matchesSearch("child_topic.name")})
+            OR ${matchesSearch("child_keyword.term")}
           )
       ))`;
     }
+    const compiledKeywordWhereClause = keywordTerm ? `AND EXISTS (
+      SELECT 1 FROM documents child JOIN document_keywords dk ON dk.document_id = child.id
+      WHERE child.deleted_at IS NULL ${childVisibilityClause}
+        AND (child.compiled_parent_id = cd.id OR EXISTS (
+          SELECT 1 FROM compiled_document_items link WHERE link.compiled_document_id = cd.id AND link.document_id = child.id
+        ))
+        AND dk.keyword_id = (SELECT id FROM selected_keyword)
+    )` : '';
     const compiledAgendaWhereClause = agenda
       ? typedAgendaId === null
         ? 'AND FALSE'
@@ -295,7 +322,7 @@ export async function fetchDocuments(
     
     // For category filtering in documents
     let categoryDocWhereClause = '';
-    if (category && category !== 'All') {
+    if (includeRegularDocs && category && category !== 'All') {
       // Check if it's a comma-separated list of categories
       if (category.includes(',')) {
         const categories = category.split(',').map(c => c.trim());
@@ -333,7 +360,7 @@ export async function fetchDocuments(
     
     // For category filtering in compiled documents
     let categoryCompWhereClause = '';
-    if (category && category !== 'All') {
+    if (includeCompiledDocs && category && category !== 'All') {
       // Check if it's a comma-separated list of categories
       if (category.includes(',')) {
         const categories = category.split(',').map(c => c.trim());
@@ -367,24 +394,8 @@ export async function fetchDocuments(
       }
     }
     
-    // Determine which document types to include based on docTypes parameter
-    let includeRegularDocs = true;
-    let includeCompiledDocs = true;
-    
-    if (docTypes === 'compiled') {
-      includeRegularDocs = false;
-      includeCompiledDocs = true;
-          } else if (docTypes === 'single') {
-      includeRegularDocs = true;
-      includeCompiledDocs = false;
-          } else {
-      // Default is 'all' - show both types
-      includeRegularDocs = true;
-      includeCompiledDocs = true;
-          }
-    
     // Build the query dynamically based on document types to include
-    let combinedDocsQuery = 'WITH combined_docs AS (';
+    let combinedDocsQuery = `WITH ${selectedKeyword}combined_docs AS (`;
     
     // Include regular documents if requested
     if (includeRegularDocs) {
@@ -394,7 +405,7 @@ export async function fetchDocuments(
           d.id, d.public_id,
             COALESCE(d.title, 'Untitled Document')::TEXT as title,
             COALESCE(d.description, '')::TEXT as description,
-          d.publication_date, d.publication_date_precision,
+          d.publication_date, d.publication_date_precision, d.publication_date AS catalog_date, d.created_at,
           (d.document_type)::TEXT as document_type,
             COALESCE(d.volume, '')::TEXT as volume,
             COALESCE(d.issue, '')::TEXT as issue,
@@ -415,7 +426,7 @@ export async function fetchDocuments(
           documents d
         WHERE 
             -- Only include documents without compiled_parent_id for main document list
-            ${publicOnly && (search || keyword || topic || agenda || docTypes === "single") ? "TRUE" : "d.compiled_parent_id IS NULL"}
+            ${publicOnly && (hasSearch || keywordTerm || topic || agenda || docTypes === "single") ? "TRUE" : "d.compiled_parent_id IS NULL"}
             ${publicOnly ? "AND (d.compiled_parent_id IS NULL OR EXISTS(SELECT 1 FROM compiled_documents p WHERE p.id=d.compiled_parent_id AND p.deleted_at IS NULL AND p.review_status='approved' AND NOT p.contents_needs_resolution))" : ""}
             -- Exclude archived documents
             AND d.deleted_at IS NULL
@@ -458,7 +469,10 @@ export async function fetchDocuments(
             END
           )::TEXT as title,
           ''::TEXT as description,
-          NULL as publication_date, 'legacy'::text AS publication_date_precision,
+          NULL::date as publication_date, 'legacy'::text AS publication_date_precision,
+          CASE WHEN COALESCE(cd.end_year, cd.start_year) BETWEEN 1 AND 9999
+            THEN MAKE_DATE(COALESCE(cd.end_year, cd.start_year), 1, 1) END AS catalog_date,
+          cd.created_at,
           (COALESCE(cd.category, 'CONFLUENCE'))::TEXT as document_type,
           COALESCE(CAST(cd.volume AS TEXT), '')::TEXT as volume,
           COALESCE(CAST(cd.issue_number AS TEXT), '')::TEXT as issue,
@@ -479,7 +493,7 @@ export async function fetchDocuments(
           compiled_documents cd
         WHERE 
           cd.deleted_at IS NULL
-          ${publicOnly ? `AND EXISTS (
+          ${publicOnly ? `AND NOT cd.contents_needs_resolution AND EXISTS (
             SELECT 1
             FROM documents public_child
             WHERE public_child.deleted_at IS NULL
@@ -494,6 +508,7 @@ export async function fetchDocuments(
           ${includeReview || normalizedReviewStatus ? "" : "AND cd.review_status = 'approved'"}
           ${compiledReviewStatusWhereClause}
           ${compiledSearchWhereClause}
+          ${compiledKeywordWhereClause}
           ${compiledAgendaWhereClause}
           ${compiledTopicWhereClause}
           ${compiledYearWhereClause}
@@ -509,90 +524,43 @@ export async function fetchDocuments(
       ${combinedDocsQuery}
       count_query AS (
         SELECT COUNT(*) as total_count, COUNT(*) FILTER (WHERE is_compiled=false) AS paper_count, COUNT(*) FILTER (WHERE is_compiled=true) AS issue_count FROM combined_docs
+      ),
+      page_query AS (
+        SELECT *, LEAST($${paramIndex + 1}::bigint, GREATEST(1, CEIL(total_count::numeric / $${paramIndex}::integer)))::bigint AS current_page
+        FROM count_query
+      ),
+      page_rows AS (
+        SELECT * FROM combined_docs
+        ORDER BY ${sortColumn} ${sortOrder} NULLS LAST, id, is_compiled
+        LIMIT $${paramIndex}::integer
+        OFFSET (SELECT (current_page - 1) * $${paramIndex}::integer FROM page_query)
       )
-      SELECT 
-        cd.*,
-        (SELECT total_count FROM count_query) as total_count,
-        (SELECT paper_count FROM count_query) as paper_count,
-        (SELECT issue_count FROM count_query) as issue_count
-      FROM 
-        combined_docs cd
-      ORDER BY 
-        ${sortField} ${sortOrder} NULLS LAST, id ASC
-      LIMIT $${paramIndex} OFFSET $${paramIndex+1}
+      SELECT page_rows.*, page_query.*${keywordTerm ? ', (SELECT term FROM selected_keyword) AS keyword_name' : ''}
+      FROM page_query LEFT JOIN page_rows ON TRUE
+      ORDER BY page_rows.${sortColumn} ${sortOrder} NULLS LAST, page_rows.id, page_rows.is_compiled
     `;
-    
-    // Add pagination parameters
-    params.push(limit, (page - 1) * limit);
-    
-        
-    // Execute the query
-    const result = await client.queryObject(fullQuery, params);
-    
-        
-    // Check and log how many compiled and single documents were returned
-    if (result.rows && result.rows.length > 0) {
-      const compiledCount = result.rows.filter((row: any) => row.is_compiled === true).length;
-      const singleCount = result.rows.filter((row: any) => row.is_compiled !== true).length;
-          }
-    
-    // Check the first few results for deleted_at values
-    if (result.rows && result.rows.length > 0) {
-            result.rows.slice(0, 3).forEach((row: any, index) => {
-        console.log(`[DB] Row ${index}:`, {
-          id: row.id, 
-          title: row.title?.substring(0, 30) + '...',
-          is_compiled: row.is_compiled,
-          deleted_at: row.deleted_at,
-          deleted_at_type: typeof row.deleted_at
-        });
-      });
-    }
-    
-    // If no results in the combined query, check if we have compiled documents in the database
-    if (result.rowCount === undefined || result.rowCount === 0 || result.rowCount < 5) {
-            
-      // Direct query to check if we have compiled documents in the database
-      const compiledCheckQuery = `
-        SELECT cd.id, cd.category, cd.volume, cd.start_year, cd.end_year, d.deleted_at 
-        FROM compiled_documents cd
-        LEFT JOIN documents d ON d.id = cd.id 
-        LIMIT 10
-      `;
-      
-      const compiledCheck = await client.queryObject(compiledCheckQuery);
-      console.log(`[DB] Found ${compiledCheck.rowCount ?? 0} compiled documents in direct check:`, 
-        compiledCheck.rows?.map((r: any) => ({ 
-          id: r.id, 
-          category: r.category, 
-          deleted: r.deleted_at ? 'Yes' : 'No' 
-        })) || []
-      );
-    }
-    
-    if (!result.rowCount) {
-      return {
-        documents: [],
-        totalCount: 0,
-        totalPages: 0,
-        currentPage: page,
-      };
-    }
-    
-    // Get total count from the first row
-    const totalCount = parseInt(String((result.rows[0] as any).total_count || '0'), 10);
+    const { rows: queryRows } = await client.queryObject(fullQuery, [...params, limit, page]);
+    const metadata = queryRows[0] as {
+      total_count: bigint;
+      paper_count: bigint;
+      issue_count: bigint;
+      current_page: bigint;
+      keyword_name?: string | null;
+    };
+    const keywordName = metadata.keyword_name ?? undefined;
+    const totalCount = Number(metadata.total_count);
     const totalPages = Math.ceil(totalCount / limit);
     
     // Process documents
     const documents: Document[] = [];
-    const rows = result.rows as { id: number; doc_source: "document" | "compiled" }[];
+    const rows = (queryRows as { id: number | null; doc_source: "document" | "compiled" }[]).filter((row) => row.id !== null);
     const includePending = includeReview || normalizedReviewStatus === "pending_review";
     const [paperClassifications, issueClassifications] = await Promise.all([
       getDocumentClassifications(rows.filter((row) => row.doc_source === "document").map((row) => Number(row.id)), includePending),
       getDocumentClassifications(rows.filter((row) => row.doc_source === "compiled").map((row) => Number(row.id)), includePending, true),
     ]);
     
-    for (const row of result.rows as any[]) {
+    for (const row of rows as any[]) {
       console.log(`[DB] Processing ${row.doc_source} row ID=${row.id}:`, {
         deleted_at: row.deleted_at,
         deleted_at_type: typeof row.deleted_at,
@@ -635,7 +603,7 @@ export async function fetchDocuments(
       (doc as any).doc_type = row.document_type || '';
       
       // Skip child documents with no children if we're filtering by category
-      if (doc.is_compiled && doc.child_count === 0 && category && category !== 'All') {
+      if (!publicOnly && doc.is_compiled && doc.child_count === 0 && category && category !== 'All') {
                 continue;
       }
       
@@ -673,35 +641,34 @@ export async function fetchDocuments(
         doc.topics = doc.classification.topics.map((topic) => ({ id: topic.id, name: topic.name }));
         const matchedFields = new Set<string>();
         const matchedTerms = new Set<string>();
-        const normalizedSearch = search?.trim().toLocaleLowerCase();
         if (normalizedSearch) {
-          if (doc.title.toLocaleLowerCase().includes(normalizedSearch)) matchedFields.add("title");
-          if (doc.description.toLocaleLowerCase().includes(normalizedSearch)) matchedFields.add("description");
+          if (foldSearchText(doc.title).includes(normalizedSearch)) matchedFields.add("title");
+          if (foldSearchText(doc.description).includes(normalizedSearch)) matchedFields.add("description");
           for (const author of doc.authors) {
-            if (String(author.full_name ?? "").toLocaleLowerCase().includes(normalizedSearch)) matchedFields.add("author");
+            if (foldSearchText(author.full_name ?? "").includes(normalizedSearch)) matchedFields.add("author");
           }
           for (const agendaTerm of doc.classification.researchAgendas) {
-            if (agendaTerm.name.toLocaleLowerCase().includes(normalizedSearch)) {
+            if (foldSearchText(agendaTerm.name).includes(normalizedSearch)) {
               matchedFields.add("agenda");
               matchedTerms.add(agendaTerm.name);
             }
           }
           for (const topicTerm of doc.classification.topics) {
-            if (topicTerm.name.toLocaleLowerCase().includes(normalizedSearch)) {
+            if (foldSearchText(topicTerm.name).includes(normalizedSearch)) {
               matchedFields.add("topic");
               matchedTerms.add(topicTerm.name);
             }
           }
           for (const keywordTerm of doc.classification.keywords) {
-            if (keywordTerm.name.toLocaleLowerCase().includes(normalizedSearch)) {
+            if (foldSearchText(keywordTerm.name).includes(normalizedSearch)) {
               matchedFields.add("keyword");
               matchedTerms.add(keywordTerm.name);
             }
           }
         }
-        if (keyword) {
+        if (keywordName) {
           matchedFields.add("keyword");
-          doc.classification.keywords.filter((term) => term.name.toLocaleLowerCase().includes(keyword.toLocaleLowerCase())).forEach((term) => matchedTerms.add(term.name));
+          matchedTerms.add(keywordName);
         }
         if (agenda) matchedFields.add("agenda");
         if (topic) matchedFields.add("topic");
@@ -722,11 +689,12 @@ export async function fetchDocuments(
     
     return {
       documents,
-      paperCount: Number((result.rows[0] as any)?.paper_count ?? 0),
-      issueCount: Number((result.rows[0] as any)?.issue_count ?? 0),
+      paperCount: Number(metadata.paper_count),
+      issueCount: Number(metadata.issue_count),
+      keywordName,
       totalCount,
       totalPages,
-      currentPage: page,
+      currentPage: Number(metadata.current_page),
     };
   } catch (error) {
     return {

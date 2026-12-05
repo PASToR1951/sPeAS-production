@@ -147,6 +147,7 @@ export interface PaginationState {
 export interface DocumentsPageResult extends PaginationState {
   paperCount?: number;
   issueCount?: number;
+  keywordName?: string;
   documents: DocumentRecord[];
 }
 

@@ -1159,7 +1159,7 @@ test("repository search presents focused filters and scannable results", async (
     const url = new URL(request.url());
     return url.pathname === "/api/documents" && url.searchParams.get("category") === "THESIS";
   });
-  const thesisFilter = searchPanel.getByRole("button", { name: "Filter by Thesis, 1 record" });
+  const thesisFilter = searchPanel.getByRole("button", { name: "Filter by Thesis, 1 record in the full archive" });
   await thesisFilter.click();
   await thesisRequest;
   await expect(thesisFilter).toHaveAttribute("aria-pressed", "true");

@@ -71,14 +71,12 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
         .then((result) => {
           if (controller.signal.aborted) return;
           setSuggestions(normalizeSuggestions(result.suggestions));
-          setOpen(isInputFocused());
           setActiveIndex(-1);
         })
         .catch((caughtError) => {
           if (controller.signal.aborted) return;
           setError(caughtError instanceof Error ? caughtError.message : "Suggestions are temporarily unavailable.");
           setSuggestions(emptySuggestions());
-          setOpen(isInputFocused());
         })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 250);
@@ -112,7 +110,12 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
     }
     if (event.key === "Home" && flattened.length) { event.preventDefault(); setActiveIndex(0); return; }
     if (event.key === "End" && flattened.length) { event.preventDefault(); setActiveIndex(flattened.length - 1); return; }
-    if (event.key === "Escape") { setOpen(false); setActiveIndex(-1); return; }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      setActiveIndex(-1);
+      return;
+    }
     if (event.key === "Enter" && activeIndex >= 0 && flattened[activeIndex]) {
       event.preventDefault();
       choose(flattened[activeIndex]);

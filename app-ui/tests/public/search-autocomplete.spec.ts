@@ -139,6 +139,11 @@ test("public search autocomplete groups mixed destinations and supports keyboard
   await expect(page.getByRole("option", { name: /A viewed thesis/ }).locator("mark")).toHaveText(["th", "TH", "th"]);
   await expect(page.getByRole("option", { name: /Research Week News/ })).toHaveAttribute("href", "/news/research-week-news.html");
   await input.press("ArrowDown");
+  await input.press("Escape");
+  await expect(page.getByRole("listbox", { name: "Search suggestions" })).toHaveCount(0);
+  await expect(input).toHaveValue("th");
+  await expect(input).toBeFocused();
+  await input.press("ArrowDown");
   await input.press("Enter");
   await expect(page).toHaveURL(/\/pages\/guest-single\.html\?id=1/);
 });
@@ -147,24 +152,49 @@ test("autocomplete stays closed before two characters and can be dismissed", asy
   await page.route("**/api/categories*", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/research-agendas*", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/documents?*", (route) => route.fulfill({ json: { documents: [], totalCount: 0, totalPages: 0, currentPage: 1 } }));
-  await page.route("**/api/search/suggestions?*", (route) => route.fulfill({ json: { query: "", total: 0, suggestions: { work: [], author: [], topic: [], keyword: [], agenda: [] } } }));
+  let releaseSuggestions!: () => void;
+  const suggestionGate = new Promise<void>((resolve) => { releaseSuggestions = resolve; });
+  await page.route("**/api/search/suggestions?*", async (route) => {
+    await suggestionGate;
+    await route.fulfill({ json: { query: "ab", total: 0, suggestions: {} } });
+  });
   await page.goto("/pages/searchResultsPage.html");
   const input = page.getByRole("searchbox", { name: "Search by title, author, keyword, or topic" });
   await input.fill("a");
   await expect(page.getByRole("listbox", { name: "Search suggestions" })).toHaveCount(0);
   await input.fill("ab");
+  await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
+  const suggestionResponse = page.waitForResponse("**/api/search/suggestions?*");
   await input.press("Escape");
+  releaseSuggestions();
+  await suggestionResponse;
+  await expect(page.getByLabel("Loading suggestions")).toHaveCount(0);
   await expect(page.getByRole("listbox", { name: "Search suggestions" })).toHaveCount(0);
+  await expect(input).toHaveValue("ab");
 });
 
-test("autocomplete stays closed for a URL-loaded query until the search field is focused", async ({ page }) => {
-  await page.route("**/api/categories*", (route) => route.fulfill({ json: [] }));
+test("a shared keyword URL resolves the label and recovers an out-of-range page", async ({ page }) => {
+  await page.route("**/api/categories*", (route) => route.fulfill({ json: [{ name: "THESIS", count: 24 }] }));
   await page.route("**/api/research-agendas*", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/documents?*", (route) => route.fulfill({ json: { documents: [], totalCount: 0, totalPages: 0, currentPage: 1 } }));
-  await page.route("**/api/search/suggestions?*", (route) => route.fulfill({ json: { query: "20", total: 0, suggestions: { work: [], author: [], topic: [], keyword: [], agenda: [] } } }));
+  await page.route("**/api/documents?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("keyword")).toBe("20");
+    expect(params.get("category")).toBe("THESIS");
+    return route.fulfill({ json: {
+      documents: [{ id: 1, title: "A related thesis", document_type: "THESIS" }],
+      totalCount: 9, totalPages: 2, currentPage: 2, keywordName: "COVID-19",
+    } });
+  });
+  await page.route("**/api/search/suggestions?*", (route) => route.fulfill({ json: { query: "COVID-19", total: 0, suggestions: {} } }));
 
-  await page.goto("/pages/searchResultsPage.html?keyword=20");
+  await page.goto("/pages/searchResultsPage.html?keyword=20&category=THESIS&page=99");
   const input = page.getByRole("searchbox", { name: "Search by title, author, keyword, or topic" });
+  await expect(page).toHaveURL(/keyword=20&category=THESIS&page=2$/);
+  await expect(page.getByRole("heading", { name: "Keyword “COVID-19”" })).toBeVisible();
+  await expect(input).toHaveValue("COVID-19");
+  await expect(page.getByText("9 records found")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filter by Thesis, 24 records in the full archive" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("navigation", { name: "Search results pagination" })).toBeVisible();
   await expect(page.getByRole("listbox", { name: "Search suggestions" })).toHaveCount(0);
   await input.focus();
   await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
@@ -200,6 +230,10 @@ test("home search suggestions are reachable below the hero", async ({ page }) =>
     const { x, width } = popup.getBoundingClientRect();
     return popup.contains(document.elementFromPoint(x + width / 2, heroBottom + 12));
   })).toBe(true);
+  const input = hero.getByRole("searchbox", { name: "Search documents" });
+  await input.press("Escape");
+  await expect(suggestions).toHaveCount(0);
+  await expect(input).toHaveValue("research");
 });
 
 test("autocomplete replaces stale results and shows a readable empty state", async ({ page }) => {
