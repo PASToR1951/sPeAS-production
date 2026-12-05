@@ -1,4 +1,4 @@
-import { formatPublicationDate } from "../../lib/formatters/date";
+import { formatPublicationDate, formatYearRange } from "../../lib/formatters/date";
 import { ArrowUpRight, BookOpen, CalendarDays, Files, UserRound } from "lucide-react";
 import { useId } from "react";
 import { CategoryIcon } from "../documents/CategoryIcon";
@@ -33,13 +33,28 @@ export function PublicDocumentResultCard({
 
   if (variant === "search") {
     const action = document.isCompiled ? "Browse issue" : document.parentIssue ? "View paper" : "View document";
+    const issuePeriod = document.isCompiled ? formatYearRange(document.startYear, document.endYear) : "";
+    const periodSuffix = ` (${issuePeriod})`;
+    const title = issuePeriod && document.title.endsWith(periodSuffix)
+      ? document.title.slice(0, -periodSuffix.length)
+      : document.title;
+    const issueMetadata = document.isCompiled ? [
+      document.issue && `Issue ${document.issue}`,
+      issuePeriod.replace("-", "–"),
+      document.childCount > 0 && `${document.childCount} ${document.childCount === 1 ? "paper" : "papers"}`,
+    ].filter(Boolean).join(" · ") : "";
+    const parentIssue = document.parentIssue;
     return (
-      <a
-        className={`peas-public-search-result-card peas-category-tone-${category.tone}`}
-        href={href}
-        aria-label={`${action}: ${document.title}`}
-        aria-describedby={document.parentIssue ? publicationId : undefined}
-      >
+      <article className={`peas-public-search-result-card peas-category-tone-${category.tone}`}>
+        <a
+          className="peas-public-search-result-card__action"
+          href={href}
+          aria-label={`${action}: ${title}`}
+          aria-describedby={issueMetadata || parentIssue ? publicationId : undefined}
+        >
+          <span>{action}</span>
+          <ArrowUpRight aria-hidden="true" />
+        </a>
         <span className="peas-public-search-result-card__icon">
           <CategoryIcon category={category.value} />
         </span>
@@ -47,24 +62,30 @@ export function PublicDocumentResultCard({
         <div className="peas-public-search-result-card__content">
           <div className="peas-public-search-result-card__labels">
             <span><PublicSearchMatch text={category.label} query={searchQuery} /> · {document.isCompiled ? "Issue" : "Paper"}</span>
-            {document.isCompiled && document.childCount > 0 ? (
-              <small><Files aria-hidden="true" /> {document.childCount} {document.childCount === 1 ? "work" : "works"}</small>
-            ) : null}
           </div>
-          <h3><PublicSearchMatch text={document.title} query={searchQuery} /></h3>
-          {document.parentIssue ? <p id={publicationId} className="peas-public-search-result-card__publication">Published in <PublicSearchMatch text={document.parentIssue.label} query={searchQuery} /></p> : null}
+          <h3><PublicSearchMatch text={title} query={searchQuery} /></h3>
+          {issueMetadata ? (
+            <p id={publicationId} className="peas-public-search-result-card__publication">{issueMetadata}</p>
+          ) : parentIssue ? (
+            <p className="peas-public-search-result-card__publication">
+              <span id={publicationId}>Published in <PublicSearchMatch text={parentIssue.label} query={searchQuery} /></span>{" "}
+              <a
+                className="peas-public-search-result-card__issue-link"
+                href={`/pages/guest-compiled.html?id=${encodeURIComponent(parentIssue.id)}`}
+                aria-label={`Browse full issue: ${parentIssue.label}`}
+              >Browse full issue</a>
+            </p>
+          ) : null}
           {showDescription && document.description ? <em><PublicSearchMatch text={document.description} query={searchQuery} /></em> : null}
-          <div className="peas-public-search-result-card__meta">
-            <span><UserRound aria-hidden="true" /><span><PublicSearchMatch text={document.authorsText} query={searchQuery} /></span></span>
-            <span><CalendarDays aria-hidden="true" /> {formatPublicationDate(document.publicationDate, document.datePrecision)}</span>
-          </div>
+          {document.isCompiled ? null : (
+            <div className="peas-public-search-result-card__meta">
+              <span><UserRound aria-hidden="true" /><span><PublicSearchMatch text={document.authorsText} query={searchQuery} /></span></span>
+              <span><CalendarDays aria-hidden="true" /> {formatPublicationDate(document.publicationDate, document.datePrecision)}</span>
+            </div>
+          )}
         </div>
 
-        <span className="peas-public-search-result-card__action">
-          <span>{action}</span>
-          <ArrowUpRight aria-hidden="true" />
-        </span>
-      </a>
+      </article>
     );
   }
 

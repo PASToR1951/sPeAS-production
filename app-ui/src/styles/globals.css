@@ -9400,7 +9400,7 @@ body:has(#react-public-root) {
   transform: translateY(-3px);
 }
 
-.peas-public-search-result-card:focus-visible {
+.peas-public-search-result-card:has(.peas-public-search-result-card__action:focus-visible) {
   outline: 3px solid color-mix(in srgb, var(--category-color) 26%, transparent);
   outline-offset: 3px;
 }
@@ -9412,6 +9412,8 @@ body:has(#react-public-root) {
   border-radius: 14px;
   color: var(--category-color);
   display: inline-flex;
+  grid-column: 1;
+  grid-row: 1;
   height: 54px;
   justify-content: center;
   width: 54px;
@@ -9425,6 +9427,8 @@ body:has(#react-public-root) {
 .peas-public-search-result-card__content {
   display: grid;
   gap: 8px;
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
 }
 
@@ -9446,20 +9450,6 @@ body:has(#react-public-root) {
   text-transform: uppercase;
 }
 
-.peas-public-search-result-card__labels small {
-  align-items: center;
-  color: var(--academic-slate);
-  display: inline-flex;
-  font-size: 0.72rem;
-  gap: 5px;
-}
-
-.peas-public-search-result-card__labels small svg {
-  color: var(--category-color);
-  height: 13px;
-  width: 13px;
-}
-
 .peas-public-search-result-card h3 {
   color: var(--brand-green-dark);
   font-size: 1.12rem;
@@ -9476,6 +9466,18 @@ body:has(#react-public-root) {
   line-height: 1.45;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.peas-public-search-result-card__issue-link {
+  align-items: center;
+  color: var(--brand-green-dark);
+  display: inline-flex;
+  font-weight: 700;
+  min-height: 24px;
+  position: relative;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  z-index: 1;
 }
 
 .peas-public-search-result-card__content em {
@@ -9519,7 +9521,16 @@ body:has(#react-public-root) {
   font-size: 0.8rem;
   font-weight: 800;
   gap: 10px;
+  grid-column: 3;
+  grid-row: 1;
   padding-left: 20px;
+  text-decoration: none;
+}
+
+.peas-public-search-result-card__action::after {
+  content: "";
+  inset: 0;
+  position: absolute;
 }
 
 .peas-public-search-result-card__action svg {
@@ -10329,6 +10340,7 @@ body:has(#react-public-root) {
     border-left: 0;
     border-top: 1px solid var(--border-soft);
     grid-column: 1 / -1;
+    grid-row: 2;
     justify-content: space-between;
     padding-left: 0;
     padding-top: 14px;
@@ -11191,7 +11203,6 @@ img.peas-org-person {
 
 .peas-public-document-card > svg,
 .peas-public-recent-card__meta svg,
-.peas-public-search-result-card__labels small svg,
 .peas-public-search-result-card__meta svg {
   color: var(--muted-foreground);
 }

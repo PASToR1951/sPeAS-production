@@ -147,6 +147,7 @@ export async function fetchAuthorWorks(authorId: string | number): Promise<Autho
   const payload = await apiFetch<PublicAuthorWorksResponse>(`/api/authors/${encodeURIComponent(String(authorId))}/works`);
   return payload.works.map((work) => ({
     id: work.id,
+    href: `/pages/guest-single.html?id=${encodeURIComponent(work.publicId || String(work.id))}`,
     title: work.title,
     category: stringifyNullable(work.category),
     publicationDate: stringifyNullable(work.year),

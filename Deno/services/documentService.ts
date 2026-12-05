@@ -156,8 +156,10 @@ export async function fetchDocuments(
     } = options;
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2_147_483_647 ? requestedLimit : 10;
+    const paperFirstSearch = publicOnly && docTypes !== "compiled";
+    const keywordTerm = normalizeClassificationTerm(keyword ?? "");
     const includeRegularDocs = docTypes !== 'compiled';
-    const includeCompiledDocs = docTypes !== 'single';
+    const includeCompiledDocs = docTypes !== 'single' && !(paperFirstSearch && keywordTerm);
     
     // Build the parameters array
     const params: any[] = [];
@@ -183,6 +185,14 @@ export async function fetchDocuments(
     const matchesSearch = (column: string) => `STRPOS(${foldedSearchColumn(column)}, NULLIF($${searchParamIndex}, '')) > 0`;
     const parentText = "(SELECT CONCAT_WS(' ', parent.category, 'Vol. '||parent.volume, 'No. '||parent.issue_number, 'AY '||parent.start_year||'-'||parent.end_year, parent.department) FROM compiled_documents parent WHERE parent.id = d.compiled_parent_id)";
     const issueText = "CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department)";
+    const issueTitle = `CONCAT(
+      COALESCE(cd.category, 'COMPILED'),
+      CASE WHEN cd.volume IS NOT NULL THEN CONCAT(' Vol. ', cd.volume) END,
+      CASE
+        WHEN cd.start_year IS NOT NULL AND cd.end_year IS NOT NULL THEN CONCAT(' (', cd.start_year, '-', cd.end_year, ')')
+        WHEN cd.start_year IS NOT NULL THEN CONCAT(' (', cd.start_year, ')')
+      END
+    )`;
     let searchWhereClause = '';
     if (searchParamIndex !== null) {
       params.push(normalizedSearch);
@@ -219,7 +229,6 @@ export async function fetchDocuments(
     }
     
     // For keyword filtering
-    const keywordTerm = normalizeClassificationTerm(keyword ?? "");
     const keywordId = /^\d+$/u.test(keywordTerm) && Number(keywordTerm) <= 2_147_483_647 ? Number(keywordTerm) : null;
     const keywordParamIndex = keywordTerm ? paramIndex++ : null;
     const keywordIdParamIndex = keywordId !== null ? paramIndex++ : null;
@@ -286,8 +295,10 @@ export async function fetchDocuments(
       ? "AND child.review_status = 'approved' AND child.is_public IS TRUE"
       : "";
     let compiledSearchWhereClause = '';
-    if (searchParamIndex !== null) {
-      compiledSearchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR ${matchesSearch(issueText)} OR EXISTS (
+    if (searchParamIndex !== null && paperFirstSearch) {
+      compiledSearchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR ${matchesSearch(issueText)} OR ${matchesSearch(issueTitle)})`;
+    } else if (searchParamIndex !== null) {
+      compiledSearchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR ${matchesSearch(issueText)} OR ${matchesSearch(issueTitle)} OR EXISTS (
         SELECT 1
         FROM documents child
         LEFT JOIN document_authors child_da ON child_da.document_id = child.id
@@ -474,18 +485,7 @@ export async function fetchDocuments(
         -- Compiled documents from the compiled_documents table directly
         SELECT
           cd.id, cd.public_id,
-          CONCAT(
-            COALESCE(cd.category, 'COMPILED'),
-            CASE
-              WHEN cd.volume IS NOT NULL THEN CONCAT(' Vol. ', CAST(cd.volume AS TEXT))
-              ELSE ''
-            END,
-            CASE 
-              WHEN cd.start_year IS NOT NULL AND cd.end_year IS NOT NULL THEN CONCAT(' (', cd.start_year, '-', cd.end_year, ')')
-              WHEN cd.start_year IS NOT NULL THEN CONCAT(' (', cd.start_year, ')')
-              ELSE ''
-            END
-          )::TEXT as title,
+          ${issueTitle} as title,
           ''::TEXT as description,
           NULL::date as publication_date, 'legacy'::text AS publication_date_precision,
           CASE WHEN COALESCE(cd.end_year, cd.start_year) BETWEEN 1 AND 9999

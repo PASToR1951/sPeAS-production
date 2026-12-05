@@ -11,16 +11,17 @@ export async function ensureIncompleteAuthorNotifications() {
       notification_type, entity_type, entity_id, severity, title, message, action_path
     )
     SELECT
-      'author_profile_incomplete', 'author', a.id::text, 'urgent',
-      'Complete author profile',
-      a.full_name || ' is missing directory information.',
+      'author_profile_incomplete', 'author', a.id::text, 'info',
+      'Add author directory details',
+      a.full_name || ' has no department or affiliation listed.',
       '/admin/Components/author-list.html?author=' || a.id::text || '&action=complete'
     FROM authors a
     WHERE NOT (
       (NULLIF(BTRIM(a.department), '') IS NOT NULL OR NULLIF(BTRIM(a.affiliation), '') IS NOT NULL)
     )
     ON CONFLICT (notification_type, entity_type, entity_id) DO UPDATE
-      SET title = EXCLUDED.title,
+      SET severity = EXCLUDED.severity,
+          title = EXCLUDED.title,
           message = EXCLUDED.message,
           action_path = EXCLUDED.action_path,
           is_read = CASE WHEN admin_notifications.resolved_at IS NOT NULL THEN FALSE ELSE admin_notifications.is_read END,
@@ -48,17 +49,19 @@ export async function createIncompleteAuthorNotification(authorId: string, fullN
     INSERT INTO admin_notifications (
       notification_type, entity_type, entity_id, severity, title, message, action_path
     ) VALUES (
-      'author_profile_incomplete', 'author', $1, 'urgent',
-      'Complete author profile', $2,
+      'author_profile_incomplete', 'author', $1, 'info',
+      'Add author directory details', $2,
       '/admin/Components/author-list.html?author=' || $1 || '&action=complete'
     )
     ON CONFLICT (notification_type, entity_type, entity_id) DO UPDATE
-      SET message = EXCLUDED.message,
+      SET severity = EXCLUDED.severity,
+          title = EXCLUDED.title,
+          message = EXCLUDED.message,
           is_read = CASE WHEN admin_notifications.resolved_at IS NOT NULL THEN FALSE ELSE admin_notifications.is_read END,
           dismissed_at = CASE WHEN admin_notifications.resolved_at IS NOT NULL THEN NULL ELSE admin_notifications.dismissed_at END,
           resolved_at = NULL,
           updated_at = CURRENT_TIMESTAMP
-  `, [authorId, `${fullName} is missing directory information.`]);
+  `, [authorId, `${fullName} has no department or affiliation listed.`]);
 }
 
 export async function syncAuthorProfileNotification(authorId: string, fullName: string, profileComplete: boolean) {

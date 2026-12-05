@@ -115,6 +115,71 @@ test("issue actions keep paper downloads distinct, filter contents and remain us
     fullPage: true,
   });
 });
+test("keyword search shows one paper with a secondary link to its full issue", async ({ page }, testInfo) => {
+  const keyword = "By-Term Scheme";
+  const compiled = {
+    id: 8,
+    public_id: issue,
+    title: "CONFLUENCE Vol. 12 (2021-2022)",
+    document_type: "CONFLUENCE",
+    is_compiled: true,
+    volume: 12,
+    issue: "1",
+    start_year: 2021,
+    end_year: 2022,
+    child_count: 5,
+  };
+  const matchingPaper = {
+    id: 1,
+    public_id: paper,
+    title: "By-term Subject Loading: Its Perceived Advantages and Disadvantages among College Faculty",
+    document_type: "CONFLUENCE",
+    description: "This study aims to determine the advantages and disadvantages of by-term subject loading as perceived by college faculty.",
+    publication_date: "2022-01-01",
+    publication_date_precision: "year",
+    authors: [{ full_name: "Roel Jumawan, Ed.D." }, { full_name: "Erven Noay, MA" }],
+    parent_issue: { id: issue, label: "CONFLUENCE · 2021-2022 · Vol. 12 · No. 1" },
+  };
+  await page.route("**/api/documents?*", (route) => {
+    const keywordSearch = new URL(route.request().url()).searchParams.get("keyword") === "74";
+    return route.fulfill({
+      json: keywordSearch
+        ? { documents: [matchingPaper], keywordName: keyword, paperCount: 1, issueCount: 0 }
+        : { documents: [compiled], paperCount: 0, issueCount: 1 },
+    });
+  });
+
+  await page.goto("/pages/searchResultsPage.html?keyword=74");
+  const issueResult = page.getByRole("link", { name: "Browse issue: CONFLUENCE Vol. 12", exact: true });
+  const paperResult = page.getByRole("link", { name: `View paper: ${matchingPaper.title}`, exact: true });
+  const fullIssueLink = page.getByRole("link", { name: `Browse full issue: ${matchingPaper.parent_issue.label}`, exact: true });
+  const card = page.getByRole("article").filter({ has: paperResult });
+  await expect(page.getByRole("heading", { name: `Keyword “${keyword}”` })).toBeVisible();
+  await expect(page.getByText("1 record found", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 paper", { exact: true })).toBeVisible();
+  await expect(issueResult).toHaveCount(0);
+  await expect(paperResult).toHaveAttribute("href", `/pages/guest-single.html?id=${paper}`);
+  await expect(paperResult).toHaveAccessibleDescription(`Published in ${matchingPaper.parent_issue.label}`);
+  await expect(card.getByText(matchingPaper.description)).toBeVisible();
+  await expect(card.getByText("Roel Jumawan, Ed.D., Erven Noay, MA")).toBeVisible();
+  await expect(card.getByText("2022", { exact: true })).toBeVisible();
+  await expect(fullIssueLink).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
+  await paperResult.focus();
+  await page.keyboard.press("Tab");
+  await expect(fullIssueLink).toBeFocused();
+  await fullIssueLink.blur();
+  await page.locator(".peas-public-search-results-list").screenshot({ path: testInfo.outputPath("issue-search-cards.png") });
+  await fullIssueLink.click();
+  await expect(page).toHaveURL(`/pages/guest-compiled.html?id=${issue}`);
+
+  await page.goto(`/pages/searchResultsPage.html?q=${encodeURIComponent(compiled.title)}`);
+  await expect(issueResult).toHaveAccessibleDescription("Issue 1 · 2021–2022 · 5 papers");
+  await page.goto("/pages/searchResultsPage.html?category=CONFLUENCE");
+  await expect(issueResult).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
+  await expect(issueResult).toHaveAccessibleDescription("Issue 1 · 2021–2022 · 5 papers");
+  await expect(page.getByText(/Unknown author|Publication date not specified/)).toHaveCount(0);
+});
+
 test("search and paper details distinguish a paper from its parent issue", async ({ page }, testInfo) => {
   const parentIssue = { id: issue, label: issueLabel };
   await page.route("**/api/documents?*", (route) => route.fulfill({

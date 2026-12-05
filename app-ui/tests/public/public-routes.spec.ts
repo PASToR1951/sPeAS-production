@@ -1179,7 +1179,7 @@ test("repository search presents focused filters and scannable results", async (
   await expect(searchPanel.locator(".peas-public-search-chip__icon svg")).toHaveCount(5);
   await expect(page.locator(".peas-public-search-result-card")).toHaveCount(2);
   await expect(page.getByRole("link", { name: `View document: ${documents[0].title}` })).toHaveAttribute("href", "/pages/guest-single.html?id=201");
-  await expect(page.getByText("6 works", { exact: true })).toBeVisible();
+  await expect(page.getByText("6 papers", { exact: true })).toBeVisible();
 
   const thesisRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -1250,7 +1250,7 @@ test("repository search highlights literal matches across result fields", async 
   } }));
 
   await page.goto("/pages/searchResultsPage.html?q=c%2B%2B");
-  const card = page.getByRole("link", { name: "View paper: C++ compared with C" });
+  const card = page.getByRole("article").filter({ has: page.getByRole("link", { name: "View paper: C++ compared with C" }) });
   await expect(card.locator("mark")).toHaveText(["C++", "C++", "C++", "c++", "C++"]);
   await expect(card.getByRole("heading")).toHaveText("C++ compared with C");
 

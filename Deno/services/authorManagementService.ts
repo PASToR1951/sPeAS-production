@@ -353,14 +353,15 @@ async function syncTargetNotification(executor: QueryExecutor, authorId: string,
     `INSERT INTO admin_notifications (
        notification_type, entity_type, entity_id, severity, title, message, action_path
      ) VALUES (
-       'author_profile_incomplete', 'author', $1, 'urgent',
-       'Complete author profile', $2,
+       'author_profile_incomplete', 'author', $1, 'info',
+       'Add author directory details', $2,
        '/admin/Components/author-list.html?author=' || $1 || '&action=complete'
      )
      ON CONFLICT (notification_type, entity_type, entity_id) DO UPDATE
-       SET message = EXCLUDED.message, is_read = FALSE, dismissed_at = NULL,
+       SET severity = EXCLUDED.severity, title = EXCLUDED.title, message = EXCLUDED.message,
+           is_read = FALSE, dismissed_at = NULL,
            resolved_at = NULL, updated_at = CURRENT_TIMESTAMP`,
-    [authorId, `${fullName} is missing directory information.`],
+    [authorId, `${fullName} has no department or affiliation listed.`],
   );
 }
 

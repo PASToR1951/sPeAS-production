@@ -140,6 +140,12 @@ export function PublicSearchPage() {
 
   const totalCount = result?.totalCount ?? 0;
   const visibleCount = result?.documents.length ?? 0;
+  const paperCount = result?.paperCount ?? 0;
+  const issueCount = result?.issueCount ?? 0;
+  const resultBreakdown = [
+    paperCount > 0 && `${paperCount} ${paperCount === 1 ? "paper" : "papers"}`,
+    issueCount > 0 && `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`,
+  ].filter(Boolean).join(" · ");
   const spellingSuggestion = queryMode === "search" && query.trim() === submittedQuery ? result?.spellingSuggestion : undefined;
   const hasFilters = Boolean(submittedQuery || topicFilter || yearFilter || category !== "All" || sort !== "latest");
   const resultLabel = submittedQuery
@@ -275,7 +281,7 @@ export function PublicSearchPage() {
               <span>{loading ? "Searching the archive" : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
               <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
               {!loading && totalCount > 0 && result?.spellingSuggestion ? <p role="status">Showing results for “{result.spellingSuggestion}”.</p> : null}
-              {result?.paperCount !== undefined && result.issueCount !== undefined ? <p>{result.paperCount} {result.paperCount === 1 ? "paper" : "papers"} · {result.issueCount} {result.issueCount === 1 ? "issue" : "issues"}</p> : null}
+              {!loading && resultBreakdown ? <p>{resultBreakdown}</p> : null}
               <p>{sort === "latest" ? "Newest publications appear first." : "Oldest publications appear first."}</p>
             </div>
             <div className="peas-public-results-actions">
@@ -320,7 +326,7 @@ export function PublicSearchPage() {
                     session={session}
                     showDescription
                     variant="search"
-                    searchQuery={result.spellingSuggestion ?? submittedQuery}
+                    searchQuery={queryMode === "keyword" ? keywordName : result.spellingSuggestion ?? submittedQuery}
                     key={`${document.id}-${document.isCompiled}`}
                   />
                 ))}

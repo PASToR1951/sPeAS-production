@@ -2,6 +2,7 @@ import { assertEquals, assertThrows } from "https://deno.land/std@0.190.0/testin
 import {
   AuthorNameValidationError,
   authorNameKey,
+  authorNameWithoutCredentialsKey,
   normalizeAuthorName,
 } from "../../shared/authorName.ts";
 
@@ -24,4 +25,11 @@ Deno.test("author comparison keys ignore case and repeated spaces", () => {
 Deno.test("author names are required and bounded", () => {
   assertThrows(() => normalizeAuthorName("   "), AuthorNameValidationError);
   assertThrows(() => normalizeAuthorName("x".repeat(256)), AuthorNameValidationError);
+});
+
+Deno.test("duplicate suggestions strip recognized credentials without changing name identity", () => {
+  assertEquals(authorNameWithoutCredentialsKey("Erven Noay, MA"), authorNameKey("Erven Noay"));
+  assertEquals(authorNameWithoutCredentialsKey("Mary Santos, Ed.D., RN"), authorNameKey("Mary Santos"));
+  assertEquals(authorNameWithoutCredentialsKey("Santos, Lina"), authorNameKey("Santos, Lina"));
+  assertEquals(authorNameWithoutCredentialsKey("Erven Noay, Jr."), authorNameKey("Erven Noay, Jr."));
 });

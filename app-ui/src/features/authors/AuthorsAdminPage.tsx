@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { AlertTriangle, BookOpenText, CheckCircle2, ChevronDown, ChevronRight, Edit3, GitMerge, ImagePlus, Plus, Search, Trash2 } from "lucide-react";
+import { BookOpenText, CheckCircle2, ChevronDown, ChevronRight, Edit3, GitMerge, ImagePlus, Plus, Search, Trash2 } from "lucide-react";
 import { AuthorImage } from "../../components/authors/AuthorImage";
 import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { PeasEmptyState, PeasErrorState, PeasLoadingState } from "../../components/feedback/PeasStates";
@@ -32,6 +32,7 @@ import {
 import type { AffiliationReference, AuthorRecord, AuthorWorkRecord, DepartmentReference } from "../../lib/api/types";
 import { ApiError, getErrorMessage } from "../../lib/api/http";
 import { uploadAuthorProfilePicture } from "../../lib/api/upload";
+import { authorNameWithoutCredentialsKey } from "../../../../shared/authorName";
 
 const NONE = "__none__";
 const ALL = "__all__";
@@ -112,6 +113,13 @@ export function AuthorsAdminPage() {
 
   const incompleteAuthors = authors.filter((author) => author.profileComplete === false);
   const visibleAuthors = attentionOnly ? incompleteAuthors : authors;
+  const authorsByName = new Map<string, AuthorRecord[]>();
+  for (const author of authors) {
+    const key = authorNameWithoutCredentialsKey(author.fullName);
+    const matches = authorsByName.get(key) ?? [];
+    matches.push(author);
+    authorsByName.set(key, matches);
+  }
 
   return (
     <main className="peas-admin-island peas-authors-admin">
@@ -135,25 +143,31 @@ export function AuthorsAdminPage() {
               <SelectTrigger aria-label="Filter by department"><SelectValue placeholder="All departments" /></SelectTrigger>
               <SelectContent><SelectItem value={ALL}>All departments</SelectItem>{referenceData?.departments.map((department) => <SelectItem value={department.name} key={department.id}>{department.name}</SelectItem>)}</SelectContent>
             </Select>
-            <Select value={affiliationFilter || ALL} onValueChange={(value) => setAffiliationFilter(value === ALL ? "" : value)} disabled={referenceLoading || Boolean(referenceError)}>
+            <Select value={affiliationFilter || ALL} onValueChange={(value) => setAffiliationFilter(value === ALL ? "" : value)} disabled={referenceLoading || Boolean(referenceError) || (!affiliationFilter && !referenceData?.affiliations.length)}>
               <SelectTrigger aria-label="Filter by affiliation"><SelectValue placeholder="All affiliations" /></SelectTrigger>
               <SelectContent><SelectItem value={ALL}>All affiliations</SelectItem>{referenceData?.affiliations.map((affiliation) => <SelectItem value={affiliation.name} key={affiliation.id}>{affiliation.name}</SelectItem>)}</SelectContent>
             </Select>
             {!loading && !error ? <span><Search aria-hidden="true" /> {authors.length} {authors.length === 1 ? "record" : "records"}</span> : null}
-            {incompleteAuthors.length ? <Button variant={attentionOnly ? "default" : "outline"} size="sm" onClick={() => setAttentionOnly((current) => !current)}><AlertTriangle aria-hidden="true" /> {attentionOnly ? "Showing needs attention" : `${incompleteAuthors.length} need attention`}</Button> : null}
+            {incompleteAuthors.length ? <Button variant={attentionOnly ? "default" : "outline"} size="sm" aria-pressed={attentionOnly} onClick={() => setAttentionOnly((current) => !current)}>{attentionOnly ? "Showing incomplete profiles" : `${incompleteAuthors.length} missing directory details`}</Button> : null}
           </section>
-          {incompleteAuthors.length ? <section className="peas-authors-urgent-banner" role="alert"><AlertTriangle aria-hidden="true" /><div><strong>{incompleteAuthors.length} author {incompleteAuthors.length === 1 ? "profile needs" : "profiles need"} urgent attention</strong><p>Complete the missing directory information before relying on these records in public citations.</p></div><Button size="sm" onClick={() => setAttentionOnly(true)}>Review profiles</Button></section> : null}
+          {incompleteAuthors.length ? <section className="peas-authors-urgent-banner" role="status"><div><strong>{incompleteAuthors.length} author {incompleteAuthors.length === 1 ? "profile has" : "profiles have"} no department or affiliation</strong><p>Add a department or affiliation when you have verified directory information.</p></div><Button size="sm" onClick={() => setAttentionOnly(true)}>Review profiles</Button></section> : null}
           {referenceError ? <div className="peas-reference-error" role="alert">Unable to load department and affiliation lists. {referenceError} <Button variant="outline" size="sm" onClick={() => void loadReferences()}>Retry</Button></div> : null}
           {loading ? <PeasLoadingState label="Loading author directory…" /> : error ? <PeasErrorState title="Unable to load authors" message={error} onRetry={() => void load()} /> : visibleAuthors.length ? (
             <div className="peas-author-admin-list">
               {visibleAuthors.map((author) => {
                 const id = String(author.id);
                 const isExpanded = expanded.has(id);
+                const similarAuthors = authorsByName.get(authorNameWithoutCredentialsKey(author.fullName))?.filter((candidate) => candidate.id !== author.id) ?? [];
                 return (
                   <article className="peas-author-admin-card" key={id}>
                     <div className="peas-author-admin-card__summary">
                       <span className="peas-author-admin-avatar"><AuthorImage src={author.profilePicture} name={author.fullName} alt="" /></span>
-                      <div><h2>{author.fullName}{author.profileComplete === false ? <span className="peas-author-incomplete-badge">Needs attention</span> : null}</h2><p>{author.profileComplete === false ? `Missing: ${missingAuthorFields(author).join(", ")}` : [author.department, author.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</p><small>{author.worksCount} linked {author.worksCount === 1 ? "work" : "works"}{author.newsPostsCount ? ` · ${author.newsPostsCount} tagged news ${author.newsPostsCount === 1 ? "post" : "posts"}` : ""}</small></div>
+                      <div>
+                        <h2>{author.fullName}{author.profileComplete === false ? <span className="peas-author-incomplete-badge">Directory details missing</span> : null}</h2>
+                        <p>{[author.department, author.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</p>
+                        <small>{author.worksCount} linked {author.worksCount === 1 ? "work" : "works"}{author.newsPostsCount ? ` · ${author.newsPostsCount} tagged news ${author.newsPostsCount === 1 ? "post" : "posts"}` : ""}</small>
+                        {similarAuthors.length > 0 ? <p>Possible duplicate: {similarAuthors.map((candidate) => candidate.fullName).join(", ")}</p> : null}
+                      </div>
                       <div className="peas-author-admin-card__actions">
                         <Button variant="outline" size="sm" onClick={() => setEditing(author)}><Edit3 aria-hidden="true" /> Edit</Button>
                         <Button variant="ghost" size="sm" aria-expanded={isExpanded} onClick={() => void toggle(author)}>{isExpanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />} Works</Button>
@@ -362,9 +376,10 @@ function mergeCopiedFieldLabels(source: AuthorRecord, target: AuthorRecord) {
 }
 
 function AuthorWorks({ rows, loading }: { rows?: AuthorWorkRecord[]; loading: boolean }) {
-  if (loading || !rows) return <p className="peas-author-works-loading">Loading linked works…</p>;
-  if (!rows.length) return <PeasEmptyState title="No linked works" description="This is an author directory record, but it is not linked to a repository work yet." />;
-  return <div className="peas-author-admin-works">{rows.map((work) => <a href={`/document.html?id=${work.id}`} key={work.id}><BookOpenText aria-hidden="true" /><span><strong>{work.title}</strong><small>{[work.category, formatWorkDate(work.publicationDate)].filter(Boolean).join(" · ")}</small></span></a>)}</div>;
+  if (loading) return <p className="peas-author-works-loading" role="status">Loading linked works…</p>;
+  if (!rows) return <p role="alert">Couldn’t load public works. Close and reopen Works to retry.</p>;
+  if (!rows.length) return <PeasEmptyState title="No public works" description="No published works are available to open from this profile." />;
+  return <div className="peas-author-admin-works">{rows.map((work) => <a href={work.href} key={work.id}><BookOpenText aria-hidden="true" /><span><strong>{work.title}</strong><small>{[work.category, formatWorkDate(work.publicationDate)].filter(Boolean).join(" · ")}</small></span></a>)}</div>;
 }
 
 function ReferenceListHeader({ title, description, onAdd }: { title: string; description: string; onAdd: () => void }) {
@@ -647,7 +662,7 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
               </section>
 
               <div className={`peas-author-completeness${profileComplete ? " is-complete" : ""}`} role="status" aria-live="polite">
-                <div className="peas-author-completeness__heading"><CheckCircle2 aria-hidden="true" /><div><strong>Profile completeness</strong><span>{profileComplete ? "Complete" : "Needs attention"}</span></div></div>
+                <div className="peas-author-completeness__heading"><CheckCircle2 aria-hidden="true" /><div><strong>Profile completeness</strong><span>{profileComplete ? "Complete" : "Directory details missing"}</span></div></div>
                 <ul><li className={organizationComplete ? "is-complete" : ""}><CheckCircle2 aria-hidden="true" />Department or affiliation</li></ul>
                 {!profileComplete ? <p>You can save now and finish these details later. SPUD ID and email are optional.</p> : <p>SPUD ID and email are optional directory details.</p>}
               </div>
@@ -689,8 +704,3 @@ function ReferenceDeleteDialog({ target, onClose, onDeleted }: { target: { kind:
 }
 
 function formatWorkDate(value?: string | null) { if (!value) return ""; const date = new Date(value); return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat("en-PH", { year: "numeric", month: "short" }).format(date); }
-function missingAuthorFields(author: Pick<AuthorRecord, "department" | "affiliation">) {
-  const missing: string[] = [];
-  if (!author.department?.trim() && !author.affiliation?.trim()) missing.push("department or affiliation");
-  return missing;
-}

@@ -62,6 +62,14 @@ export function authorNameKey(value: unknown): string {
   return String(value ?? "").normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("en-US");
 }
 
+/** Use for review suggestions only. A matching name does not establish identity. */
+export function authorNameWithoutCredentialsKey(name: string): string {
+  const [base, ...suffixes] = name.split(",");
+  return suffixes.length && suffixes.every((suffix) =>
+    Object.prototype.hasOwnProperty.call(CREDENTIALS, suffix.trim().replace(/\./gu, "").toLowerCase())
+  ) ? authorNameKey(base) : authorNameKey(name);
+}
+
 function smartCaseWord(word: string, isFirstWord: boolean): string {
   const match = word.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}][\p{L}\p{N}'’.-]*?)([^\p{L}\p{N}]*)$/u);
   if (!match) return word;

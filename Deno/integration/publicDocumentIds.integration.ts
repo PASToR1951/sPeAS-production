@@ -341,5 +341,34 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       assertEquals(publicAuthor.biography, "Public bio");
       assertEquals(publicAuthor.email, undefined);
     });
+
+    await t.step("public search shows matching papers once and keeps direct issue discovery", async () => {
+      const { rows: [keyword] } = await client.queryObject<{ id: number }>(`
+        INSERT INTO keywords (term, normalized_term)
+        VALUES ('By-Term Scheme', 'by-term scheme') RETURNING id
+      `);
+      await client.queryObject("INSERT INTO document_keywords (document_id, keyword_id) VALUES (11, $1), (12, $1)", [keyword.id]);
+
+      for (const filter of [`keyword=${keyword.id}`, "keyword=By-Term+Scheme", "search=By-Term+Scheme&contextual_search=true"]) {
+        const { body } = await request(`/api/documents?${filter}&size=1`);
+        assertEquals([body.totalCount, body.paperCount, body.issueCount, body.totalPages], [1, 1, 0, 1]);
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [paper(11)]);
+        assertEquals(body.documents[0].parent_issue.id, compiled(8));
+      }
+
+      for (const filter of ["category=CONFLUENCE", `search=${encodeURIComponent("CONFLUENCE Vol. 1 (2024-2025)")}`]) {
+        const { body } = await request(`/api/documents?${filter}`);
+        assertEquals([body.totalCount, body.paperCount, body.issueCount], [1, 0, 1], filter);
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [compiled(8)]);
+      }
+
+      await client.queryObject("UPDATE documents SET is_public = TRUE WHERE id = 12");
+      for (const page of [1, 2]) {
+        const { body } = await request(`/api/documents?keyword=${keyword.id}&size=1&page=${page}`);
+        assertEquals([body.totalCount, body.paperCount, body.issueCount, body.totalPages], [2, 2, 0, 2]);
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [paper(10 + page)]);
+        assertEquals(body.documents[0].parent_issue.id, compiled(8));
+      }
+    });
   } finally { await pool.end(); }
 });

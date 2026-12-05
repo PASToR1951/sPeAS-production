@@ -56,14 +56,15 @@ test("the author directory announces loading and identifies author creation", as
   await expect(dialog.getByRole("alert")).toContainText("Enter the author’s publication display name.");
 });
 
-test("incomplete author records are surfaced as urgent attention", async ({ page }) => {
+test("authors with missing directory details get an informational reminder", async ({ page }) => {
   await page.route("**/api/authors/all*", (route) => route.fulfill({ json: { count: 2, authors: [
     { id: "author-complete", full_name: "Complete Author", profile_complete: true, worksCount: 0 },
     { id: "author-incomplete", full_name: "Incomplete Author", profile_complete: false, worksCount: 0 },
   ] } }));
   await page.goto("/admin/Components/author-list.html");
-  await expect(page.getByRole("alert")).toContainText("1 author profile needs urgent attention");
-  await expect(page.getByText("Needs attention", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "1 author profile has no department or affiliation" })).toBeVisible();
+  await expect(page.getByText("Directory details missing", { exact: true })).toBeVisible();
+  await expect(page.getByText(/urgent attention|public citations/)).toHaveCount(0);
   await page.getByRole("button", { name: "Review profiles" }).click();
   await expect(page.locator(".peas-author-admin-card").filter({ hasText: "Incomplete Author" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Complete Author", exact: true })).toHaveCount(0);
@@ -80,10 +81,31 @@ test("incomplete author profiles remain saveable with completion guidance", asyn
   await page.goto("/admin/Components/author-list.html");
   await openAuthorEditor(page);
   const dialog = page.locator('[role="dialog"]');
-  await expect(dialog).toContainText("Needs attention");
+  await expect(dialog).toContainText("Directory details missing");
   await expect(dialog).toContainText("You can save now and finish these details later.");
   await dialog.getByRole("button", { name: "Save author" }).click();
   await expect.poll(() => submitted).toMatchObject({ full_name: "Incomplete Author", department: null, affiliation: null, spud_id: "", email: "" });
+});
+
+test("author works use public record URLs and credential variants are flagged without merging", async ({ page }) => {
+  const publicId = "f7939a3b-f1c2-4e25-be3d-34fb366b8142";
+  await page.route("**/api/authors/all*", (route) => route.fulfill({ json: { count: 2, authors: [
+    { id: "noay", full_name: "Erven Noay", worksCount: 0 },
+    { id: "noay-ma", full_name: "Erven Noay, MA", worksCount: 2 },
+  ] } }));
+  await page.route("**/api/authors/noay-ma/works", (route) => route.fulfill({ json: { works: [
+    { id: 15, publicId, title: "PaulSync Effectiveness", category: "Thesis" },
+    { id: 36, title: "By-term Subject Loading", category: "Confluence" },
+  ] } }));
+  await page.route("**/pages/guest-single.html?*", (route) => route.fulfill({ body: "Public work" }));
+  await page.goto("/admin/Components/author-list.html");
+  const author = page.locator(".peas-author-admin-card").filter({ has: page.getByRole("heading", { name: "Erven Noay, MA", exact: true }) });
+  await expect(author.getByText("Possible duplicate: Erven Noay", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 records", { exact: true })).toBeVisible();
+  await author.getByRole("button", { name: "Works" }).click();
+  await expect(author.getByRole("link", { name: /By-term Subject Loading/ })).toHaveAttribute("href", "/pages/guest-single.html?id=36");
+  await author.getByRole("link", { name: /PaulSync Effectiveness/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/pages/guest-single\\.html\\?id=${publicId}$`));
 });
 
 test("optional SPUD ID and email do not mark an organization-backed profile incomplete", async ({ page }) => {

@@ -61,6 +61,7 @@ export interface AdminDocumentAuthorsResponse {
 
 export interface PublicAuthorWork {
   id: number;
+  publicId?: string;
   title: string;
   year: string;
   category: string;
@@ -232,6 +233,7 @@ export interface AuthorReferenceData {
 
 export interface AuthorWorkRecord {
   id: number;
+  href: string;
   title: string;
   category?: string | null;
   publicationDate?: string | null;

@@ -744,13 +744,14 @@ router.get("/api/authors/:authorId/works", async (ctx) => {
   try {
     const publicDocuments = await client.queryObject<{
       id: number;
+      public_id: string;
       title: string;
       document_type: string | null;
       publication_date: Date | string | null;
       start_year: number | null;
       end_year: number | null;
     }>(`
-      SELECT d.id, d.title, d.document_type::text, d.publication_date,
+      SELECT d.id, d.public_id, d.title, d.document_type::text, d.publication_date,
              d.start_year, d.end_year
       FROM document_authors da
       JOIN documents d
@@ -762,7 +763,7 @@ router.get("/api/authors/:authorId/works", async (ctx) => {
         ON parent.id = d.compiled_parent_id
        AND parent.deleted_at IS NULL
       WHERE da.author_id = $1::uuid
-        AND (d.compiled_parent_id IS NULL OR parent.review_status = 'approved')
+        AND (d.compiled_parent_id IS NULL OR (parent.review_status = 'approved' AND NOT parent.contents_needs_resolution))
       ORDER BY d.publication_date DESC NULLS LAST, d.start_year DESC NULLS LAST, d.title
     `, [authorId]);
 
@@ -805,7 +806,8 @@ router.get("/api/authors/:authorId/works", async (ctx) => {
             : 'N/A',
           researchAgendas: classification.researchAgendas,
           keywords: classification.keywords,
-          url: `/document/${doc.id}`,
+          publicId: doc.public_id,
+          url: `/pages/guest-single.html?id=${encodeURIComponent(doc.public_id || String(doc.id))}`,
         });
     }
 
