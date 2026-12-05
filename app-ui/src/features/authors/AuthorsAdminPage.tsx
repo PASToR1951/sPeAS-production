@@ -326,7 +326,7 @@ function AuthorMergeDialog({ source, onClose, onMerged }: { source: AuthorRecord
           {source ? <AuthorMergeSummary label="Duplicate to remove" author={source} /> : null}
           <section className="peas-author-merge-picker" aria-labelledby="author-merge-target-heading">
             <div><h3 id="author-merge-target-heading">Choose the profile to keep</h3><p>Search the complete author directory, including names hidden by the current page filters.</p></div>
-            <PeasSearchInput disabled={busy} value={search} placeholder="Search author name, department, or affiliation…" aria-label="Search merge target" onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
+            <PeasSearchInput disabled={busy} value={search} placeholder="Search authors" aria-label="Search merge target" onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
             <div className="peas-author-merge-candidates" role="listbox" aria-label="Author profiles available to keep">
               {loading ? <p role="status">Loading authors…</p> : error ? <p role="alert">{error}</p> : candidates.length ? candidates.map((candidate) => (
                 <button type="button" role="option" aria-selected={String(target?.id) === String(candidate.id)} className={String(target?.id) === String(candidate.id) ? "is-selected" : ""} disabled={busy} key={String(candidate.id)} onClick={() => setTarget(candidate)}>

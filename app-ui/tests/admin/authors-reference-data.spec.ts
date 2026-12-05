@@ -444,24 +444,49 @@ test("author deletion and merge endpoints reject unauthenticated access", async 
   expect(mergeResponse.status()).toBe(401);
 });
 
-test("author merge dialog remains accessible on a mobile viewport", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.route("**/api/authors/all*", (route) => route.fulfill({ json: { count: 2, authors: [
-    { id: "author-1", full_name: "Anna Author", profile_complete: true, worksCount: 0, newsPostsCount: 0 },
-    { id: "author-2", full_name: "Ana Author", profile_complete: true, worksCount: 1, newsPostsCount: 0 },
-  ] } }));
-  await page.goto("/admin/Components/author-list.html");
-  await page.getByRole("button", { name: "More actions for Anna Author" }).click();
-  await page.getByRole("menuitem", { name: "Merge duplicate" }).click();
-  const dialog = page.getByRole("dialog", { name: "Merge duplicate author" });
-  await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
-  const metrics = await dialog.evaluate((element) => {
-    const rect = element.getBoundingClientRect();
-    return { width: rect.width, viewportWidth: window.innerWidth, scrollWidth: document.documentElement.scrollWidth };
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 640 }]) {
+  test(`author merge dialog keeps profile names and actions readable at ${viewport.width}px`, async ({ page }, testInfo) => {
+    const source = "Erven Noay";
+    const target = "Erven Nicolás de la Cruz Noay, Master of Arts";
+    await page.setViewportSize(viewport);
+    await page.route("**/api/authors/all*", (route) => route.fulfill({ json: { count: 2, authors: [
+      { id: "author-1", full_name: source, profile_complete: true, worksCount: 0, newsPostsCount: 0 },
+      { id: "author-2", full_name: target, profile_complete: true, worksCount: 2, newsPostsCount: 0 },
+    ] } }));
+    await page.goto("/admin/Components/author-list.html");
+    await page.getByRole("button", { name: `More actions for ${source}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Merge duplicate" }).click();
+    const dialog = page.getByRole("dialog", { name: "Merge duplicate author" });
+    const option = dialog.getByRole("option", { name: new RegExp(target) });
+    await expect(option).toBeVisible();
+    await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
+    const sizes = await dialog.locator(".peas-author-initials").evaluateAll(elements =>
+      elements.map(element => ({ width: element.clientWidth, height: element.clientHeight })));
+    expect(sizes).toEqual([{ width: 40, height: 40 }, { width: 40, height: 40 }]);
+    const body = dialog.locator(".peas-author-merge-dialog__body");
+    for (const name of [body.getByText(source, { exact: true }), option.getByText(target, { exact: true })]) {
+      await expect(name).toBeVisible();
+      const fits = await name.evaluate(element => element.scrollWidth <= element.clientWidth + 1);
+      expect(fits).toBe(true);
+    }
+    await option.click();
+    await expect(dialog.getByText("Surviving profile", { exact: true })).toBeVisible();
+    const warning = dialog.getByText(/This cannot be undone/);
+    await warning.scrollIntoViewIfNeeded();
+    await expect(warning).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("button", { name: `Merge into ${target}`, exact: true })).toBeInViewport({ ratio: 1 });
+    const metrics = await dialog.evaluate(element => ({
+      viewport: innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      dialogOverflows: element.scrollWidth > element.clientWidth + 1,
+    }));
+    expect(metrics.documentWidth).toBeLessThanOrEqual(metrics.viewport);
+    expect(metrics.dialogOverflows).toBe(false);
+    await page.addScriptTag({ content: axeSource });
+    const violations = await page.evaluate(async () => (await (window as any).axe.run(document.querySelector('[role="dialog"]'))).violations.filter((item: any) => item.impact === "serious" || item.impact === "critical"));
+    expect(violations).toEqual([]);
+    await page.screenshot({ path: testInfo.outputPath("author-merge-dialog.png") });
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).toBeHidden();
   });
-  expect(metrics.width).toBeLessThanOrEqual(metrics.viewportWidth);
-  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.viewportWidth);
-  await page.addScriptTag({ content: axeSource });
-  const violations = await page.evaluate(async () => (await (window as any).axe.run(document.querySelector('[role="dialog"]'))).violations.filter((item: any) => item.impact === "serious" || item.impact === "critical"));
-  expect(violations).toEqual([]);
-});
+}
