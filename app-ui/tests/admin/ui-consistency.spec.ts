@@ -94,6 +94,9 @@ test("research agenda lives in Edit Pages and keeps mobile actions contained", a
   await expect(page.getByRole("heading", { name: "Classification Management" })).toBeVisible();
   await expect(page.getByText("public documents missing required classification")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Topics", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Keywords", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Keywords", exact: true })).toBeHidden();
+  await page.getByRole("tab", { name: "Keywords", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Keywords", exact: true })).toBeVisible();
   await expect(page.getByLabel("New agenda name")).toHaveCount(0);
   expect(agendaRequests).toBe(0);
@@ -132,6 +135,64 @@ test("research agenda lives in Edit Pages and keeps mobile actions contained", a
   await expect(page.locator(".peas-admin-sidebar")).not.toHaveClass(/is-mobile-open/);
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(page.getByRole("navigation", { name: "Workspace", exact: true }).getByRole("link")).toHaveText(ADMIN_LINKS);
+});
+
+test("classification tabs isolate each workflow and preserve the migration review link", async ({ page }) => {
+  const path = "/admin/Components/classification-management.html";
+  const keywords = Array.from({ length: 9 }, (_, index) => ({ id: index + 1, term: `Keyword ${index + 1}`, documentCount: 2 }));
+  await page.route("**/api/admin/topics?*", (route) => route.fulfill({ json: [
+    { id: 2, name: "Health", status: "approved" },
+    { id: 3, name: "Retired example", status: "retired" },
+  ] }));
+  await page.route("**/api/admin/keywords", (route) => route.fulfill({ json: keywords }));
+  await page.route("**/api/admin/keywords/9", (route) => {
+    const keyword = keywords[8];
+    keyword.term = route.request().postDataJSON().term;
+    return route.fulfill({ json: keyword });
+  });
+  await page.route("**/api/admin/classification/summary", (route) => route.fulfill({ json: { missingDocuments: 0, pendingMigration: 1 } }));
+  await page.route("**/api/admin/classification/migration-review?*", (route) => route.fulfill({ json: [
+    { document_id: 8, legacy_research_agenda_id: 3, legacy_value: "Public Health", suggested_type: "topic", status: "pending" },
+  ] }));
+
+  await page.goto(`${path}?topicStatus=retired`);
+  const topicsTab = page.getByRole("tab", { name: "Topics", exact: true });
+  await expect(topicsTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Retired example")).toBeVisible();
+  await expect(page.getByText("Health", { exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Active", exact: true }).click();
+  await expect(page.getByText("Health", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retired", exact: true }).click();
+
+  await topicsTab.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Keywords" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const keywordPanel = page.getByRole("tabpanel", { name: "Keywords" });
+  await expect(keywordPanel.getByRole("button", { name: /^Edit / })).toHaveCount(8);
+  await expect(page.getByRole("heading", { name: "Topics", exact: true })).toBeHidden();
+  await keywordPanel.getByRole("button", { name: "Next" }).click();
+  await expect(keywordPanel.getByRole("button", { name: "Edit Keyword 9" })).toBeVisible();
+  await keywordPanel.getByRole("searchbox", { name: "Search keywords" }).fill("keyword");
+  await expect(keywordPanel.getByRole("button", { name: "Edit Keyword 1", exact: true })).toBeVisible();
+  await keywordPanel.getByRole("searchbox", { name: "Search keywords" }).fill("Keyword 9");
+  await keywordPanel.getByRole("button", { name: "Edit Keyword 9" }).click();
+  const editor = page.getByRole("dialog", { name: "Edit keyword everywhere" });
+  await editor.getByRole("textbox", { name: "Keyword" }).fill("Keyword 9 renamed");
+  await editor.getByRole("button", { name: "Save everywhere" }).click();
+  await expect(keywordPanel.getByRole("button", { name: "Edit Keyword 9 renamed" })).toBeVisible();
+
+  await page.getByRole("tab", { name: /Migration review/ }).click();
+  await expect(page).toHaveURL(/#migration-review$/);
+  await expect(page.getByRole("heading", { name: "Legacy migration review" })).toBeVisible();
+  const target = page.getByRole("combobox", { name: "Migration target for Public Health" });
+  await expect(target.getByRole("option", { name: "Health", exact: true })).toHaveCount(1);
+  await expect(target.getByRole("option", { name: "Retired example" })).toHaveCount(0);
+  await page.goBack();
+  await expect(keywordPanel.getByRole("searchbox")).toHaveValue("Keyword 9");
+  await page.goto(`${path}#migration-review`);
+  await expect(page.getByRole("tab", { name: /Migration review/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Public Health", { exact: true })).toBeVisible();
 });
 
 test("admin shell uses solid surfaces and a keyboard-accessible Settings accordion", async ({ page }) => {
