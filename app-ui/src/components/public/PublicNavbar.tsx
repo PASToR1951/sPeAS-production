@@ -115,9 +115,7 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
           {repositoryLink.label}
         </a>
         {authenticated ? (
-          <>
-            <AccountMenu userImage={userImage} userName={userName} roleLabel={roleLabel} workspacePath={workspacePath} workspaceLabel={workspaceLabel} onLogout={handleLogout} />
-          </>
+          <AccountMenu userImage={userImage} userName={userName} roleLabel={roleLabel} workspacePath={workspacePath} workspaceLabel={workspaceLabel} onLogout={handleLogout} />
         ) : null}
       </div>
 
@@ -217,11 +215,10 @@ function AccountMenu({ userImage, userName, roleLabel, workspacePath, workspaceL
   workspaceLabel: string;
   onLogout: () => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
   const initials = getInitials(userName);
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button className="peas-public-account-trigger" type="button" aria-label={`Open account menu for ${userName}`}>
           <AccountAvatar image={userImage} initials={initials} />
@@ -230,27 +227,24 @@ function AccountMenu({ userImage, userName, roleLabel, workspacePath, workspaceL
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="peas-public-account-menu" align="end" sideOffset={10} collisionPadding={12}>
-        <div className="peas-public-account-surface">
-          <div className="peas-public-account-surface__body">
-            <div className="peas-public-account-menu__content">
-              <div className="peas-public-account-menu__identity">
-                <AccountAvatar image={userImage} initials={initials} large />
-                <div>
-                  <strong>{userName}</strong>
-                  <small>{roleLabel}</small>
-                </div>
-              </div>
-              <div className="peas-public-account-menu__items">
-                <DropdownMenuItem asChild><a href={workspacePath}><LayoutDashboard aria-hidden="true" /><span>{workspaceLabel}</span></a></DropdownMenuItem>
-              </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="peas-public-account-menu__logout" onSelect={() => void onLogout()}>
-                <LogOut aria-hidden="true" />
-                <span>Logout</span>
-              </DropdownMenuItem>
-            </div>
+        <div className="peas-public-account-menu__identity">
+          <AccountAvatar image={userImage} initials={initials} large />
+          <div>
+            <strong>{userName}</strong>
+            <small>{roleLabel}</small>
           </div>
         </div>
+        <DropdownMenuItem asChild>
+          <a href={workspacePath}>
+            <LayoutDashboard aria-hidden="true" />
+            <span>{workspaceLabel}</span>
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem destructive onSelect={() => void onLogout()}>
+          <LogOut aria-hidden="true" />
+          <span>Logout</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

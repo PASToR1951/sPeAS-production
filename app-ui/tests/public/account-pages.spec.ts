@@ -193,59 +193,54 @@ test("regular users do not receive the admin dashboard shortcut", async ({ page 
 test("admin dashboard remains available from the mobile account menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockSignedIn(page);
-  await page.route("**/api/user/library**", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({ success: true, items: [], documents: [], count: 0, totalCount: 0, totalPages: 0, currentPage: 1, filters: { availableCategories: [] } }),
-  }));
 
-  await page.goto("/pages/SavedDocument.html");
+  await page.goto("/faq.html");
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("link", { name: "Dashboard" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/admin/dashboard.html");
-  await expect(page.locator(".peas-public-account-fluid")).toHaveCount(0);
+  const dashboard = page.getByRole("link", { name: "Administrator dashboard" });
+  await expect(dashboard).toBeVisible();
+  await expect(dashboard).toHaveAttribute("href", "/admin/dashboard.html");
 });
 
-test("account menu keeps the GlassSurface fallback accessible with reduced motion", async ({ page }) => {
+test("account menu shows the full identity and supports keyboard navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await mockSignedIn(page);
-  await page.route("**/api/user/library**", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({ success: true, items: [], documents: [], count: 0, totalCount: 0, totalPages: 0, currentPage: 1, filters: { availableCategories: [] } }),
-  }));
+  const name = "Alexandria Maximilian Researcher With A Very Long Display Name";
+  await mockSignedIn(page, "admin", { name });
 
-  await page.goto("/pages/SavedDocument.html");
-  if ((page.viewportSize()?.width ?? 0) <= 1120) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.locator(".peas-public-account-fluid")).toHaveCount(0);
-    return;
-  }
-  await page.getByRole("button", { name: "Open account menu for Admin M User" }).click();
-  await expect(page.locator(".peas-public-account-surface")).toBeVisible();
-  await expect(page.locator(".peas-public-account-fluid")).toHaveCount(0);
-  await expect(page.getByRole("menu").getByRole("menuitem", { name: "Profile" })).toBeVisible();
+  await page.goto("/faq.html");
+  const trigger = page.getByRole("button", { name: `Open account menu for ${name}` });
+  await trigger.press("ArrowDown");
+  const menu = page.getByRole("menu");
+  const identity = menu.getByText(name, { exact: true });
+  await expect(identity).toBeVisible();
+  expect(await identity.evaluate((element) => {
+    const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+    return element.scrollWidth <= element.clientWidth && element.clientHeight > lineHeight;
+  })).toBe(true);
+  await expect(menu.getByText("Administrator", { exact: true })).toBeVisible();
+  const dashboard = menu.getByRole("menuitem", { name: "Administrator dashboard" });
+  await expect(dashboard).toHaveAttribute("href", "/admin/dashboard.html");
+  await expect(dashboard).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Logout" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
 
 test("account menu has no serious or critical accessibility violations", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await mockSignedIn(page);
-  await page.route("**/api/user/library**", (route) => route.fulfill({
-    status: 200,
-    contentType: "application/json",
-    body: JSON.stringify({ success: true, items: [], documents: [], count: 0, totalCount: 0, totalPages: 0, currentPage: 1, filters: { availableCategories: [] } }),
-  }));
 
-  await page.goto("/pages/SavedDocument.html");
-  if ((page.viewportSize()?.width ?? 0) <= 1120) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    await expect(page.getByRole("banner").getByRole("link", { name: "Profile" })).toBeVisible();
-    return;
-  }
+  await page.goto("/faq.html");
   await page.getByRole("button", { name: "Open account menu for Admin M User" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
   await page.addScriptTag({ content: axeSource });
-  const results = await page.evaluate(async () => {
-    const axe = (window as Window & { axe?: { run: (context?: Element) => Promise<{ violations: Array<{ impact?: string | null }> }> } }).axe;
-    return axe ? axe.run(document.querySelector('[role="menu"]') ?? document.body) : { violations: [] };
+  const results = await menu.evaluate(async (element) => {
+    const axe = (window as Window & { axe?: { run: (context: Element) => Promise<{ violations: Array<{ impact?: string | null }> }> } }).axe;
+    if (!axe) throw new Error("axe-core did not load");
+    return axe.run(element);
   });
   expect(results.violations.filter((violation) => violation.impact === "serious" || violation.impact === "critical")).toEqual([]);
 });
@@ -299,10 +294,12 @@ test("account menu logout invokes the existing sign-out flow", async ({ page }) 
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ success: true }) });
   });
 
-  await page.goto("/index.html");
+  await page.goto("/faq.html");
+  const mobileNavigation = page.getByRole("button", { name: "Open navigation" });
+  await expect(page.getByRole("banner")).toBeVisible();
   const navigation = page.waitForURL(/\/index\.html\?logout=true&t=/);
-  if ((page.viewportSize()?.width ?? 0) <= 1120) {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+  if (await mobileNavigation.isVisible()) {
+    await mobileNavigation.click();
     await page.getByRole("button", { name: "Logout" }).click();
   } else {
     await page.getByRole("button", { name: "Open account menu for Admin M User" }).click();
