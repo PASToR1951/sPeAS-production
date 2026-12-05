@@ -432,6 +432,18 @@ export const DEFAULT_EXPERIENCE_CONTACT_CTA = {
   href: "/contact.html",
 };
 
+const FAQ_ACCOUNT_ANSWER = {
+  id: "browse-without-signing-in",
+  previous: "Yes. Visitors can search and browse approved public records, view public author profiles, and download available PDFs without signing in or providing personal information. Sign-in is reserved for explicitly provisioned PeAS administrators.",
+  current: "Yes. Visitors can search and browse approved public records, view public author profiles, and download available PDFs without signing in or providing personal information. Sign-in is reserved for authorized PeAS staff and administrators.",
+};
+
+const FAQ_SUBMISSION_ANSWER = {
+  id: "who-can-upload",
+  previous: "Public visitors cannot upload through PeAS. Authorized administrators upload documents, review them before publication, manage Department News, and maintain repository settings. Use the Contact page to ask the Office of Research & Publications about submitting research.",
+  current: "Repository Assistants prepare and submit papers and journal issues for review. Administrators assign each submission to a Manuscript Reviewer. The assigned reviewer or an administrator can publish the submission after review. Administrators also publish Department News. Visitors can use the Contact page to ask the Office of Research & Publications about submitting research.",
+};
+
 export const defaultExperienceConfig: ExperienceConfig = {
   schemaVersion: EXPERIENCE_SCHEMA_VERSION,
   title: "PeAS Experience",
@@ -597,9 +609,9 @@ export const defaultExperienceConfig: ExperienceConfig = {
                       answer: "PeAS is the Paulinian electronic Archiving System, the digital repository of St. Paul University Dumaguete's Office of Research & Publications. It catalogs approved theses, dissertations, Confluence volumes, and Synergy collections, together with available abstracts, authors, classifications, and publication details. Department News is published separately.",
                     },
                     {
-                      id: "browse-without-signing-in",
+                      id: FAQ_ACCOUNT_ANSWER.id,
                       question: "Can I use PeAS without an account?",
-                      answer: "Yes. Visitors can search and browse approved public records, view public author profiles, and download available PDFs without signing in or providing personal information. Sign-in is reserved for explicitly provisioned PeAS administrators.",
+                      answer: FAQ_ACCOUNT_ANSWER.current,
                     },
                   ],
                 },
@@ -640,9 +652,9 @@ export const defaultExperienceConfig: ExperienceConfig = {
                   label: "Submissions and support",
                   items: [
                     {
-                      id: "who-can-upload",
+                      id: FAQ_SUBMISSION_ANSWER.id,
                       question: "Who can submit or publish content?",
-                      answer: "Public visitors cannot upload through PeAS. Authorized administrators upload documents, review them before publication, manage Department News, and maintain repository settings. Use the Contact page to ask the Office of Research & Publications about submitting research.",
+                      answer: FAQ_SUBMISSION_ANSWER.current,
                     },
                     {
                       id: "contact-office",
@@ -1097,8 +1109,16 @@ function migrateBlockProps(type: string, defaults: Record<string, unknown>, sour
       contactHref: "/contact.html",
     };
     const parsed = FaqBlockPropsSchema.safeParse(candidate);
-    if (parsed.success) return parsed.data;
-    throw new Error("FAQ content contains invalid, duplicate, or non-plain-text fields");
+    if (!parsed.success) throw new Error("FAQ content contains invalid, duplicate, or non-plain-text fields");
+    for (const category of parsed.data.categories) {
+      for (const item of category.items) {
+        const replacement = [FAQ_ACCOUNT_ANSWER, FAQ_SUBMISSION_ANSWER].find(
+          (entry) => entry.id === item.id && entry.previous === item.answer,
+        );
+        if (replacement) item.answer = replacement.current;
+      }
+    }
+    return parsed.data;
   }
 
   for (const field of ["imageUrl", "backgroundImageUrl", "graphicLogoUrl", "logoUrl"]) {

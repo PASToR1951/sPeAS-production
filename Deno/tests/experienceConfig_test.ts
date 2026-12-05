@@ -560,6 +560,32 @@ Deno.test("v6 FAQ content round-trips without reapplying migrations", () => {
   assertEquals(migrated, input);
 });
 
+Deno.test("saved FAQ entries refresh outdated staff guidance and preserve custom copy", () => {
+  const input = structuredClone(defaultExperienceConfig);
+  const block = input.pages.faq.data.content[0];
+  const faq = FaqBlockPropsSchema.parse(block.props);
+  const items = faq.categories.flatMap((category) => category.items);
+  const account = items.find((item) => item.id === "browse-without-signing-in")!;
+  const submission = items.find((item) => item.id === "who-can-upload")!;
+  account.question = "Do visitors need an account?";
+  account.answer = "Yes. Visitors can search and browse approved public records, view public author profiles, and download available PDFs without signing in or providing personal information. Sign-in is reserved for explicitly provisioned PeAS administrators.";
+  submission.answer = "Public visitors cannot upload through PeAS. Authorized administrators upload documents, review them before publication, manage Department News, and maintain repository settings. Use the Contact page to ask the Office of Research & Publications about submitting research.";
+  block.props = faq;
+
+  const readItems = () => FaqBlockPropsSchema.parse(parseExperienceConfig(input).pages.faq.data.content[0].props)
+    .categories.flatMap((category) => category.items);
+  const refreshed = readItems();
+  const refreshedAccount = refreshed.find((item) => item.id === account.id)!;
+  const refreshedSubmission = refreshed.find((item) => item.id === submission.id)!;
+  assertEquals(refreshedAccount.question, account.question);
+  assert(refreshedAccount.answer.includes("authorized PeAS staff and administrators"));
+  assert(refreshedSubmission.answer.includes("Repository Assistants"));
+  assert(refreshedSubmission.answer.includes("Manuscript Reviewer"));
+
+  submission.answer = "Contact the research office about your manuscript.";
+  assertEquals(readItems().find((item) => item.id === submission.id)?.answer, submission.answer);
+});
+
 Deno.test("FAQ schema rejects duplicate questions and HTML answers", () => {
   const faq = structuredClone(defaultExperienceConfig.pages.faq.data.content[0].props) as any;
   faq.categories[1].items[0].question = faq.categories[0].items[0].question;

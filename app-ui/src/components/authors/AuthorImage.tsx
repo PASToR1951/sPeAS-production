@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 interface AuthorImageProps {
   src?: unknown;
   name?: unknown;
   alt?: string;
   className?: string;
+  fallback?: ReactNode;
 }
 
-export function AuthorImage({ src, name, alt = "", className }: AuthorImageProps) {
+export function AuthorImage({ src, name, alt = "", className, fallback }: AuthorImageProps) {
   const [imageSource, setImageSource] = useState(() => normalizeAuthorImage(src));
   const [imageFailed, setImageFailed] = useState(() => !normalizeAuthorImage(src));
 
@@ -17,15 +18,14 @@ export function AuthorImage({ src, name, alt = "", className }: AuthorImageProps
     setImageFailed(!normalized);
   }, [src]);
 
-  const initials = getInitials(name);
   if (imageFailed || !imageSource) {
-    return (
+    return fallback ?? (
       <span
         className={`peas-author-initials${className ? ` ${className}` : ""}`}
         role={alt ? "img" : undefined}
         aria-label={alt || undefined}
       >
-        {initials}
+        {getInitials(name)}
       </span>
     );
   }

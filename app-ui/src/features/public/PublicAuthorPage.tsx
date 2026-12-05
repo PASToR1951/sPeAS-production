@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BookOpen, CalendarDays, Layers3, UsersRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, Layers3, UserRound, UsersRound } from "lucide-react";
 import { AuthorImage } from "../../components/authors/AuthorImage";
 import { PublicErrorPage, PublicPageShell } from "../../components/public/PublicPageShell";
 import { ApiError } from "../../lib/api/http";
@@ -82,7 +82,13 @@ function AuthorProfileContent({ profile }: { profile: PublicAuthorProfile }) {
 
   return <>
     <header className="peas-author-profile-hero">
-      <div className="peas-author-avatar"><AuthorImage src={profile.author.profilePicture} name={profile.author.fullName} alt={`${profile.author.fullName} profile`} /></div>
+      <div className="peas-author-avatar">
+        <AuthorImage
+          src={profile.author.profilePicture}
+          alt={`${profile.author.fullName} profile`}
+          fallback={<span className="peas-author-avatar-placeholder" aria-hidden="true"><UserRound strokeWidth={1.5} /></span>}
+        />
+      </div>
       <div>
         <h1>{profile.author.fullName}</h1>
         <dl className="peas-author-profile-meta">
