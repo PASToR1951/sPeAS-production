@@ -8,7 +8,7 @@ import {
     handleDeleteDocument,
     handleHardDeleteDocument
 } from "../api/document.ts";
-import { DocumentModel } from "../models/documentModel.ts";
+import { type Document, DocumentModel } from "../models/documentModel.ts";
 import { getSessionFromHeaders } from "../utils/sessionUtils.ts";
 import { isAuthenticated, isAdmin, requireCapability } from "../middleware/authMiddleware.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
@@ -237,9 +237,10 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
 
         // Get document authors from the document_authors relationship table
         let authorText = "";
+        let authorNames: string[] = [];
         try {
             // Query to fetch authors for this document
-            const authorsResult = await client.queryObject(
+            const authorsResult = await client.queryObject<{ full_name: string }>(
                 `SELECT a.full_name 
                  FROM authors a
                  JOIN document_authors da ON a.id = da.author_id
@@ -250,9 +251,8 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
             
             if (authorsResult.rows.length > 0) {
                 // Format authors as a comma-separated string
-                authorText = authorsResult.rows
-                    .map((row: any) => row.full_name)
-                    .join(", ");
+                authorNames = authorsResult.rows.map((row) => row.full_name);
+                authorText = authorNames.join(", ");
             } else {
                 // Fallback to document.author field if available
                 authorText = document.author || "Unknown Author";
@@ -267,7 +267,7 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
         // Handle publication year - extract from publication_date if available
         let publicationYear = "";
         if (document.publication_date) {
-            publicationYear = new Date(document.publication_date).getFullYear().toString();
+            publicationYear = new Date(document.publication_date).getUTCFullYear().toString();
         } else if (document.publication_year) {
             publicationYear = document.publication_year;
         }
@@ -278,8 +278,12 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
             id: number;
             title: string;
             author: string;
+            author_names: string[];
             abstract: string;
             publication_year: string;
+            publication_date: Document["publication_date"] | null;
+            publication_date_precision: Document["publication_date_precision"];
+            document_type: Document["document_type"];
             keywords: string[];
             category: string;
             volume: string;
@@ -307,8 +311,12 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
                 public_id: document.public_id,
                 title: document.title || "Untitled Document",
                 author: authorText,
+                author_names: authorNames,
                 abstract: document.abstract || "",
                 publication_year: publicationYear,
+                publication_date: document.publication_date ?? null,
+                publication_date_precision: document.publication_date_precision ?? "legacy",
+                document_type: document.document_type,
                 classification,
                 topics: classification.topics,
                 keywords: classification.keywords.map((keyword) => keyword.name),
@@ -524,9 +532,10 @@ const getPublicDocumentById = async (ctx: RouterContext<any, any, any>) => {
 
         // Get document authors from the document_authors relationship table
         let authorText = "";
+        let authorNames: string[] = [];
         try {
             // Query to fetch authors for this document
-            const authorsResult = await client.queryObject(
+            const authorsResult = await client.queryObject<{ full_name: string }>(
                 `SELECT a.full_name 
                  FROM authors a
                  JOIN document_authors da ON a.id = da.author_id
@@ -537,9 +546,8 @@ const getPublicDocumentById = async (ctx: RouterContext<any, any, any>) => {
             
             if (authorsResult.rows.length > 0) {
                 // Format authors as a comma-separated string
-                authorText = authorsResult.rows
-                    .map((row: any) => row.full_name)
-                    .join(", ");
+                authorNames = authorsResult.rows.map((row) => row.full_name);
+                authorText = authorNames.join(", ");
             } else {
                 // Fallback to document.author field if available
                 authorText = document.author || "Unknown Author";
@@ -552,7 +560,7 @@ const getPublicDocumentById = async (ctx: RouterContext<any, any, any>) => {
         // Handle publication year - extract from publication_date if available
         let publicationYear = "";
         if (document.publication_date) {
-            publicationYear = new Date(document.publication_date).getFullYear().toString();
+            publicationYear = new Date(document.publication_date).getUTCFullYear().toString();
         } else if (document.publication_year) {
             publicationYear = document.publication_year;
         }
@@ -569,8 +577,12 @@ const getPublicDocumentById = async (ctx: RouterContext<any, any, any>) => {
                 public_id: document.public_id,
                 title: document.title || "Untitled Document",
                 author: authorText,
+                author_names: authorNames,
                 abstract: document.abstract || "",
                 publication_year: publicationYear,
+                publication_date: document.publication_date ?? null,
+                publication_date_precision: document.publication_date_precision ?? "legacy",
+                document_type: document.document_type,
                 classification,
                 topics: classification.topics,
                 keywords: classification.keywords.map((keyword) => keyword.name),

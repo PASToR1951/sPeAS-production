@@ -565,6 +565,11 @@ export async function publicIssueContext(documentId: number) {
   if (!parent || !await canViewCompilation(undefined, parent.id)) return null;
   return {
     id: parent.public_id || String(parent.id),
+    category: parent.category,
+    volume: parent.volume,
+    issue_number: parent.issue_number,
+    start_year: parent.start_year,
+    end_year: parent.end_year,
     label:
       `${parent.category} · ${parent.start_year}-${parent.end_year} · Vol. ${parent.volume}${
         parent.department

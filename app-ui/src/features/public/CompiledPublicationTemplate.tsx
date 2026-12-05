@@ -7,6 +7,8 @@ import { formatPublicationDate } from "../../lib/formatters/date";
 import type { PublicationDatePrecision } from "../../../../shared/imports";
 import { SimplePdfReader } from "../../components/documents/SimplePdfReader";
 import { PublicationActions } from "./PublicationActions";
+import { CitationAction } from "./CitationAction";
+import { citationRecord, printedRangeOf } from "./citation";
 import "../../styles/document-preparation.css";
 
 type DisplayAuthorReference = { id?: string; full_name: string };
@@ -42,21 +44,22 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
         <h1>{title}</h1>
         {period ? <div className="peas-document-hero__meta"><span className="peas-document-hero__date"><CalendarDays aria-hidden="true" /> {period}</span></div> : null}
         <p>{record.issue_number ? `Issue ${record.issue_number} · ` : ""}{record.department ? `${record.department} · ` : ""}{children.length} research {children.length === 1 ? "paper" : "papers"}</p>
-        {downloadAvailable ? <>
-          <PublicationActions
-            read={completeIssueAvailable ? { label: readingIssue ? "Close issue" : "Read issue", expanded: readingIssue, onClick: () => { setReadingIssue(!readingIssue); setReaderError(""); } } : undefined}
-            download={{
-              label: `Download ${publicationName}`,
-              href: `${issueUrl}/${completeIssueAvailable ? "complete" : "compilation"}/download`,
-              descriptionId: "compilation-download-details",
-            }}
-          />
+        <PublicationActions
+          read={completeIssueAvailable ? { label: readingIssue ? "Close issue" : "Read issue", expanded: readingIssue, onClick: () => { setReadingIssue(!readingIssue); setReaderError(""); } } : undefined}
+          download={downloadAvailable ? {
+            label: `Download ${publicationName}`,
+            href: `${issueUrl}/${completeIssueAvailable ? "complete" : "compilation"}/download`,
+            descriptionId: "compilation-download-details",
+          } : undefined}
+          citation={<CitationAction record={citationRecord("issue", record, id, [])} />}
+        />
+        {downloadAvailable ? (
           <p className="peas-compiled-hero__download-details" id="compilation-download-details">
             {completeIssueAvailable
               ? "One PDF with the papers in publication order and any covers and front matter from the published edition."
               : `A ZIP with ${downloadableCount} ${downloadableCount === 1 ? "paper PDF" : "paper PDFs"} in publication order, plus any available cover images and foreword. Extract the ZIP to open the files.`}
           </p>
-        </> : <p className="peas-compiled-hero__download-details">A compilation download is currently unavailable.</p>}
+        ) : <p className="peas-compiled-hero__download-details">A compilation download is currently unavailable.</p>}
         {!completeIssueAvailable && record.foreword_download_available === true
           ? <a className="peas-compiled-hero__foreword" href={`${issueUrl}/foreword/download`}>Download foreword</a>
           : null}
@@ -80,14 +83,14 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
             <span>{children.length} {children.length === 1 ? "paper" : "papers"}</span>
           </div>
           {children.length > 5 ? <label className="peas-issue-filter">Find a paper by title or author<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label> : null}
-          {children.length ? <><p role="status">{query ? `${filtered.length} matching papers` : ""}</p><div className="peas-document-children">{filtered.map((child, index) => <CompiledChildCard key={String(child.id || child.doc_id || index)} child={child} />)}</div>{!filtered.length ? <p>No papers match. Try a different title or author.</p> : null}</> : <p>No published papers are available in this issue.</p>}
+          {children.length ? <><p role="status">{query ? `${filtered.length} matching papers` : ""}</p><div className="peas-document-children">{filtered.map((child, index) => <CompiledChildCard key={String(child.id || child.doc_id || index)} child={child} issue={record} />)}</div>{!filtered.length ? <p>No papers match. Try a different title or author.</p> : null}</> : <p>No published papers are available in this issue.</p>}
         </section>
       </article>
     </div>
   </>;
 }
 
-function CompiledChildCard({ child }: { child: LooseRecord }) {
+function CompiledChildCard({ child, issue }: { child: LooseRecord; issue: LooseRecord }) {
   const childId = String(child.public_id || child.id || child.doc_id || "");
   const detailsUrl = `/pages/guest-single.html?id=${encodeURIComponent(childId)}`;
   const title = titleOf(child);
@@ -123,6 +126,9 @@ function CompiledChildCard({ child }: { child: LooseRecord }) {
       <PublicationActions
         read={{ label: "Read paper", accessibleLabel: `Read paper titled ${title}`, href: detailsUrl }}
         download={downloadAvailable ? { label: "Download PDF", accessibleLabel: `Download PDF for ${title}`, href: `/api/public/documents/${encodeURIComponent(childId)}/download` } : undefined}
+        citation={childId && (child.title || child.document_title) ? (
+          <CitationAction record={citationRecord("paper", child, childId, authors.map((author) => author.full_name), issue)} contextualLabel={title} />
+        ) : undefined}
       />
       {downloadAvailable ? null : <p>Paper PDF unavailable</p>}
     </div>
@@ -192,7 +198,6 @@ function publicationDateOf(item: LooseRecord) {
   if (item.start_year || item.end_year) return `${item.start_year || ""}${item.end_year ? `–${item.end_year}` : ""}`;
   return "Unknown date";
 }
-function printedRangeOf(item: LooseRecord) { const range = item.printed_page_range as { first?: unknown; last?: unknown } | undefined; return typeof range?.first === "string" && typeof range.last === "string" && range.first && range.last ? `${range.first}–${range.last}` : ""; }
 function authorReferencesOf(item: LooseRecord): DisplayAuthorReference[] {
   const nested = item.authors ?? item.enhancedAuthors ?? item.document_authors;
   if (Array.isArray(nested)) {

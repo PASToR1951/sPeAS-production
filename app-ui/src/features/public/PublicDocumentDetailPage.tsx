@@ -10,6 +10,8 @@ import { fetchPublicDocumentDetail, getPublicDocumentErrorStatus } from "../../l
 import type { DocumentRecord, PublicAuthorReference } from "../../lib/api/types";
 import { CompiledPublicationTemplate } from "./CompiledPublicationTemplate";
 import { PublicationActions } from "./PublicationActions";
+import { CitationAction } from "./CitationAction";
+import { citationRecord, printedRangeOf } from "./citation";
 
 type DisplayAuthorReference = { id?: string; full_name: string };
 
@@ -58,8 +60,9 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
   if (detail.compiled) return <CompiledPublicationTemplate id={id} record={detail.record} children={detail.children} />;
 
   const classification = classificationOf(item);
-  const parentIssue = item.parent_issue as DocumentRecord["parentIssue"];
+  const parentIssue = item.parent_issue as (NonNullable<DocumentRecord["parentIssue"]> & LooseRecord) | null | undefined;
   const printedRange = printedRangeOf(item);
+  const citation = citationRecord(parentIssue ? "paper" : "standalone", item, id, authorReferences.map((author) => author.full_name), parentIssue ?? undefined);
   return (
     <>
       {parentIssue?.id && parentIssue.label ? (
@@ -104,7 +107,7 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
         <TermSection title="Keywords" values={classification.keywords} parameter="keyword" />
       </div>
       <div className="peas-document-layout">
-        <article><DocumentDownloadPanel id={id} available={item.download_available === true} /></article>
+        <article><DocumentDownloadPanel id={id} available={item.download_available === true} citation={citation} /></article>
       </div>
     </>
   );
@@ -115,23 +118,22 @@ function TermSection({ title, values, parameter }: { title: string; values: Arra
   return <section className="peas-document-topics"><h2>{title}</h2><div className="peas-document-tags">{values.map((value) => <a key={`${parameter}-${value.id ?? value.name}`} href={`/pages/searchResultsPage.html?${parameter}=${encodeURIComponent(String(value.id || value.name))}`}>{value.name}</a>)}</div></section>;
 }
 
-function DocumentDownloadPanel({ id, available }: { id: string; available: boolean }) {
+function DocumentDownloadPanel({ id, available, citation }: { id: string; available: boolean; citation: ReturnType<typeof citationRecord> }) {
   const pdfUrl = `/api/public/documents/${encodeURIComponent(id)}`;
   return (
     <section className="peas-document-access-popup" aria-labelledby="document-access-title">
       <header><div><BookOpen aria-hidden="true" /><h2 id="document-access-title">Full paper</h2></div></header>
-      {available ? (
-        <PublicationActions
-          read={{ label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true }}
-          download={{ label: "Download PDF", href: `${pdfUrl}/download` }}
-        />
-      ) : <p>The PDF file is currently unavailable. The reviewed repository record remains accessible.</p>}
+      <PublicationActions
+        read={available ? { label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true } : undefined}
+        download={available ? { label: "Download PDF", href: `${pdfUrl}/download` } : undefined}
+        citation={<CitationAction record={citation} />}
+      />
+      {available ? null : <p>The PDF file is currently unavailable. The reviewed repository record remains accessible.</p>}
     </section>
   );
 }
 
 function titleOf(item: LooseRecord) { return String(item.title || item.document_title || `${item.category || "Document"}${item.volume ? ` Volume ${item.volume}` : ""}`); }
-function printedRangeOf(item: LooseRecord) { const range = item.printed_page_range as { first?: unknown; last?: unknown } | undefined; return typeof range?.first === "string" && typeof range.last === "string" && range.first && range.last ? `${range.first}–${range.last}` : ""; }
 function abstractOf(item: LooseRecord) { return String(item.abstract || item.abstract_foreword || item.foreword || item.description || "").trim(); }
 function authorNames(item: LooseRecord) { const direct = arrayStrings(item.author_names); if (direct.length) return direct; const nested = item.authors ?? item.enhancedAuthors ?? item.document_authors; return Array.isArray(nested) ? nested.map((author: any) => String(author.full_name || author.name || author.author_name || author.author?.full_name || "")).filter(Boolean) : []; }
 function arrayStrings(value: unknown): string[] { return Array.isArray(value) ? value.map((item: any) => typeof item === "string" ? item : String(item.name || item.keyword || item.text || "")).filter(Boolean) : []; }

@@ -1,5 +1,6 @@
 import { BookOpen, Download } from "lucide-react";
 import { Button, buttonVariants } from "../../components/ui/button";
+import type { ReactNode } from "react";
 
 type ActionLink = {
   href: string;
@@ -14,9 +15,10 @@ type ReaderToggle = {
   onClick: () => void;
 };
 
-export function PublicationActions({ read, download }: {
+export function PublicationActions({ read, download, citation }: {
   read?: (ActionLink & { opensInNewTab?: boolean }) | ReaderToggle;
   download?: ActionLink;
+  citation?: ReactNode;
 }) {
   return (
     <div className="peas-publication-actions">
@@ -41,6 +43,7 @@ export function PublicationActions({ read, download }: {
           <Download aria-hidden="true" />{download.label}
         </a>
       )}
+      {citation}
     </div>
   );
 }

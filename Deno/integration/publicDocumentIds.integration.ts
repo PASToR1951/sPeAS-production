@@ -58,11 +58,15 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
     });
 
     await t.step("metadata, attribution, and PDFs accept both UUIDs and numeric citations", async () => {
+      await client.queryObject("UPDATE documents SET publication_date='2024-04-01', publication_date_precision='month' WHERE id=6");
       for (const reference of [paper(6), 6]) {
         for (const audience of ["guest", "public"]) {
           const response = await request(`/api/${audience}/documents/:id`, reference);
           assertEquals(response.status, 200);
           assertEquals(response.body.document.public_id, paper(6));
+          assertEquals(new Date(response.body.document.publication_date).toISOString().slice(0, 10), "2024-04-01");
+          assertEquals(response.body.document.publication_date_precision, "month");
+          assertEquals(response.body.document.document_type, "THESIS");
           assertEquals((await request(`/api/${audience}/documents/:id/authors`, reference)).status, 200);
         }
         const response = await request("/api/public/documents/:id/download", reference);
@@ -89,6 +93,11 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
 
     await t.step("compiled metadata, children, items, foreword, and cover accept UUIDs", async () => {
       for (const audience of ["guest", "public"]) {
+        const publishedPaper = await request(`/api/${audience}/documents/:id`, paper(11));
+        assertEquals(publishedPaper.body.document.parent_issue, {
+          id: compiled(8), category: "CONFLUENCE", volume: 1, issue_number: null,
+          start_year: 2024, end_year: 2025, label: "CONFLUENCE · 2024-2025 · Vol. 1",
+        });
         const metadata = await request(`/api/${audience}/compiled-documents/:id`, compiled(8));
         assertEquals(metadata.status, 200);
         assertEquals(metadata.body.public_id, compiled(8));
