@@ -105,7 +105,7 @@ function AuthorProfileContent({ profile }: { profile: PublicAuthorProfile }) {
     </header>
 
     <section className="peas-author-stat-grid" aria-label="Author publication statistics">
-      <AuthorStat icon={<BookOpen aria-hidden="true" />} label="Public works" value={totalWorks.toLocaleString()} />
+      <AuthorStat icon={<BookOpen aria-hidden="true" />} label={totalWorks === 1 ? "Public work" : "Public works"} value={totalWorks.toLocaleString()} />
       <AuthorStat icon={<Layers3 aria-hidden="true" />} label="Categories" value={profile.statistics.categoriesCount.toLocaleString()} />
       <AuthorStat icon={<UsersRound aria-hidden="true" />} label="Collaborators" value={profile.statistics.coAuthorsCount.toLocaleString()} />
       <AuthorStat icon={<CalendarDays aria-hidden="true" />} label="Publication span" value={activeSpan} />

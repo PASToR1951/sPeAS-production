@@ -13,6 +13,7 @@ interface RawDocumentsResponse {
   paperCount?: number;
   issueCount?: number;
   keywordName?: string;
+  spellingSuggestion?: string;
   documents?: Array<Record<string, unknown>>;
   totalCount?: number;
   total_count?: number;
@@ -35,6 +36,7 @@ interface FetchDocumentsParams {
   topic?: string;
   year?: string;
   includeReview?: boolean;
+  suggestSpelling?: boolean;
 }
 
 export async function fetchCategories(status: DocumentFilterState["status"] = "approved"): Promise<CategoryCount[]> {
@@ -70,6 +72,7 @@ export async function fetchDocuments(params: FetchDocumentsParams, signal?: Abor
   if (params.status && params.status !== "all") searchParams.set("review_status", params.status);
   if (params.includeReview) searchParams.set("include_review", "true");
   if (params.search?.trim()) searchParams.set("search", params.search.trim());
+  if (params.suggestSpelling && params.search?.trim()) searchParams.set("suggest_spelling", "true");
   if (params.keyword?.trim()) searchParams.set("keyword", params.keyword.trim());
   if (params.agenda?.trim()) searchParams.set("agenda", params.agenda.trim());
   if (params.topic?.trim()) searchParams.set("topic", params.topic.trim());
@@ -86,6 +89,7 @@ export async function fetchDocuments(params: FetchDocumentsParams, signal?: Abor
     paperCount: payload.paperCount,
     issueCount: payload.issueCount,
     keywordName: payload.keywordName,
+    spellingSuggestion: payload.spellingSuggestion,
     totalCount,
     totalPages,
     currentPage,

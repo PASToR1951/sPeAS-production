@@ -257,5 +257,42 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       assertEquals(body.currentPage, 2);
       assertEquals(body.documents[0].public_id, paper(6));
     });
+
+    await t.step("spelling recovery offers a unique public match under the same filters", async () => {
+      const { rows: [topic] } = await client.queryObject<{ id: number }>(`
+        INSERT INTO topics (name, normalized_name, status)
+        VALUES ('Nursing', 'nursing', 'approved') RETURNING id
+      `);
+      await client.queryObject("INSERT INTO document_topics (document_id, topic_id) VALUES (6, $1), (11, $1)", [topic.id]);
+      await client.queryObject("UPDATE documents SET title='Riverton nursing record' WHERE id=7");
+      const base = "/api/documents?suggest_spelling=true&category=THESIS&year=2022";
+      for (const typo of ["nursnig", "nursng", "nurssing", "nursimg"]) {
+        const { body } = await request(`${base}&topic=${topic.id}&search=${typo}`);
+        assertEquals(body.totalCount, 0);
+        assertEquals(body.spellingSuggestion, "nursing");
+      }
+      const { body: exact } = await request(`${base}&topic=${topic.id}&search=nursing`);
+      assertEquals(exact.documents.map((row: { public_id: string }) => row.public_id), [paper(6)]);
+      assertEquals(exact.spellingSuggestion, undefined);
+      const issues = "/api/documents?suggest_spelling=true&category=CONFLUENCE&doc_types=compiled";
+      assertEquals((await request(`${issues}&search=nursnig`)).body.spellingSuggestion, "nursing");
+      const { body: correctedIssue } = await request(`${issues}&search=nursing`);
+      assertEquals(correctedIssue.documents.map((row: { public_id: string }) => row.public_id), [compiled(8)]);
+      for (const query of [
+        "/api/documents?search=nursnig",
+        "/api/documents?suggest_spelling=true&category=DISSERTATION&search=nursnig",
+        "/api/documents?suggest_spelling=true&year=1900&search=nursnig",
+        "/api/documents?suggest_spelling=true&search=rivertno",
+        `${base}&search=nursnig+therapies`,
+        `${base}&search=%CC%81`,
+      ]) {
+        const { body } = await request(query);
+        assertEquals(body.totalCount, 0);
+        assertEquals(body.spellingSuggestion, undefined);
+      }
+
+      await client.queryObject("UPDATE documents SET title='Caring and Daring research' WHERE id=6");
+      assertEquals((await request(`${base}&search=varing`)).body.spellingSuggestion, undefined);
+    });
   } finally { await pool.end(); }
 });

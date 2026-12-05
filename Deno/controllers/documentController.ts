@@ -186,6 +186,7 @@ export async function fetchDocuments(request: Request): Promise<Response> {
       docTypes: docTypes, // Pass doc_types parameter to service layer
       includeReview,
       publicOnly,
+      suggestSpelling: url.searchParams.get("suggest_spelling") === "true",
       reviewStatus: reviewStatus === "pending_review" || reviewStatus === "approved" || reviewStatus === "rejected" ? reviewStatus : "all",
     });
     

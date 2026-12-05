@@ -200,6 +200,50 @@ test("a shared keyword URL resolves the label and recovers an out-of-range page"
   await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
 });
 
+test("spelling recovery keeps archive filters and displays only confirmed collection totals", async ({ page }) => {
+  let releaseTotals!: () => void;
+  const totalsReady = new Promise<void>((resolve) => { releaseTotals = resolve; });
+  await page.route("**/api/categories?*", async (route) => {
+    await totalsReady;
+    await route.fulfill({ json: [{ name: "THESIS", count: 24 }, { name: "DISSERTATION", count: 0 }] });
+  });
+  await page.route("**/api/documents/years", (route) => route.fulfill({ json: { years: ["2022"] } }));
+  await page.route("**/api/topics/5", (route) => route.fulfill({ json: { id: 5, name: "Health" } }));
+  await page.route("**/api/search/suggestions?*", (route) => route.fulfill({ json: { total: 0, suggestions: {} } }));
+  await page.route("**/api/search/analytics", (route) => route.fulfill({ status: 204 }));
+  await page.route("**/api/documents?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("category")).toBe("THESIS");
+    expect(params.get("year")).toBe("2022");
+    expect(params.get("sort")).toBe("earliest");
+    expect(params.get("topic")).toBe("5");
+    expect(params.get("suggest_spelling")).toBe("true");
+    const corrected = params.get("search") === "nursing";
+    return route.fulfill({ json: {
+      documents: corrected ? [{ id: 1, title: "Living Through COVID-19", document_type: "THESIS" }] : [],
+      totalCount: corrected ? 1 : 0, totalPages: corrected ? 1 : 0, currentPage: 1,
+      spellingSuggestion: params.get("search") === "nursnig" ? "nursing" : undefined,
+    } });
+  });
+
+  await page.goto("/pages/searchResultsPage.html?q=nursnig&topic=5&year=2022&category=THESIS&sort=earliest");
+  const collections = page.getByRole("group", { name: "Browse by collection" });
+  await expect(collections.getByRole("button", { name: "Filter by Thesis", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(collections.getByRole("button", { name: /records in the full archive/ })).toHaveCount(0);
+
+  const correction = page.getByRole("button", { name: "Did you mean “nursing”?" });
+  await correction.press("Enter");
+  const title = page.getByRole("heading", { name: "Results for “nursing”" });
+  await expect(title).toBeFocused();
+  await expect(page.getByRole("searchbox", { name: "Search by title, author, keyword, or topic" })).toHaveValue("nursing");
+  await expect(page.getByText("Living Through COVID-19", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\?q=nursing&topic=5&year=2022&category=THESIS&sort=earliest$/);
+
+  releaseTotals();
+  await expect(collections.getByRole("button", { name: "Filter by Thesis, 24 records in the full archive" })).toHaveAttribute("aria-pressed", "true");
+  await expect(collections.getByRole("button", { name: "Filter by Dissertation, 0 records in the full archive" })).toBeVisible();
+});
+
 test("home search suggestions are reachable below the hero", async ({ page }) => {
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 });
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));

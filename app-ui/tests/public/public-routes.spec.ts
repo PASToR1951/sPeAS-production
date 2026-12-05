@@ -368,6 +368,7 @@ test("public author profiles render publication analytics and filterable works",
   await expect(page.getByText("A public research author.", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /About Cj Anadon/ })).toHaveCount(0);
   await expect(page.getByText("3", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Public works", { exact: true })).toBeVisible();
   await expect(page.getByText("Distribution", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Works by category" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Publications by year" })).toBeVisible();
@@ -397,6 +398,20 @@ test("public author profiles render publication analytics and filterable works",
 
   await page.setViewportSize({ width: 375, height: 667 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test("an author profile with one public work uses the singular label", async ({ page }) => {
+  await page.route("**/api/authors/single-work/profile", (route) => route.fulfill({ json: {
+    author: { id: "single-work", fullName: "Jane Author" },
+    statistics: { publicWorksCount: 1, categoriesCount: 1, coAuthorsCount: 0, firstPublicationYear: 2022, latestPublicationYear: 2022 },
+    categoryDistribution: [{ category: "Thesis", worksCount: 1 }],
+    publicationsByYear: [{ year: 2022, worksCount: 1 }],
+    works: [{ id: 1, recordType: "document", title: "Living Through COVID-19", category: "Thesis", publicationDate: "2022-01-01", topics: [] }],
+  } }));
+
+  await page.goto("/pages/authorprofile.html?id=single-work");
+  await expect(page.getByText("Public work", { exact: true })).toBeVisible();
+  await expect(page.getByText("Public works", { exact: true })).toHaveCount(0);
 });
 
 test("guest document details expose an immediate public PDF download without a request form", async ({ page }) => {
@@ -567,6 +582,7 @@ test("the mobile navigation drawer keeps links compact and contained", async ({ 
 
   const panel = page.locator(".peas-public-mobile-panel");
   await expect(panel).toHaveRole("dialog");
+  await expect(panel.getByRole("link")).toHaveText(["Home", "News", "FAQ", "Contact", "Browse Repository"]);
   const metrics = await panel.evaluate((element) => {
     const panelBox = element.getBoundingClientRect();
     const links = [...element.querySelectorAll(":scope > a")].map((link) => {
@@ -585,10 +601,16 @@ test("the mobile navigation drawer keeps links compact and contained", async ({ 
   expect(metrics.panel.right).toBeLessThanOrEqual(viewport.width);
   expect(metrics.panel.top).toBeGreaterThanOrEqual(0);
   expect(metrics.panel.bottom).toBeLessThanOrEqual(viewport.height);
-  expect(metrics.links).toHaveLength(4);
   expect(metrics.links.every((link) => link.height <= 56)).toBe(true);
   expect(metrics.links[2].top - metrics.links[0].top).toBeLessThan(180);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+
+  await panel.getByRole("button", { name: "Close navigation" }).click();
+  await page.setViewportSize({ ...viewport, width: 1281 });
+  const header = page.locator(".peas-public-navbar");
+  await expect(header.getByRole("link", { name: "FAQ", exact: true })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Browse Repository", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Open navigation" })).toBeHidden();
 });
 
 test("news cards use the branded editorial preview layout", async ({ page }) => {

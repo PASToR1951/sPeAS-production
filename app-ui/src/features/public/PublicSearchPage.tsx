@@ -30,7 +30,7 @@ export function PublicSearchPage() {
   const [category, setCategory] = useState<DocumentCategory>(initial.category);
   const [sort, setSort] = useState<"latest" | "earliest">(initial.sort);
   const [page, setPage] = useState(initial.page);
-  const [categories, setCategories] = useState<CategoryCount[]>([]);
+  const [categories, setCategories] = useState<CategoryCount[] | null>(null);
   const [authorCount, setAuthorCount] = useState<number | null>(null);
   const [publicationYears, setPublicationYears] = useState<string[]>([]);
   const [topicName, setTopicName] = useState("");
@@ -38,6 +38,7 @@ export function PublicSearchPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
+  const resultsTitle = useRef<HTMLHeadingElement>(null);
   const keywordName = result?.keywordName ?? (/^\d+$/u.test(submittedQuery) ? "" : submittedQuery);
   const query = draftQuery ?? (queryMode === "keyword" ? keywordName : submittedQuery);
 
@@ -55,6 +56,7 @@ export function PublicSearchPage() {
       sort,
       category,
       search: queryMode === "search" ? submittedQuery : undefined,
+      suggestSpelling: queryMode === "search",
       keyword: queryMode === "keyword" ? submittedQuery : undefined,
       topic: topicFilter || undefined,
       year: yearFilter || undefined,
@@ -74,23 +76,15 @@ export function PublicSearchPage() {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([
-      fetchCategories().catch(() => []),
-      fetchAvailablePublicationYears().catch(() => []),
-      fetchPublicStats().catch(() => null),
-    ]).then(([categoryPayload, yearPayload, statsPayload]) => {
-      if (mounted) {
-        setCategories(categoryPayload);
-        setAuthorCount(statsPayload?.totalAuthors ?? null);
-        setPublicationYears(yearPayload);
-      }
-    }).catch(() => {
-      if (mounted) {
-        setCategories([]);
-        setAuthorCount(null);
-        setPublicationYears([]);
-      }
-    });
+    void fetchCategories().then((payload) => {
+      if (mounted) setCategories(payload);
+    }).catch(() => undefined);
+    void fetchAvailablePublicationYears().then((years) => {
+      if (mounted) setPublicationYears(years);
+    }).catch(() => undefined);
+    void fetchPublicStats().then((stats) => {
+      if (mounted) setAuthorCount(stats.totalAuthors);
+    }).catch(() => undefined);
 
     return () => {
       mounted = false;
@@ -145,6 +139,7 @@ export function PublicSearchPage() {
 
   const totalCount = result?.totalCount ?? 0;
   const visibleCount = result?.documents.length ?? 0;
+  const spellingSuggestion = queryMode === "search" && query.trim() === submittedQuery ? result?.spellingSuggestion : undefined;
   const hasFilters = Boolean(submittedQuery || topicFilter || yearFilter || category !== "All" || sort !== "latest");
   const resultLabel = submittedQuery
     ? queryMode === "keyword" ? (keywordName ? `Keyword “${keywordName}”` : "Keyword") : `Results for “${submittedQuery}”`
@@ -164,6 +159,12 @@ export function PublicSearchPage() {
     setCategory("All");
     setSort("latest");
     setPage(1);
+  };
+  const submitSearch = (value: string) => {
+    markPendingSearch(value, "results");
+    setPage(1);
+    setQueryMode("search");
+    setSubmittedQuery(value.trim());
   };
 
   return (
@@ -199,12 +200,9 @@ export function PublicSearchPage() {
         <section className="peas-public-search-panel" aria-label="Search filters">
           <form
             className="peas-public-search-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                markPendingSearch(query, "results");
-                setPage(1);
-              setQueryMode("search");
-              setSubmittedQuery(query.trim());
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitSearch(query);
             }}
           >
             <label className="peas-public-search-form__query">
@@ -217,7 +215,7 @@ export function PublicSearchPage() {
                   setQuery(next);
                   if (!next && submittedQuery) { setSubmittedQuery(""); setQueryMode("search"); setPage(1); }
                 }}
-                onSubmit={() => { setPage(1); setQueryMode("search"); setSubmittedQuery(query.trim()); }}
+                onSubmit={() => submitSearch(query)}
                 ariaLabel="Search by title, author, keyword, or topic"
                 placeholder="Try a title, author, keyword, or topic"
               />
@@ -238,19 +236,19 @@ export function PublicSearchPage() {
           <div className="peas-public-search-collections">
             <div>
               <span id="collection-filter-label">Browse by collection</span>
-              <small>Counts show the full archive totals for each collection.</small>
+              {categories !== null ? <small>Counts show the full archive totals for each collection.</small> : null}
             </div>
             <div className="peas-public-search-categories" role="group" aria-labelledby="collection-filter-label">
               {CATEGORY_ORDER.map((item) => {
                 const meta = getCategoryMeta(item);
-                const count = item === "All"
+                const count = categories === null ? null : item === "All"
                   ? categories.reduce((sum, row) => sum + row.count, 0)
                   : categories.find((row) => row.name === item)?.count ?? 0;
                 return (
                   <button
                     className={`peas-public-search-chip peas-category-tone-${meta.tone}${category === item ? " is-active" : ""}`}
                     type="button"
-                    aria-label={`Filter by ${meta.label}, ${count} ${count === 1 ? "record" : "records"} in the full archive`}
+                    aria-label={count === null ? `Filter by ${meta.label}` : `Filter by ${meta.label}, ${count} ${count === 1 ? "record" : "records"} in the full archive`}
                     aria-pressed={category === item}
                     key={item}
                     onClick={() => {
@@ -262,7 +260,7 @@ export function PublicSearchPage() {
                       <CategoryIcon category={item} />
                     </span>
                     <span>{meta.label}</span>
-                    <small>{count}</small>
+                    {count !== null ? <small>{count}</small> : null}
                   </button>
                 );
               })}
@@ -274,7 +272,7 @@ export function PublicSearchPage() {
           <div className="peas-public-results-head">
             <div>
               <span>{loading ? "Searching the archive" : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
-              <h2 id="public-results-title">{resultLabel}</h2>
+              <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
               {result?.paperCount !== undefined && result.issueCount !== undefined ? <p>{result.paperCount} {result.paperCount === 1 ? "paper" : "papers"} · {result.issueCount} {result.issueCount === 1 ? "issue" : "issues"}</p> : null}
               <p>{sort === "latest" ? "Newest publications appear first." : "Oldest publications appear first."}</p>
             </div>
@@ -341,7 +339,13 @@ export function PublicSearchPage() {
             <div className="peas-public-search-empty">
               <FileSearch aria-hidden="true" />
               <h3>No documents found</h3>
-              <p>Try a broader keyword, remove the collection filter, or browse all repository entries.</p>
+              {spellingSuggestion ? (
+                <Button type="button" onClick={() => {
+                  setQuery(spellingSuggestion);
+                  submitSearch(spellingSuggestion);
+                  requestAnimationFrame(() => resultsTitle.current?.focus());
+                }}>Did you mean “{spellingSuggestion}”?</Button>
+              ) : <p>Try a broader keyword, remove the collection filter, or browse all repository entries.</p>}
               {hasFilters ? <Button variant="outline" onClick={clearFilters}>Clear all filters</Button> : null}
             </div>
           )}

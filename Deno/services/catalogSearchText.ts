@@ -11,6 +11,26 @@ export function foldSearchText(value: string): string {
     .replace(/\s+/gu, " ").trim().toLowerCase();
 }
 
+export function spellingPattern(term: string): string | undefined {
+  // Limit suggestions to one edit in a single, folded word.
+  if (!/^[a-z]{4,32}$/u.test(term)) return;
+
+  const variants = new Set<string>([`[a-z]${term}`]);
+  for (let index = 0; index < term.length; index++) {
+    const prefix = term.slice(0, index);
+    const current = term[index];
+    const suffix = term.slice(index + 1);
+    variants.add(prefix + suffix);
+    variants.add(`${prefix}[a-z]${suffix}`);
+    variants.add(`${prefix}${current}[a-z]${suffix}`);
+    if (suffix && current !== suffix[0]) {
+      variants.add(prefix + suffix[0] + current + suffix.slice(1));
+    }
+  }
+
+  return String.raw`\m(?:${[...variants].join("|")})\M`;
+}
+
 // Keep the database comparison in step with foldSearchText. The expression is a trusted SQL column or expression.
 export function foldedSearchColumn(expression: string): string {
   // PostgreSQL NORMALIZE requires UTF-8. Keep the mark pattern ASCII on the wire for WIN1252 databases.

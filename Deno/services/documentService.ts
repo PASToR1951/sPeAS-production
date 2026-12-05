@@ -2,7 +2,7 @@ import { client, withTransaction } from "../db/denopost_conn.ts";
 import { getDocumentClassification, getDocumentClassifications, type DocumentClassification } from "./documentClassificationService.ts";
 import { publicIssueContext } from "./issueRenditionService.ts";
 import { normalizeClassificationTerm } from "../../shared/classification.ts";
-import { foldedSearchColumn, foldSearchText } from "./catalogSearchText.ts";
+import { foldedSearchColumn, foldSearchText, spellingPattern } from "./catalogSearchText.ts";
 
 // Define interfaces for our data structures
 export interface DocumentOptions {
@@ -20,6 +20,7 @@ export interface DocumentOptions {
   includeReview?: boolean;
   reviewStatus?: 'all' | 'pending_review' | 'approved' | 'rejected';
   publicOnly?: boolean;
+  suggestSpelling?: boolean;
 }
 
 export interface Document {
@@ -70,6 +71,7 @@ export interface DocumentsResponse {
   paperCount?: number;
   issueCount?: number;
   keywordName?: string;
+  spellingSuggestion?: string;
   documents: Document[];
   totalCount: number;
   totalPages: number;
@@ -148,6 +150,7 @@ export async function fetchDocuments(
       includeReview = false,
       reviewStatus = 'all',
       publicOnly = false,
+      suggestSpelling = false,
     } = options;
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2_147_483_647 ? requestedLimit : 10;
@@ -176,7 +179,7 @@ export async function fetchDocuments(
     const matchesSearch = (column: string) => `STRPOS(${foldedSearchColumn(column)}, NULLIF($${searchParamIndex}, '')) > 0`;
     let searchWhereClause = '';
     if (searchParamIndex !== null) {
-      searchWhereClause = `AND (
+      searchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR
         ${matchesSearch("d.title")} OR
         ${matchesSearch("d.description")} OR
         ${matchesSearch("d.abstract")} OR
@@ -276,7 +279,7 @@ export async function fetchDocuments(
       : "";
     let compiledSearchWhereClause = '';
     if (searchParamIndex !== null) {
-      compiledSearchWhereClause = `AND (${matchesSearch("CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department)")} OR EXISTS (
+      compiledSearchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR ${matchesSearch("CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department)")} OR EXISTS (
         SELECT 1
         FROM documents child
         LEFT JOIN document_authors child_da ON child_da.document_id = child.id
@@ -550,6 +553,16 @@ export async function fetchDocuments(
     const keywordName = metadata.keyword_name ?? undefined;
     const totalCount = Number(metadata.total_count);
     const totalPages = Math.ceil(totalCount / limit);
+    let spellingSuggestion: string | undefined;
+    if (publicOnly && suggestSpelling && !keywordTerm && !totalCount && searchParamIndex !== null) {
+      const pattern = spellingPattern(normalizedSearch);
+      if (pattern) {
+        // Reuse archive eligibility and filters with the literal search turned off for this lookup.
+        const spellingParams = [...params];
+        spellingParams[searchParamIndex - 1] = null;
+        spellingSuggestion = await findSpellingSuggestion(combinedDocsQuery, spellingParams, pattern, normalizedSearch);
+      }
+    }
     
     // Process documents
     const documents: Document[] = [];
@@ -692,6 +705,7 @@ export async function fetchDocuments(
       paperCount: Number(metadata.paper_count),
       issueCount: Number(metadata.issue_count),
       keywordName,
+      spellingSuggestion,
       totalCount,
       totalPages,
       currentPage: Number(metadata.current_page),
@@ -705,6 +719,46 @@ export async function fetchDocuments(
       error: `Error fetching documents: ${error}`,
     };
   }
+}
+
+async function findSpellingSuggestion(catalogQuery: string, params: unknown[], pattern: string, term: string) {
+  const matches = await withTransaction(async (connection) => {
+    await connection.queryArray("SET LOCAL statement_timeout = '1500ms'");
+    return await connection.queryObject<{ term: string }>(`
+      ${catalogQuery}
+      spelling_papers AS (
+        SELECT d.id, d.title FROM documents d
+        WHERE d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE
+          AND (d.compiled_parent_id IS NULL OR EXISTS (
+            SELECT 1 FROM compiled_documents p WHERE p.id = d.compiled_parent_id
+              AND p.deleted_at IS NULL AND p.review_status = 'approved' AND NOT p.contents_needs_resolution
+          ))
+          AND EXISTS (
+            SELECT 1 FROM combined_docs catalog WHERE catalog.review_status = 'approved' AND (
+              (NOT catalog.is_compiled AND catalog.id = d.id) OR
+              (catalog.is_compiled AND (catalog.id = d.compiled_parent_id OR EXISTS (
+                SELECT 1 FROM compiled_document_items link
+                WHERE link.compiled_document_id = catalog.id AND link.document_id = d.id
+              )))
+            )
+          )
+      ),
+      terms AS (
+        SELECT title AS text FROM spelling_papers
+        UNION ALL
+        SELECT t.name FROM spelling_papers p JOIN document_topics dt ON dt.document_id = p.id
+          JOIN topics t ON t.id = dt.topic_id AND t.status = 'approved'
+        UNION ALL
+        SELECT k.term FROM spelling_papers p JOIN document_keywords dk ON dk.document_id = p.id
+          JOIN keywords k ON k.id = dk.keyword_id
+      )
+      SELECT DISTINCT word[1] AS term
+      FROM terms, LATERAL regexp_matches(${foldedSearchColumn("terms.text")}, $${params.length + 1}, 'g') AS word
+      WHERE word[1] <> $${params.length + 2}
+      LIMIT 2
+    `, [...params, pattern, term]);
+  }).catch(() => undefined);
+  return matches?.rows.length === 1 ? matches.rows[0].term : undefined;
 }
 
 /**
