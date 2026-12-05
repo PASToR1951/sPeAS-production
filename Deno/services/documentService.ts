@@ -2,7 +2,7 @@ import { client, withTransaction } from "../db/denopost_conn.ts";
 import { getDocumentClassification, getDocumentClassifications, type DocumentClassification } from "./documentClassificationService.ts";
 import { publicIssueContext } from "./issueRenditionService.ts";
 import { normalizeClassificationTerm } from "../../shared/classification.ts";
-import { foldedSearchColumn, foldSearchText, spellingPattern } from "./catalogSearchText.ts";
+import { contextualPaperMatch, contextualSearchText, foldedSearchColumn, foldSearchText, spellingPattern } from "./catalogSearchText.ts";
 
 // Define interfaces for our data structures
 export interface DocumentOptions {
@@ -21,6 +21,7 @@ export interface DocumentOptions {
   reviewStatus?: 'all' | 'pending_review' | 'approved' | 'rejected';
   publicOnly?: boolean;
   suggestSpelling?: boolean;
+  contextualSearch?: boolean;
 }
 
 export interface Document {
@@ -151,6 +152,7 @@ export async function fetchDocuments(
       reviewStatus = 'all',
       publicOnly = false,
       suggestSpelling = false,
+      contextualSearch = false,
     } = options;
     const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
     const limit = Number.isInteger(requestedLimit) && requestedLimit > 0 && requestedLimit <= 2_147_483_647 ? requestedLimit : 10;
@@ -176,14 +178,20 @@ export async function fetchDocuments(
     const hasSearch = Boolean(search?.trim());
     const normalizedSearch = foldSearchText(search ?? "");
     const searchParamIndex = hasSearch ? paramIndex++ : null;
+    const contextualTerm = publicOnly && contextualSearch && normalizedSearch.length <= 160 ? contextualSearchText(normalizedSearch) : "";
+    const contextualParamIndex = contextualTerm.length >= 3 && /\p{L}/u.test(contextualTerm) ? paramIndex++ : null;
     const matchesSearch = (column: string) => `STRPOS(${foldedSearchColumn(column)}, NULLIF($${searchParamIndex}, '')) > 0`;
+    const parentText = "(SELECT CONCAT_WS(' ', parent.category, 'Vol. '||parent.volume, 'No. '||parent.issue_number, 'AY '||parent.start_year||'-'||parent.end_year, parent.department) FROM compiled_documents parent WHERE parent.id = d.compiled_parent_id)";
+    const issueText = "CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department)";
     let searchWhereClause = '';
     if (searchParamIndex !== null) {
+      params.push(normalizedSearch);
+      if (contextualParamIndex !== null) params.push(null);
       searchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR
         ${matchesSearch("d.title")} OR
         ${matchesSearch("d.description")} OR
         ${matchesSearch("d.abstract")} OR
-        EXISTS (SELECT 1 FROM compiled_documents parent WHERE parent.id=d.compiled_parent_id AND ${matchesSearch("CONCAT_WS(' ',parent.category,'Vol. '||parent.volume,'No. '||parent.issue_number,'AY '||parent.start_year||'-'||parent.end_year,parent.department)")}) OR
+        ${matchesSearch(parentText)} OR
         EXISTS (
           SELECT 1 FROM authors a 
           JOIN document_authors da ON a.id = da.author_id
@@ -206,8 +214,8 @@ export async function fetchDocuments(
           JOIN keywords k ON k.id = dk.keyword_id
           WHERE dk.document_id = d.id AND ${matchesSearch("k.term")}
         )
+        ${contextualParamIndex === null ? "" : `OR ${contextualPaperMatch("d", contextualParamIndex, parentText)}`}
       )`;
-      params.push(normalizedSearch);
     }
     
     // For keyword filtering
@@ -279,7 +287,7 @@ export async function fetchDocuments(
       : "";
     let compiledSearchWhereClause = '';
     if (searchParamIndex !== null) {
-      compiledSearchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR ${matchesSearch("CONCAT_WS(' ',cd.category,'Vol. '||cd.volume,'No. '||cd.issue_number,'AY '||cd.start_year||'-'||cd.end_year,cd.department)")} OR EXISTS (
+      compiledSearchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR ${matchesSearch(issueText)} OR EXISTS (
         SELECT 1
         FROM documents child
         LEFT JOIN document_authors child_da ON child_da.document_id = child.id
@@ -301,6 +309,13 @@ export async function fetchDocuments(
             OR (child_ra.is_official = TRUE AND ${matchesSearch("child_ra.name")})
             OR (child_topic.status = 'approved' AND ${matchesSearch("child_topic.name")})
             OR ${matchesSearch("child_keyword.term")}
+            ${contextualParamIndex === null ? "" : `OR (
+              (child.compiled_parent_id IS NULL OR EXISTS (
+                SELECT 1 FROM compiled_documents p WHERE p.id = child.compiled_parent_id
+                  AND p.deleted_at IS NULL AND p.review_status = 'approved' AND NOT p.contents_needs_resolution
+              ))
+              AND ${contextualPaperMatch("child", contextualParamIndex, issueText)}
+            )`}
           )
       ))`;
     }
@@ -542,31 +557,48 @@ export async function fetchDocuments(
       FROM page_query LEFT JOIN page_rows ON TRUE
       ORDER BY page_rows.${sortColumn} ${sortOrder} NULLS LAST, page_rows.id, page_rows.is_compiled
     `;
-    const { rows: queryRows } = await client.queryObject(fullQuery, [...params, limit, page]);
-    const metadata = queryRows[0] as {
+    interface CatalogRow {
+      id: number | null;
+      doc_source: "document" | "compiled";
       total_count: bigint;
       paper_count: bigint;
       issue_count: bigint;
       current_page: bigint;
       keyword_name?: string | null;
-    };
-    const keywordName = metadata.keyword_name ?? undefined;
-    const totalCount = Number(metadata.total_count);
-    const totalPages = Math.ceil(totalCount / limit);
+    }
+    const loadPage = (queryParams: unknown[]) => client.queryObject<CatalogRow>(fullQuery, [...queryParams, limit, page]);
+    let { rows: queryRows } = await loadPage(params);
+    let matchedSearch = normalizedSearch;
+    if (queryRows[0].total_count === 0n && contextualParamIndex !== null) {
+      const contextParams = [...params];
+      contextParams[contextualParamIndex - 1] = contextualTerm;
+      ({ rows: queryRows } = await loadPage(contextParams));
+    }
     let spellingSuggestion: string | undefined;
-    if (publicOnly && suggestSpelling && !keywordTerm && !totalCount && searchParamIndex !== null) {
-      const pattern = spellingPattern(normalizedSearch);
+    if (publicOnly && suggestSpelling && !keywordTerm && queryRows[0].total_count === 0n && searchParamIndex !== null) {
+      const spellingTerm = contextualTerm || normalizedSearch;
+      const pattern = spellingPattern(spellingTerm);
       if (pattern) {
         // Reuse archive eligibility and filters with the literal search turned off for this lookup.
         const spellingParams = [...params];
         spellingParams[searchParamIndex - 1] = null;
-        spellingSuggestion = await findSpellingSuggestion(combinedDocsQuery, spellingParams, pattern, normalizedSearch);
+        spellingSuggestion = await findSpellingSuggestion(combinedDocsQuery, spellingParams, pattern, spellingTerm);
+        if (contextualSearch && spellingSuggestion) {
+          const correctedParams = [...params];
+          correctedParams[searchParamIndex - 1] = spellingSuggestion;
+          ({ rows: queryRows } = await loadPage(correctedParams));
+          matchedSearch = spellingSuggestion;
+        }
       }
     }
+    const metadata = queryRows[0];
+    const keywordName = metadata.keyword_name ?? undefined;
+    const totalCount = Number(metadata.total_count);
+    const totalPages = Math.ceil(totalCount / limit);
     
     // Process documents
     const documents: Document[] = [];
-    const rows = (queryRows as { id: number | null; doc_source: "document" | "compiled" }[]).filter((row) => row.id !== null);
+    const rows = queryRows.filter((row) => row.id !== null);
     const includePending = includeReview || normalizedReviewStatus === "pending_review";
     const [paperClassifications, issueClassifications] = await Promise.all([
       getDocumentClassifications(rows.filter((row) => row.doc_source === "document").map((row) => Number(row.id)), includePending),
@@ -654,26 +686,26 @@ export async function fetchDocuments(
         doc.topics = doc.classification.topics.map((topic) => ({ id: topic.id, name: topic.name }));
         const matchedFields = new Set<string>();
         const matchedTerms = new Set<string>();
-        if (normalizedSearch) {
-          if (foldSearchText(doc.title).includes(normalizedSearch)) matchedFields.add("title");
-          if (foldSearchText(doc.description).includes(normalizedSearch)) matchedFields.add("description");
+        if (matchedSearch) {
+          if (foldSearchText(doc.title).includes(matchedSearch)) matchedFields.add("title");
+          if (foldSearchText(doc.description).includes(matchedSearch)) matchedFields.add("description");
           for (const author of doc.authors) {
-            if (foldSearchText(author.full_name ?? "").includes(normalizedSearch)) matchedFields.add("author");
+            if (foldSearchText(author.full_name ?? "").includes(matchedSearch)) matchedFields.add("author");
           }
           for (const agendaTerm of doc.classification.researchAgendas) {
-            if (foldSearchText(agendaTerm.name).includes(normalizedSearch)) {
+            if (foldSearchText(agendaTerm.name).includes(matchedSearch)) {
               matchedFields.add("agenda");
               matchedTerms.add(agendaTerm.name);
             }
           }
           for (const topicTerm of doc.classification.topics) {
-            if (foldSearchText(topicTerm.name).includes(normalizedSearch)) {
+            if (foldSearchText(topicTerm.name).includes(matchedSearch)) {
               matchedFields.add("topic");
               matchedTerms.add(topicTerm.name);
             }
           }
           for (const keywordTerm of doc.classification.keywords) {
-            if (foldSearchText(keywordTerm.name).includes(normalizedSearch)) {
+            if (foldSearchText(keywordTerm.name).includes(matchedSearch)) {
               matchedFields.add("keyword");
               matchedTerms.add(keywordTerm.name);
             }

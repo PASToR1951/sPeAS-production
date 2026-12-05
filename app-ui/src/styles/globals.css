@@ -10100,7 +10100,17 @@ body:has(#react-public-root) {
   }
 
   .peas-public-hero-search {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+  }
+
+  .peas-public-hero-search .peas-public-search-combobox {
+    position: static;
+  }
+
+  .peas-public-hero-search .peas-public-search-combobox__popup {
+    border-radius: 14px;
+    top: calc(100% + 6px);
   }
 
   .peas-public-hero-search select,

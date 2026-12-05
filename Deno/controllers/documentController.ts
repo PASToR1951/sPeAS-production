@@ -187,6 +187,7 @@ export async function fetchDocuments(request: Request): Promise<Response> {
       includeReview,
       publicOnly,
       suggestSpelling: url.searchParams.get("suggest_spelling") === "true",
+      contextualSearch: url.searchParams.get("contextual_search") === "true",
       reviewStatus: reviewStatus === "pending_review" || reviewStatus === "approved" || reviewStatus === "rejected" ? reviewStatus : "all",
     });
     

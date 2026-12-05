@@ -15,6 +15,7 @@ export interface SearchSuggestionsResponse {
   query: string;
   suggestions: Record<SearchSuggestionType, SearchSuggestion[]>;
   total: number;
+  spellingSuggestion?: string;
 }
 
 const suggestionCache = new Map<string, { expiresAt: number; value: SearchSuggestionsResponse }>();

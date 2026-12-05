@@ -31,6 +31,23 @@ export function spellingPattern(term: string): string | undefined {
   return String.raw`\m(?:${[...variants].join("|")})\M`;
 }
 
+export function contextualSearchText(term: string): string {
+  return term.replace(/^(?:please )?(?:find(?: me)?|show me|look(?:ing)? for) (?:(?:research|studies|articles|papers)(?: (?:on|about))? )?/u, "").trim();
+}
+
+export function contextualPaperMatch(paper: "d" | "child", param: number, issueText: string) {
+  const metadata = `CONCAT_WS(' ', ${paper}.title, ${paper}.description, ${paper}.abstract, ${issueText},
+    (SELECT STRING_AGG(a.full_name, ' ') FROM document_authors da JOIN authors a ON a.id = da.author_id WHERE da.document_id = ${paper}.id),
+    (SELECT STRING_AGG(ra.name, ' ') FROM document_research_agenda dra JOIN research_agenda ra ON ra.id = dra.research_agenda_id
+      WHERE dra.document_id = ${paper}.id AND ra.is_official IS TRUE),
+    (SELECT STRING_AGG(t.name, ' ') FROM document_topics dt JOIN topics t ON t.id = dt.topic_id
+      WHERE dt.document_id = ${paper}.id AND t.status = 'approved'),
+    (SELECT STRING_AGG(k.term, ' ') FROM document_keywords dk JOIN keywords k ON k.id = dk.keyword_id WHERE dk.document_id = ${paper}.id))`;
+  return `CASE WHEN $${param}::text IS NOT NULL THEN
+    TO_TSVECTOR('english', ${foldedSearchColumn(metadata)}) @@ PLAINTO_TSQUERY('english', $${param})
+    ELSE FALSE END`;
+}
+
 // Keep the database comparison in step with foldSearchText. The expression is a trusted SQL column or expression.
 export function foldedSearchColumn(expression: string): string {
   // PostgreSQL NORMALIZE requires UTF-8. Keep the mark pattern ASCII on the wire for WIN1252 databases.

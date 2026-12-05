@@ -38,6 +38,7 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [suggestions, setSuggestions] = useState<Record<SearchSuggestionType, SearchSuggestion[]>>(emptySuggestions);
+  const [spellingSuggestion, setSpellingSuggestion] = useState<string>();
   const [activeIndex, setActiveIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
   const comboboxRef = useRef<HTMLDivElement>(null);
@@ -52,6 +53,7 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
 
   useEffect(() => {
     abortRef.current?.abort();
+    setSpellingSuggestion(undefined);
     if (!active || query.length < 2) {
       setSuggestions(emptySuggestions());
       setOpen(false);
@@ -71,6 +73,7 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
         .then((result) => {
           if (controller.signal.aborted) return;
           setSuggestions(normalizeSuggestions(result.suggestions));
+          setSpellingSuggestion(result.spellingSuggestion);
           setActiveIndex(-1);
         })
         .catch((caughtError) => {
@@ -150,11 +153,13 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
       {error ? <p className="peas-public-search-combobox__message" role="status">{error}</p> : null}
       {!error && loading ? <p className="peas-public-search-combobox__message" role="status">Searching…</p> : null}
       {!error && !loading && !flattened.length ? <p className="peas-public-search-combobox__message" role="status">No suggestions found. Press Enter to search.</p> : null}
+      {!loading && spellingSuggestion ? <p className="peas-public-search-combobox__message" role="status">Showing matches for “{spellingSuggestion}”.</p> : null}
       {!loading ? GROUPS.map((group) => suggestions[group.type].length ? (
         <section key={group.type} className="peas-public-search-combobox__group">
           <h3>{group.label}</h3>
           {suggestions[group.type].map((suggestion) => {
             const index = flattened.indexOf(suggestion);
+            const matchQuery = suggestion.type === "work" ? spellingSuggestion ?? query : query;
             return (
               <a
                 key={suggestion.key}
@@ -166,8 +171,8 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => { void recordSearchEvent({ query: suggestion.label, source, action: "suggestion_select", suggestionType: suggestion.type }); }}
               >
-                <span><PublicSearchMatch text={suggestion.label} query={query} /></span>
-                <small><PublicSearchMatch text={suggestion.description} query={query} />{suggestion.historical ? " · Historical" : ""}</small>
+                <span><PublicSearchMatch text={suggestion.label} query={matchQuery} /></span>
+                <small><PublicSearchMatch text={suggestion.description} query={matchQuery} />{suggestion.historical ? " · Historical" : ""}</small>
               </a>
             );
           })}

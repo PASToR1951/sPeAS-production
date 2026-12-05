@@ -1,6 +1,7 @@
 import { pool } from "../config/db.ts";
 import { getNewsArticlePath } from "../../shared/newsArticlePaths.ts";
 import { foldedSearchColumn, foldSearchText } from "./catalogSearchText.ts";
+import { fetchDocuments } from "./documentService.ts";
 
 export type SuggestionType = "work" | "news" | "author" | "topic" | "keyword";
 export interface SearchSuggestion {
@@ -47,12 +48,13 @@ export async function getSearchSuggestions(query: string, category = "All", limi
   const normalized = normalizeSuggestionQuery(query);
   validateSuggestionInput(normalized, category);
   const safeLimit = Math.min(Math.max(Number(limit) || 8, 1), 8);
+  const term = foldSearchText(normalized);
+  let suggestions: Record<SuggestionType, SearchSuggestion[]>;
   const connection = await pool.connect();
   try {
     await connection.queryArray("BEGIN");
     await connection.queryArray("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
     await connection.queryArray("SET LOCAL statement_timeout = '3000ms'");
-    const term = foldSearchText(normalized);
     const workCategory = categoryClause("w.category", category, 2);
     const workParams = [term, ...workCategory.params, safeLimit];
     const workRows = await connection.queryObject<Record<string, unknown>>(`
@@ -135,33 +137,54 @@ export async function getSearchSuggestions(query: string, category = "All", limi
     `, [term, ...classificationCategory.params, safeLimit]);
     await connection.queryArray("COMMIT");
 
-    const suggestions: Record<SuggestionType, SearchSuggestion[]> = {
+    suggestions = {
       work: workRows.rows.map((row) => ({ key: `work:${row.record_type}:${row.id}`, type: "work", label: String(row.title || "Untitled work"), description: `${String(row.category || "Research")} · ${String(row.authors || "Unknown author")}`, href: `/pages/${row.record_type === "compiled" ? "guest-compiled" : "guest-single"}.html?id=${encodeURIComponent(String(row.public_id))}` })),
       news: newsRows.rows.map((row) => ({ key: `news:${row.id}`, type: "news", label: String(row.title || "Untitled article"), description: `News · ${String(row.author_name || "Office of Research & Publications")}`, href: getNewsArticlePath(String(row.slug)) })),
       author: authorRows.rows.map((row) => ({ key: `author:${row.id}`, type: "author", label: String(row.full_name), description: `${String(row.department || row.affiliation || "Author")} · ${publicWorksLabel(row.public_work_count)}`, href: `/pages/authorprofile.html?id=${encodeURIComponent(String(row.id))}` })),
       topic: topicRows.rows.map((row) => ({ key: `topic:${row.id}`, type: "topic", label: String(row.name), description: `Approved topic · ${publicWorksLabel(row.public_work_count)}`, href: `/pages/searchResultsPage.html?topic=${encodeURIComponent(String(row.id))}` })),
       keyword: keywordRows.rows.map((row) => ({ key: `keyword:${row.id}`, type: "keyword", label: String(row.term), description: `Keyword · ${publicWorksLabel(row.public_work_count)}`, href: `/pages/searchResultsPage.html?keyword=${encodeURIComponent(String(row.term))}` })),
     };
-    const caps: Record<SuggestionType, number> = { work: 3, news: 2, author: 2, topic: 1, keyword: 1 };
-    let remaining = safeLimit;
-    const trimmed = {} as Record<SuggestionType, SearchSuggestion[]>;
-    for (const type of ["work", "news", "author", "topic", "keyword"] as SuggestionType[]) {
-      trimmed[type] = suggestions[type].slice(0, Math.min(caps[type], remaining));
-      remaining -= trimmed[type].length;
-    }
-    if (remaining > 0) {
-      for (const type of ["work", "news", "author", "topic", "keyword"] as SuggestionType[]) {
-        const extra = suggestions[type].slice(trimmed[type].length, trimmed[type].length + remaining);
-        trimmed[type] = [...trimmed[type], ...extra];
-        remaining -= extra.length;
-        if (!remaining) break;
-      }
-    }
-    return { query: normalized, suggestions: trimmed, total: Object.values(trimmed).flat().length };
   } catch (error) {
     await connection.queryArray("ROLLBACK").catch(() => undefined);
     throw error;
   } finally {
     connection.release();
   }
+
+  let spellingSuggestion: string | undefined;
+  if (!suggestions.work.length && term.length >= 3 && /\p{L}/u.test(term)) {
+    const catalog = await fetchDocuments({
+      search: normalized, category, limit: safeLimit, sort: "publication_date", order: "DESC",
+      contextualSearch: true, suggestSpelling: true, publicOnly: true,
+    });
+    suggestions.work = catalog.documents.flatMap((work) => {
+      if (!work.public_id) return [];
+      return [{
+        key: `work:${work.is_compiled ? "compiled" : "document"}:${work.id}`,
+        type: "work",
+        label: work.title,
+        description: `${work.document_type} · ${work.authors.map((author) => author.full_name).filter(Boolean).join(", ") || "Unknown author"}`,
+        href: `/pages/${work.is_compiled ? "guest-compiled" : "guest-single"}.html?id=${encodeURIComponent(work.public_id)}`,
+      }];
+    });
+    if (suggestions.work.length) spellingSuggestion = catalog.spellingSuggestion;
+  }
+
+  const caps: Record<SuggestionType, number> = { work: 3, news: 2, author: 2, topic: 1, keyword: 1 };
+  const types: SuggestionType[] = ["work", "news", "author", "topic", "keyword"];
+  let remaining = safeLimit;
+  const trimmed = {} as Record<SuggestionType, SearchSuggestion[]>;
+  for (const type of types) {
+    trimmed[type] = suggestions[type].slice(0, Math.min(caps[type], remaining));
+    remaining -= trimmed[type].length;
+  }
+  if (remaining > 0) {
+    for (const type of types) {
+      const extra = suggestions[type].slice(trimmed[type].length, trimmed[type].length + remaining);
+      trimmed[type] = [...trimmed[type], ...extra];
+      remaining -= extra.length;
+      if (!remaining) break;
+    }
+  }
+  return { query: normalized, suggestions: trimmed, total: Object.values(trimmed).flat().length, spellingSuggestion };
 }

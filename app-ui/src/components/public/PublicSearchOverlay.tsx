@@ -70,6 +70,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
   const [trending, setTrending] = useState<string[]>([]);
   const [scope, setScope] = useState<SearchScope>("trending");
   const [suggestions, setSuggestions] = useState<Record<SearchSuggestionType, SearchSuggestion[]>>(emptySuggestions);
+  const [spellingSuggestion, setSpellingSuggestion] = useState<string>();
   const [suggestionLoading, setSuggestionLoading] = useState(false);
   const [suggestionError, setSuggestionError] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -78,6 +79,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
   const visibleGroups = GROUPS.filter((group) => scope === "all" || scope === "trending" || group.scope === scope);
   const flattened = visibleGroups.flatMap((group) => suggestions[group.type]);
   const visibleCount = flattened.length;
+  const matchedQuery = visibleGroups.some((group) => group.type === "work") ? spellingSuggestion ?? normalizedQuery : normalizedQuery;
 
   const requestClose = useCallback(() => {
     if (isClosingRef.current) return;
@@ -135,6 +137,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
     suggestionAbortRef.current?.abort();
     setActiveIndex(-1);
     setSuggestionError("");
+    setSpellingSuggestion(undefined);
     if (normalizedQuery.length < 2) {
       setSuggestions(emptySuggestions());
       setSuggestionLoading(false);
@@ -151,7 +154,9 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
       suggestionAbortRef.current = controller;
       fetchSearchSuggestions(normalizedQuery, category, controller.signal)
         .then((result) => {
-          if (!controller.signal.aborted) setSuggestions(normalizeSuggestions(result.suggestions));
+          if (controller.signal.aborted) return;
+          setSuggestions(normalizeSuggestions(result.suggestions));
+          setSpellingSuggestion(result.spellingSuggestion);
         })
         .catch((caughtError) => {
           if (controller.signal.aborted) return;
@@ -328,7 +333,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
                   <div>
                     <Search aria-hidden="true" />
                     <div>
-                      <h3>Matches for “{normalizedQuery}”</h3>
+                      <h3>Matches for “{matchedQuery}”</h3>
                       <p>{visibleCount} suggestion{visibleCount === 1 ? "" : "s"} found</p>
                     </div>
                   </div>
@@ -345,6 +350,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
                         <div>
                           {suggestions[group.type].map((suggestion) => {
                             const index = flattened.indexOf(suggestion);
+                            const matchQuery = suggestion.type === "work" ? matchedQuery : normalizedQuery;
                             const suggestionId = `${resultsId}-${suggestion.key.replace(/[^a-zA-Z0-9_-]/gu, "-")}`;
                             return (
                               <a
@@ -358,8 +364,8 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
                                   void recordSearchEvent({ query: suggestion.label, source: "results", action: "suggestion_select", suggestionType: suggestion.type });
                                 }}
                               >
-                                <strong><PublicSearchMatch text={suggestion.label} query={normalizedQuery} /></strong>
-                                <span><PublicSearchMatch text={suggestion.description} query={normalizedQuery} />{suggestion.historical ? " · Historical" : ""}</span>
+                                <strong><PublicSearchMatch text={suggestion.label} query={matchQuery} /></strong>
+                                <span><PublicSearchMatch text={suggestion.description} query={matchQuery} />{suggestion.historical ? " · Historical" : ""}</span>
                                 <ArrowRight aria-hidden="true" />
                               </a>
                             );

@@ -37,6 +37,7 @@ interface FetchDocumentsParams {
   year?: string;
   includeReview?: boolean;
   suggestSpelling?: boolean;
+  contextualSearch?: boolean;
 }
 
 export async function fetchCategories(status: DocumentFilterState["status"] = "approved"): Promise<CategoryCount[]> {
@@ -71,8 +72,11 @@ export async function fetchDocuments(params: FetchDocumentsParams, signal?: Abor
   if (params.category !== "All") searchParams.set("category", params.category);
   if (params.status && params.status !== "all") searchParams.set("review_status", params.status);
   if (params.includeReview) searchParams.set("include_review", "true");
-  if (params.search?.trim()) searchParams.set("search", params.search.trim());
-  if (params.suggestSpelling && params.search?.trim()) searchParams.set("suggest_spelling", "true");
+  if (params.search?.trim()) {
+    searchParams.set("search", params.search.trim());
+    if (params.suggestSpelling) searchParams.set("suggest_spelling", "true");
+    if (params.contextualSearch) searchParams.set("contextual_search", "true");
+  }
   if (params.keyword?.trim()) searchParams.set("keyword", params.keyword.trim());
   if (params.agenda?.trim()) searchParams.set("agenda", params.agenda.trim());
   if (params.topic?.trim()) searchParams.set("topic", params.topic.trim());

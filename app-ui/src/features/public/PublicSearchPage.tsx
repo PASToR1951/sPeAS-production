@@ -57,6 +57,7 @@ export function PublicSearchPage() {
       category,
       search: queryMode === "search" ? submittedQuery : undefined,
       suggestSpelling: queryMode === "search",
+      contextualSearch: queryMode === "search",
       keyword: queryMode === "keyword" ? submittedQuery : undefined,
       topic: topicFilter || undefined,
       year: yearFilter || undefined,
@@ -273,6 +274,7 @@ export function PublicSearchPage() {
             <div>
               <span>{loading ? "Searching the archive" : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
               <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
+              {!loading && totalCount > 0 && result?.spellingSuggestion ? <p role="status">Showing results for “{result.spellingSuggestion}”.</p> : null}
               {result?.paperCount !== undefined && result.issueCount !== undefined ? <p>{result.paperCount} {result.paperCount === 1 ? "paper" : "papers"} · {result.issueCount} {result.issueCount === 1 ? "issue" : "issues"}</p> : null}
               <p>{sort === "latest" ? "Newest publications appear first." : "Oldest publications appear first."}</p>
             </div>
@@ -318,7 +320,7 @@ export function PublicSearchPage() {
                     session={session}
                     showDescription
                     variant="search"
-                    searchQuery={submittedQuery}
+                    searchQuery={result.spellingSuggestion ?? submittedQuery}
                     key={`${document.id}-${document.isCompiled}`}
                   />
                 ))}

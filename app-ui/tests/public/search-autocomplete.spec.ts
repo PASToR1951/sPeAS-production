@@ -280,6 +280,53 @@ test("home search suggestions are reachable below the hero", async ({ page }) =>
   await expect(input).toHaveValue("research");
 });
 
+test("a typo shows clickable research on Home and results on submission", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/search/suggestions?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get("q")).toBe("educatoin");
+    expect(params.get("category")).toBe("THESIS");
+    return route.fulfill({ json: {
+      query: "educatoin", spellingSuggestion: "education", total: 1,
+      suggestions: { work: [{ key: "work:document:1", type: "work", label: "Inclusive education", description: "Thesis · Jane Author", href: "/pages/guest-single.html?id=1" }] },
+    } });
+  });
+  await page.route("**/api/documents?*", (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const typed = params.get("search");
+    if (!typed) return route.fulfill({ json: { documents: [], totalCount: 0, totalPages: 0, currentPage: 1 } });
+    expect(typed).toBe("educatoin");
+    expect(params.get("category")).toBe("THESIS");
+    expect(params.get("contextual_search")).toBe("true");
+    return route.fulfill({ json: {
+      documents: [{ id: 1, title: "Inclusive education", document_type: "THESIS" }],
+      totalCount: 1, totalPages: 1, currentPage: 1, spellingSuggestion: "education",
+    } });
+  });
+  await page.goto("/index.html");
+  const hero = page.locator(".peas-public-hero");
+  await hero.getByLabel("Filter search category").selectOption("THESIS");
+  const input = hero.getByRole("searchbox", { name: "Search documents" });
+  await input.fill("educatoin");
+  const popup = hero.getByRole("listbox", { name: "Search suggestions" });
+  await expect(popup.getByText("Showing matches for “education”.")).toBeVisible();
+  const work = popup.getByRole("option", { name: /Inclusive education/ });
+  await expect(work).toHaveAttribute("href", "/pages/guest-single.html?id=1");
+  await expect(work.locator("mark")).toHaveText("education");
+
+  const submit = hero.getByRole("button", { name: "Search", exact: true });
+  if (page.viewportSize()!.width <= 720) {
+    await expect.poll(async () => {
+      const [menuBox, buttonBox] = await Promise.all([popup.boundingBox(), submit.boundingBox()]);
+      return Boolean(menuBox && buttonBox && menuBox.y >= buttonBox.y + buttonBox.height);
+    }).toBe(true);
+  }
+  await submit.click();
+  await expect(page).toHaveURL(/\?q=educatoin&category=THESIS$/);
+  await expect(page.getByText("Showing results for “education”.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Inclusive education" })).toBeVisible();
+});
+
 test("autocomplete replaces stale results and shows a readable empty state", async ({ page }) => {
   await page.route("**/api/categories*", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/research-agendas*", (route) => route.fulfill({ json: [] }));

@@ -294,5 +294,29 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       await client.queryObject("UPDATE documents SET title='Caring and Daring research' WHERE id=6");
       assertEquals((await request(`${base}&search=varing`)).body.spellingSuggestion, undefined);
     });
+
+    await t.step("autocomplete and submitted searches return contextual and corrected works", async () => {
+      const { rows: [topic] } = await client.queryObject<{ id: number }>(`
+        INSERT INTO topics (name, normalized_name, status)
+        VALUES ('Education', 'education', 'approved') RETURNING id
+      `);
+      await client.queryObject("INSERT INTO document_topics (document_id, topic_id) VALUES (6, $1)", [topic.id]);
+      await client.queryObject("UPDATE documents SET title='Barriers to learning', abstract='Pupils reported unequal access to classrooms.' WHERE id=6");
+      const phrase = "Find studies about educational access";
+      const base = "/api/documents?contextual_search=true&suggest_spelling=true&category=THESIS&year=2022";
+      for (const [query, spelling, ids] of [[phrase, undefined, [6]], ["educatoin", "education", [6, 11]]] as const) {
+        const { body } = await request(`${base}&search=${encodeURIComponent(query)}`);
+        assertEquals(body.documents.map((row: { public_id: string }) => row.public_id), [paper(6)]);
+        assertEquals(body.spellingSuggestion, spelling);
+
+        const matches = await getSearchSuggestions(query, "THESIS");
+        assertEquals(matches.suggestions.work.map((work) => work.href).sort(), ids.map((id) => `/pages/guest-single.html?id=${paper(id)}`).sort());
+        assertEquals(matches.spellingSuggestion, spelling);
+      }
+      assertEquals((await getSearchSuggestions("educatoin", "DISSERTATION")).suggestions.work, []);
+      assertEquals((await request("/api/documents?contextual_search=true&suggest_spelling=true&year=1900&search=educatoin")).body.totalCount, 0);
+      assertEquals((await request(`${base}&search=education+astronomy`)).body.totalCount, 0);
+      assertEquals((await request(`${base}&search=rivertno`)).body.totalCount, 0);
+    });
   } finally { await pool.end(); }
 });
