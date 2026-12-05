@@ -58,7 +58,8 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
     });
 
     await t.step("metadata, attribution, and PDFs accept both UUIDs and numeric citations", async () => {
-      await client.queryObject("UPDATE documents SET publication_date='2024-04-01', publication_date_precision='month' WHERE id=6");
+      await client.queryObject(`UPDATE documents SET publication_date='2024-04-01', publication_date_precision='month',
+        original_program='Master of Arts in Nursing', awarding_institution='Example University' WHERE id=6`);
       for (const reference of [paper(6), 6]) {
         for (const audience of ["guest", "public"]) {
           const response = await request(`/api/${audience}/documents/:id`, reference);
@@ -67,6 +68,10 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
           assertEquals(new Date(response.body.document.publication_date).toISOString().slice(0, 10), "2024-04-01");
           assertEquals(response.body.document.publication_date_precision, "month");
           assertEquals(response.body.document.document_type, "THESIS");
+          assertEquals(response.body.document.thesis_description, "Master’s thesis");
+          assertEquals(response.body.document.awarding_institution, "Example University");
+          assertEquals(response.body.document.repository_name, "Paulinian Electronic Archiving System");
+          assertEquals(response.body.document.original_program, undefined);
           assertEquals((await request(`/api/${audience}/documents/:id/authors`, reference)).status, 200);
         }
         const response = await request("/api/public/documents/:id/download", reference);

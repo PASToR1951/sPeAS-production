@@ -8,7 +8,7 @@ import {
     handleDeleteDocument,
     handleHardDeleteDocument
 } from "../api/document.ts";
-import { type Document, DocumentModel } from "../models/documentModel.ts";
+import { type Document, DocumentModel, DocumentType } from "../models/documentModel.ts";
 import { getSessionFromHeaders } from "../utils/sessionUtils.ts";
 import { isAuthenticated, isAdmin, requireCapability } from "../middleware/authMiddleware.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
@@ -59,6 +59,26 @@ function removeDocumentFileFields(value: unknown): unknown {
     }
 
     return sanitized;
+}
+
+function thesisCitationMetadata(document: Document) {
+    const { document_type, original_program, awarding_institution } = document;
+    if (document_type !== DocumentType.THESIS && document_type !== DocumentType.DISSERTATION) return {};
+
+    const program = original_program?.trim() ?? "";
+    let thesis_description: string | undefined;
+    if (document_type === DocumentType.DISSERTATION) {
+        if (/^Doctor\b/i.test(program)) thesis_description = "Doctoral dissertation";
+    } else if (/^Master\b/i.test(program)) {
+        thesis_description = "Master’s thesis";
+    } else if (/^Bachelor\b/i.test(program)) {
+        thesis_description = "Undergraduate thesis";
+    }
+    return {
+        thesis_description,
+        awarding_institution: awarding_institution?.trim() || undefined,
+        repository_name: "Paulinian Electronic Archiving System",
+    };
 }
 
 // Document route handlers
@@ -273,9 +293,10 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
         }
 
         // Define document result type that includes possible contained_documents
-        type DocumentResult = {
+        type DocumentResult = ReturnType<typeof thesisCitationMetadata> & {
             doc_id: number;
             id: number;
+            public_id: Document["public_id"];
             title: string;
             author: string;
             author_names: string[];
@@ -284,6 +305,8 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
             publication_date: Document["publication_date"] | null;
             publication_date_precision: Document["publication_date_precision"];
             document_type: Document["document_type"];
+            classification: typeof classification;
+            topics: typeof classification.topics;
             keywords: string[];
             category: string;
             volume: string;
@@ -291,6 +314,8 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
             research_agenda: string;
             date_uploaded: Date | undefined;
             editor: any;
+            parent_issue: Awaited<ReturnType<typeof publicIssueContext>>;
+            printed_page_range: Awaited<ReturnType<typeof paperPrintedPages>>;
             download_available: boolean;
             contained_documents?: Array<{
                 doc_id: number;
@@ -303,7 +328,7 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
         };
 
         // Convert to the format expected by the frontend
-        const result = {
+        const result: { success: boolean; document: DocumentResult } = {
             success: true,
             document: {
                 doc_id: document.id, // Map id to doc_id to match frontend expectations
@@ -317,6 +342,7 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
                 publication_date: document.publication_date ?? null,
                 publication_date_precision: document.publication_date_precision ?? "legacy",
                 document_type: document.document_type,
+                ...thesisCitationMetadata(document),
                 classification,
                 topics: classification.topics,
                 keywords: classification.keywords.map((keyword) => keyword.name),
@@ -330,7 +356,7 @@ const getGuestDocumentById = async (ctx: RouterContext<any, any, any>) => {
                 printed_page_range: await paperPrintedPages(numericId),
                 download_available: await isStoredPdfAvailable(document.file_path)
                 // Note: Not including sensitive fields like file_path
-            } as DocumentResult
+            }
         };
 
         // If this is a compiled document, try to get the contained documents
@@ -583,6 +609,7 @@ const getPublicDocumentById = async (ctx: RouterContext<any, any, any>) => {
                 publication_date: document.publication_date ?? null,
                 publication_date_precision: document.publication_date_precision ?? "legacy",
                 document_type: document.document_type,
+                ...thesisCitationMetadata(document),
                 classification,
                 topics: classification.topics,
                 keywords: classification.keywords.map((keyword) => keyword.name),

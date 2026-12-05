@@ -27,6 +27,8 @@ export interface Document {
   abstract_reviewed_at?: Date;
   publication_date?: Date;
   publication_date_precision?: PublicationDatePrecision;
+  original_program?: string | null;
+  awarding_institution?: string | null;
   start_year?: number;
   end_year?: number;
   category_id?: number;

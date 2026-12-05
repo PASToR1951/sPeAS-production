@@ -13,7 +13,7 @@ const issue = {
 const paper = {
   id: 4, public_id: paperId, title: "Learning through fieldwork",
   authors: [{ id: "a", full_name: "Ana M. de la Cruz" }, { id: "b", full_name: "Ben Lim" }],
-  publication_date: "2023-04-01", publication_date_precision: "month",
+  publication_date: "2023-01-01", publication_date_precision: "year",
   printed_page_range: { first: "103", last: "110" }, pages: 8, download_available: true,
 };
 
@@ -50,6 +50,8 @@ test("standalone citation switches styles and copies the preview and style-indep
     id: 6, public_id: standaloneId, title: "Life along the coast",
     author_names: ["Lina Santos"], publication_date: "2024-04-01",
     publication_date_precision: "month", document_type: "THESIS", download_available: false,
+    thesis_description: "Master’s thesis", awarding_institution: "Example University",
+    repository_name: "Example Research Repository",
   } } }));
   await page.goto("/pages/guest-single.html?id=6&viewer=1#notes");
   const trigger = page.getByRole("button", { name: "Copy citation", exact: true });
@@ -59,8 +61,12 @@ test("standalone citation switches styles and copies the preview and style-indep
   const format = dialog.getByLabel("Format");
   const copiedUrl = new URL(`/pages/guest-single.html?id=${standaloneId}`, page.url()).href;
   await expect(format).toHaveValue("APA");
-  await expect(preview).toHaveText(`Santos, L. (2024). Life along the coast [Thesis]. ${copiedUrl}`);
+  const apa = `Santos, L. (2024). Life along the coast [Master’s thesis, Example University]. Example Research Repository. ${copiedUrl}`;
+  await expect(preview).toHaveText(apa);
   await expect(preview.locator("em")).toHaveText("Life along the coast");
+  await dialog.getByRole("button", { name: "Copy citation" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("Citation copied.");
+  await expect.poll(readClipboard).toBe(apa);
 
   await format.selectOption("MLA");
   await expect(preview).toHaveText(`Santos, Lina. Life along the coast. April 2024. Thesis. ${copiedUrl}`);
@@ -95,6 +101,16 @@ test("standalone citation switches styles and copies the preview and style-indep
   await expect(trigger).toBeFocused();
 });
 
+test("APA preserves ambiguous catalog names and still initials an inverted name", async ({ page }) => {
+  await page.route(`**/api/guest/documents/${paperId}`, (route) => route.fulfill({ json: {
+    document: { ...paper, author_names: ["Sr. Helen Malubay, SPC", "Santos, Lina"], parent_issue: issue },
+  } }));
+  await page.goto(paperPath);
+  await page.getByRole("button", { name: "Copy paper citation", exact: true }).click();
+  const preview = page.getByRole("group", { name: "Preview" }).locator("p");
+  await expect(preview).toHaveText(`Sr. Helen Malubay, SPC, & Santos, L. (2023). Learning through fieldwork. SYNERGY, 7(2), 103–110. ${page.url()}`);
+});
+
 test("an issue with no cataloged papers has an issue citation with its own link and recorded credits", async ({ page }) => {
   await page.route(`**/api/guest/compiled-documents/${issueId}`, (route) => route.fulfill({ json: {
     ...issue, complete_download_available: true, children: [],
@@ -107,11 +123,13 @@ test("an issue with no cataloged papers has an issue citation with its own link 
   const dialog = page.getByRole("dialog", { name: "Copy issue citation" });
   const preview = dialog.getByRole("group", { name: "Preview" }).locator("p");
   await expect(preview).toHaveText(`Rivera, R. (Ed.). (2022–2023). SYNERGY, 7(2). ${page.url()}`);
+  await dialog.getByLabel("Format").selectOption("MLA");
+  await expect(preview).toHaveText(`Rivera, Rain, editor. SYNERGY, vol. 7, no. 2, 2022–2023. ${page.url()}`);
   await dialog.getByLabel("Format").selectOption("Chicago");
   await expect(preview).toHaveText(`Rivera, Rain, ed. SYNERGY 7, no. 2 (2022–2023). ${page.url()}`);
 });
 
-test("an issue paper citation uses the selected paper link and published pages from either entry point", async ({ page }) => {
+test("an issue paper citation uses the paper date, link, and published pages from either entry point", async ({ page }) => {
   await page.route(`**/api/guest/compiled-documents/${issueId}`, (route) => route.fulfill({ json: {
     ...issue, editors: ["Rain Rivera"], children: [paper],
   } }));
@@ -122,10 +140,12 @@ test("an issue paper citation uses the selected paper link and published pages f
   await page.getByRole("button", { name: `Copy paper citation for ${paper.title}` }).click();
   const preview = page.getByRole("group", { name: "Preview" }).locator("p");
   const paperUrl = new URL(paperPath, page.url()).href;
-  const apa = `de la Cruz, A. M., & Lim, B. (2022–2023). Learning through fieldwork. SYNERGY, 7(2), 103–110. ${paperUrl}`;
+  const apa = `de la Cruz, A. M., & Lim, B. (2023). Learning through fieldwork. SYNERGY, 7(2), 103–110. ${paperUrl}`;
   await expect(preview).toHaveText(apa);
   await page.getByLabel("Format").selectOption("MLA");
-  await expect(preview).toHaveText(`de la Cruz, Ana M., and Ben Lim. “Learning through fieldwork.” SYNERGY, vol. 7, no. 2, 2022–2023, pp. 103–110. ${paperUrl}`);
+  await expect(preview).toHaveText(`de la Cruz, Ana M., and Ben Lim. “Learning through fieldwork.” SYNERGY, vol. 7, no. 2, 2023, pp. 103–110. ${paperUrl}`);
+  await page.getByLabel("Format").selectOption("Chicago");
+  await expect(preview).toHaveText(`de la Cruz, Ana M. and Ben Lim. “Learning through fieldwork.” SYNERGY 7, no. 2 (2023): 103–110. ${paperUrl}`);
   await page.goto(paperUrl);
   await expect(page.getByRole("heading", { name: paper.title })).toBeVisible();
   await page.getByRole("button", { name: "Copy paper citation", exact: true }).click();
@@ -139,7 +159,8 @@ test("missing metadata and a denied clipboard leave usable citation and details 
     } });
   });
   await page.route(`**/api/guest/compiled-documents/${issueId}`, (route) => route.fulfill({ json: {
-    id: 8, public_id: issueId, title: "Field reports", children: [{ id: 4, public_id: paperId, title: paper.title, pages: 8 }],
+    id: 8, public_id: issueId, title: "Field reports", start_year: 2022, end_year: 2023,
+    children: [{ id: 4, public_id: paperId, title: paper.title, pages: 8 }],
   } }));
   await page.goto(issuePath);
   await page.getByRole("button", { name: `Copy paper citation for ${paper.title}` }).click();
@@ -150,5 +171,5 @@ test("missing metadata and a denied clipboard leave usable citation and details 
   await expect(dialog.getByRole("status")).toContainText("Clipboard unavailable.");
   await expect(manualCopy).toHaveValue(`Learning through fieldwork. (n.d.). Field reports. ${paperUrl}`);
   await dialog.getByRole("button", { name: "Copy record details" }).click();
-  await expect(manualCopy).toHaveValue(`Title: Learning through fieldwork\nPublished in: Field reports\nPublic link: ${paperUrl}`);
+  await expect(manualCopy).toHaveValue(`Title: Learning through fieldwork\nPublished in: Field reports\nIssue publication date: 2022–2023\nPublic link: ${paperUrl}`);
 });

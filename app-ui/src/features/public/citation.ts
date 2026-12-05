@@ -14,10 +14,12 @@ type CitationRecord = {
   date: string;
   year: string;
   type: string;
+  thesisDescription: string;
+  awardingInstitution: string;
+  repositoryName: string;
   issueTitle: string;
   publication: string;
   issueDate: string;
-  issueYear: string;
   volume: string;
   number: string;
   pages: string;
@@ -65,8 +67,8 @@ export function citationRecord(
   parent?: LooseRecord,
 ): CitationRecord {
   const issue = kind === "issue" ? record : parent;
-  const period = issue ? publicationDateOf(issue) : { date: "", year: "" };
   const { date, year } = publicationDateOf(record);
+  const issueDate = issue ? publicationDateOf(issue).date : "";
   const volume = field((issue ?? record).volume);
   const number = field((issue ?? record).issue_number ?? (issue ?? record).issue);
   const category = field(issue?.category);
@@ -74,7 +76,7 @@ export function citationRecord(
   const catalogTitle = category && [
     category,
     volume ? `Vol. ${volume}` : "",
-    period.date ? `(${period.date})` : "",
+    issueDate ? `(${issueDate})` : "",
   ].filter(Boolean).join(" ");
   const issueTitle = recordedTitle || catalogTitle || field(issue?.label);
   const generatedPeriod = [field(issue?.start_year), field(issue?.end_year)].filter(Boolean).join("-");
@@ -94,10 +96,12 @@ export function citationRecord(
     date,
     year,
     type: type === "THESIS" ? "Thesis" : type === "DISSERTATION" ? "Dissertation" : "",
+    thesisDescription: field(record.thesis_description),
+    awardingInstitution: field(record.awarding_institution),
+    repositoryName: field(record.repository_name),
     issueTitle,
     publication,
-    issueDate: period.date,
-    issueYear: period.year,
+    issueDate,
     volume,
     number,
     pages: printedRangeOf(record),
@@ -105,17 +109,22 @@ export function citationRecord(
   };
 }
 
-// The catalog stores a full name only. Preserve explicit surname-first entries
-// and common surname particles and suffixes when deriving bibliography names.
 function credit(name: string): Credit {
   const suffixPattern = /^(?:Jr\.?|Sr\.?|I{2,3}|IV|V)$/i;
-  const [first, ...rest] = name.split(/,\s*/);
-  const surnameFirst = rest.length > 0 && !suffixPattern.test(rest[0]);
-  const words = (surnameFirst ? rest[0] : first).split(/\s+/);
-  const trailing = rest[rest.length - 1];
-  const suffix = trailing && suffixPattern.test(trailing)
-    ? trailing
-    : words.length > 2 && suffixPattern.test(words[words.length - 1]) ? words.pop() : undefined;
+  const givenNameWord = /^(?:\p{Lu}\.?|\p{Lu}\p{Ll}[\p{L}\p{M}]*(?:[-’']\p{L}+)*)$/u;
+  const honorificPattern = /^(?:Dr|Sr|Fr|Br|Rev)\.?\s/i;
+  const [first, second, third, ...remaining] = name.split(/\s*,\s*/);
+  const surnameFirst = second !== undefined && !suffixPattern.test(second);
+  const ambiguousSuffix = third !== undefined && (!surnameFirst || !suffixPattern.test(third));
+  const ambiguousGivenNames = surnameFirst && (honorificPattern.test(first) ||
+    !second.split(/\s+/).every((word) => givenNameWord.test(word)));
+  // Preserve ambiguous catalog strings when a comma may introduce a credential.
+  if (!first || remaining.length || ambiguousSuffix || ambiguousGivenNames) {
+    return { written: name, inverted: name, initials: name };
+  }
+  const words = (surnameFirst ? second : first).split(/\s+/);
+  const suffix = (surnameFirst ? third : second)
+    ?? (words.length > 2 && suffixPattern.test(words[words.length - 1]) ? words.pop() : undefined);
   const surname = surnameFirst ? [first] : [words.pop()!];
   while (!surnameFirst && words.length > 1 && /^(?:de|del|dela|la|las|los|van|von|der|den|da|dos|di|bin|binti)$/i.test(words[words.length - 1])) {
     surname.unshift(words.pop()!);
@@ -156,13 +165,11 @@ function sentence(text: string) {
 }
 
 export function formatCitation(record: CitationRecord, style: CitationStyle): CitationPart[] {
-  const { title, kind, publication, volume, number, pages, type, url } = record;
+  const { title, kind, publication, volume, number, pages, type, year, date, url } = record;
   const inIssue = kind === "paper";
   const isIssue = kind === "issue";
   const names = isIssue ? record.editors : record.authors;
   const credits = creditsFor(style, names);
-  const year = inIssue ? record.issueYear || record.year : record.year;
-  const date = inIssue ? record.issueDate || record.date : record.date;
   const source = (inIssue || isIssue) && publication ? publication : title;
   const labeledVolume = volume ? `vol. ${volume}` : "";
   const labeledNumber = number ? `no. ${number}` : "";
@@ -187,9 +194,13 @@ export function formatCitation(record: CitationRecord, style: CitationStyle): Ci
       add(source, true);
       if (isIssue && volume) add(`, ${volume}`, true);
       if (isIssue) add(issueNumber);
-      if (!isIssue && type) add(` [${type}]`);
+      if (!isIssue && type) {
+        const description = [record.thesisDescription || type, record.awardingInstitution].filter(Boolean).join(", ");
+        add(` [${description}]`);
+      }
       add(!isIssue && !type && /[.!?]$/.test(source) ? " " : ". ");
       if (!credits) add(apaDate);
+      if (!isIssue && type) prefix(record.repositoryName);
     }
   } else if (style === "MLA") {
     prefix(isIssue && credits ? `${credits}, ${names.length === 1 ? "editor" : "editors"}` : credits);
