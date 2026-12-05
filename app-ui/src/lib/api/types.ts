@@ -28,6 +28,7 @@ export interface AdminAuthorRecord extends PublicAuthorReference {
   affiliation: string;
   email: string;
   bio: string;
+  degree_program?: string;
   profilePicUrl: string;
   createdSource: string;
   profileComplete: boolean;
@@ -201,6 +202,7 @@ export interface AuthorRecord {
   orcidId?: string | null;
   profilePicture?: string | null;
   biography?: string | null;
+  degreeProgram?: string | null;
   createdSource?: "document_upload" | "author_directory" | string | null;
   profileComplete?: boolean;
   worksCount: number;

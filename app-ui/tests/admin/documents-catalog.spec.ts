@@ -494,6 +494,35 @@ test("action menus close before document dialogs open", async ({ page }) => {
   await expect(page.getByRole("menu")).toHaveCount(0);
 });
 
+test("the mobile metadata editor keeps a long title and save actions in view", async ({ page }) => {
+  const title = "Academic Self-Efficacy and Self-Regulated Learning Among Students with Hearing Impairment";
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.route("**/api/documents?*", (route) => route.fulfill({ json: {
+    documents: [{
+      id: 1, title, document_type: "THESIS", authors: [{ full_name: "Cj Anadon" }],
+      publication_date: "2021-05-01", publication_date_precision: "month", review_status: "approved",
+    }],
+    totalCount: 1, totalPages: 1,
+  } }));
+  await page.goto("/admin/Components/documents_list.html");
+  await page.getByRole("button", { name: `Actions for ${title}` }).click();
+  await page.getByRole("menuitem", { name: "Edit metadata" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Edit Document", exact: true });
+  const save = dialog.getByRole("button", { name: "Save changes" });
+  const titleField = dialog.getByRole("textbox", { name: "Title", exact: true });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(titleField).toHaveValue(title);
+  expect(await titleField.evaluate((field) => field.scrollHeight <= field.clientHeight)).toBe(true);
+  await expect(dialog.getByRole("combobox", { name: "Date format" })).toHaveText("Month and year");
+  await expect(dialog.getByLabel("Publication date", { exact: true })).toHaveValue("2021-05");
+
+  const keywords = dialog.getByRole("textbox", { name: "Add keywords" });
+  await keywords.scrollIntoViewIfNeeded();
+  await expect(dialog.getByText("Keywords", { exact: true })).toBeInViewport();
+  await expect(save).toBeInViewport({ ratio: 1 });
+});
+
 for (const status of [401, 403]) {
   test(`metadata editing preserves changes and recovers after an author-list ${status}`, async ({ page }) => {
     let authorized = false;

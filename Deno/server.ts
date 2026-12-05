@@ -84,6 +84,7 @@ import { readCspMode, securityHeadersMiddleware } from "./middleware/securityHea
 import { clientIpFromContext, trustedProxyRanges } from "./utils/clientIp.ts";
 import { securityDisclosureConfig, securityTxtBody } from "./services/securityDisclosureService.ts";
 import { createReadinessProbe } from "./services/readinessService.ts";
+import { normalizeOptionalAuthorValue } from "./services/authorManagementService.ts";
 import {
   type AdminAuthorDirectoryRecord,
   toAdminAuthorDirectoryRecord,
@@ -651,7 +652,7 @@ router.get("/api/authors/all", isAuthenticated, requireCapability("documents:upl
       news_posts_count: string | number;
     }>(`
       SELECT a.id, a.spud_id, a.full_name, a.department, a.affiliation, a.email,
-             a.biography, a.profile_picture, a.created_source,
+             a.biography, a.degree_program, a.profile_picture, a.created_source,
              (
                (NULLIF(BTRIM(a.department), '') IS NOT NULL OR NULLIF(BTRIM(a.affiliation), '') IS NOT NULL)
              ) AS profile_complete,
@@ -970,6 +971,7 @@ router.put("/api/authors/:authorId", isAuthenticated, isAdmin, async (ctx) => {
     const affiliation = normalizeOptionalAuthorValue(authorData?.affiliation, 255, fieldErrors, "affiliation");
     const email = normalizeOptionalAuthorValue(authorData?.email, 255, fieldErrors, "email");
     const biography = normalizeOptionalAuthorValue(authorData?.bio, Number.MAX_SAFE_INTEGER, fieldErrors, "bio");
+    const degreeProgram = normalizeOptionalAuthorValue(authorData?.degree_program, 255, fieldErrors, "degree_program");
     const profilePicture = normalizeOptionalAuthorValue(authorData?.profilePicUrl, 255, fieldErrors, "profilePicUrl");
 
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
@@ -1031,6 +1033,7 @@ router.put("/api/authors/:authorId", isAuthenticated, isAdmin, async (ctx) => {
            biography = $5,
            profile_picture = $6,
            spud_id = $7,
+           degree_program = CASE WHEN $9::boolean THEN $10::text ELSE degree_program END,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $8
        RETURNING *`,
@@ -1043,6 +1046,8 @@ router.put("/api/authors/:authorId", isAuthenticated, isAdmin, async (ctx) => {
         profilePicture || null,
         spudId || null,
         authorId,
+        Object.hasOwn(authorData, "degree_program"),
+        degreeProgram || null,
       ],
     );
 
@@ -2261,22 +2266,6 @@ function sanitizeAuthorDisplayName(value: unknown, fieldErrors: Record<string, s
   }
   if (/[\u0000-\u001F\u007F]/u.test(normalized)) {
     fieldErrors[field] = "The publication display name contains unsupported characters.";
-  }
-  return normalized;
-}
-
-function normalizeOptionalAuthorValue(value: unknown, maxLength: number, fieldErrors: Record<string, string>, field: string) {
-  if (value === null || value === undefined || value === "") return "";
-  if (typeof value !== "string") {
-    fieldErrors[field] = "Enter a text value or leave this field empty.";
-    return "";
-  }
-  const normalized = String(value).normalize("NFC").trim().replace(/\s+/gu, " ");
-  if (normalized.length > maxLength) {
-    fieldErrors[field] = `This field must be ${maxLength} characters or fewer.`;
-  }
-  if (/[\u0000-\u001F\u007F]/u.test(normalized)) {
-    fieldErrors[field] = "This field contains unsupported characters.";
   }
   return normalized;
 }

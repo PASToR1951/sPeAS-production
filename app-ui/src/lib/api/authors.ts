@@ -31,6 +31,7 @@ export interface PublicAuthorProfile {
     department: string | null;
     affiliation: string | null;
     biography: string | null;
+    degreeProgram?: string | null;
   };
   statistics: {
     publicWorksCount: number;
@@ -83,6 +84,7 @@ export interface UpdateAuthorPayload {
   affiliation: string | null;
   email: string;
   bio: string;
+  degree_program?: string;
   profilePicUrl: string;
 }
 
@@ -96,7 +98,7 @@ export interface MergeAuthorsResponse {
   transferred: { documents: number; newsPosts: number };
 }
 
-export type AuthorUpdateField = "fullName" | "spudId" | "department" | "affiliation" | "email" | "biography" | "profilePicture";
+export type AuthorUpdateField = "fullName" | "spudId" | "department" | "affiliation" | "email" | "biography" | "degreeProgram" | "profilePicture";
 
 export async function fetchAuthors(filters: { search?: string; department?: string; affiliation?: string } = {}): Promise<AuthorRecord[]> {
   const params = new URLSearchParams();
@@ -183,6 +185,7 @@ export function getAuthorUpdateFieldErrors(error: unknown): Partial<Record<Autho
     affiliation: "affiliation",
     email: "email",
     bio: "biography",
+    degree_program: "degreeProgram",
     profilePicUrl: "profilePicture",
     profile_picture: "profilePicture",
   };
@@ -218,6 +221,7 @@ function normalizeAuthor(raw: AdminAuthorRecord): AuthorRecord {
     orcidId: null,
     profilePicture: stringifyNullable(raw.profilePicUrl),
     biography: stringifyNullable(raw.bio),
+    degreeProgram: stringifyNullable(raw.degree_program),
     createdSource: stringifyNullable(raw.createdSource),
     profileComplete:
       raw.profileComplete ?? (typeof legacyProfileComplete === "boolean" ? legacyProfileComplete : undefined),

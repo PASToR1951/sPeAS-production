@@ -77,6 +77,7 @@ function AuthorProfileContent({ profile }: { profile: PublicAuthorProfile }) {
   }, [profile.works, selectedCategory, sort]);
 
   const activeSpan = formatPublicationSpan(profile.statistics.firstPublicationYear, profile.statistics.latestPublicationYear);
+  const degreeProgram = profile.author.degreeProgram?.trim();
   const biography = profile.author.biography?.trim() ?? "";
   const biographyCanExpand = biography.length > 240;
 
@@ -94,6 +95,7 @@ function AuthorProfileContent({ profile }: { profile: PublicAuthorProfile }) {
         <dl className="peas-author-profile-meta">
           <div><dt>Department</dt><dd>{profile.author.department || "Not listed"}</dd></div>
           <div><dt>Affiliation</dt><dd>{profile.author.affiliation || "Not listed"}</dd></div>
+          {degreeProgram ? <div><dt>Degree program</dt><dd>{degreeProgram}</dd></div> : null}
         </dl>
         {biography ? <div className="peas-author-profile-bio-wrap">
           <div className={`peas-author-profile-bio-clip${biographyExpanded ? " is-expanded" : ""}`}>

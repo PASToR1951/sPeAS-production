@@ -96,6 +96,35 @@ test("optional SPUD ID and email do not mark an organization-backed profile inco
   await expect(dialog).toContainText("SPUD ID and email are optional directory details.");
 });
 
+test("the author editor changes degree program independently of biography", async ({ page }) => {
+  let degreeProgram = "Master of Arts in Nursing (MAN)";
+  const biography = "Existing public biography.";
+  let submitted: Record<string, unknown> | undefined;
+  await page.route("**/api/authors/all*", (route) => route.fulfill({ json: { count: 1, authors: [
+    { id: "author-1", full_name: "Research Author", department: "Nursing", degree_program: degreeProgram, bio: biography, worksCount: 1 },
+  ] } }));
+  await page.route("**/api/authors/author-1", async (route) => {
+    submitted = route.request().postDataJSON();
+    degreeProgram = String(submitted?.degree_program ?? "");
+    await route.fulfill({ json: { message: "Author updated successfully" } });
+  });
+  await page.goto("/admin/Components/author-list.html");
+  await openAuthorEditor(page);
+  const dialog = page.getByRole("dialog", { name: "Edit author" });
+  const field = dialog.getByRole("textbox", { name: /Degree program/ });
+  await expect(field).toHaveValue(degreeProgram);
+  await field.fill("Doctor of Education (Ed.D.)");
+  await dialog.getByRole("button", { name: "Save author" }).click();
+  await expect.poll(() => submitted).toMatchObject({ degree_program: "Doctor of Education (Ed.D.)", bio: biography });
+  await expect(dialog).toBeHidden();
+  await openAuthorEditor(page);
+  await expect(field).toHaveValue("Doctor of Education (Ed.D.)");
+  await expect(dialog.getByRole("textbox", { name: /Biography/ })).toHaveValue(biography);
+  await field.clear();
+  await dialog.getByRole("button", { name: "Save author" }).click();
+  await expect.poll(() => submitted).toMatchObject({ degree_program: "", bio: biography });
+});
+
 test("display name validation remains inline and saveable fields are not blocked by completeness guidance", async ({ page }) => {
   await page.goto("/admin/Components/author-list.html");
   await openAuthorEditor(page);

@@ -55,6 +55,7 @@ Deno.test("administrator author records use an explicit private-field allowlist"
     email: "author@example.edu",
     orcid_id: "0000-0000-0000-0001",
     biography: "Approved directory biography",
+    degree_program: "Master of Arts in Nursing (MAN)",
     profile_picture: "/storage/authors/author-1.webp",
     created_source: "author_directory",
     created_at: "must-not-leak",
@@ -66,6 +67,7 @@ Deno.test("administrator author records use an explicit private-field allowlist"
     "affiliation",
     "biography",
     "created_source",
+    "degree_program",
     "department",
     "email",
     "full_name",
@@ -74,4 +76,5 @@ Deno.test("administrator author records use an explicit private-field allowlist"
     "profile_picture",
     "spud_id",
   ]);
+  assertEquals(projected.degree_program, "Master of Arts in Nursing (MAN)");
 });

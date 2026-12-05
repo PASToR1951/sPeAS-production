@@ -15,6 +15,7 @@ import {
   AuthorManagementValidationError,
   deleteAuthorSafely,
   mergeAuthors,
+  normalizeOptionalAuthorValue,
 } from "../services/authorManagementService.ts";
 import { SystemLogsModel } from "../models/systemLogsModel.ts";
 import { clientIpFromContext } from "../utils/clientIp.ts";
@@ -73,6 +74,14 @@ export const createAuthor = async (ctx: Context) => {
       authorData.department,
       authorData.affiliation,
     );
+
+    const fieldErrors: Record<string, string> = {};
+    const degreeProgram = normalizeOptionalAuthorValue(authorData.degree_program, 255, fieldErrors, "degree_program");
+    if (fieldErrors.degree_program) {
+      ctx.response.status = 400;
+      ctx.response.body = { error: "Fix the highlighted author fields.", fieldErrors };
+      return;
+    }
     
     // Check if author already exists with the same name
     const existingAuthor = await client.queryObject(
@@ -96,8 +105,8 @@ export const createAuthor = async (ctx: Context) => {
     const result = await client.queryObject(
       `INSERT INTO authors (
         spud_id, full_name, affiliation, department,
-        email, orcid_id, biography, profile_picture, created_source
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        email, orcid_id, biography, profile_picture, created_source, degree_program
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       RETURNING *`,
       [
         authorData.spud_id || null,
@@ -108,7 +117,8 @@ export const createAuthor = async (ctx: Context) => {
         authorData.orcid_id || null,
         authorData.biography || null,
         authorData.profile_picture || null,
-        authorData.created_source === "document_upload" ? "document_upload" : "author_directory"
+        authorData.created_source === "document_upload" ? "document_upload" : "author_directory",
+        degreeProgram || null,
       ]
     );
     
@@ -463,8 +473,9 @@ export const getAuthorProfile = async (ctx: Context) => {
         department: string | null;
         affiliation: string | null;
         biography: string | null;
+        degree_program: string | null;
       }>(
-        `SELECT a.id::text, a.full_name, a.profile_picture, a.department, a.affiliation, a.biography
+        `SELECT a.id::text, a.full_name, a.profile_picture, a.department, a.affiliation, a.biography, a.degree_program
          FROM authors a
          WHERE a.id = $1::uuid
            AND EXISTS (
@@ -618,6 +629,7 @@ export const getAuthorProfile = async (ctx: Context) => {
         department: author.department || null,
         affiliation: author.affiliation || null,
         biography: author.biography || null,
+        degreeProgram: author.degree_program || null,
       },
       statistics: {
         publicWorksCount: publicWorks.length,

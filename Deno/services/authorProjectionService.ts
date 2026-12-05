@@ -17,6 +17,7 @@ export interface AdminAuthorRecord extends PublicAuthorReference {
   email: string | null;
   orcid_id: string | null;
   biography: string | null;
+  degree_program: string | null;
   profile_picture: string | null;
   created_source: string | null;
 }
@@ -27,6 +28,7 @@ export interface AdminAuthorDirectoryRecord extends PublicAuthorReference {
   department: string;
   email: string;
   bio: string;
+  degree_program: string;
   profilePicUrl: string;
   createdSource: string;
   profileComplete: boolean;
@@ -43,6 +45,7 @@ type AdminAuthorSource = {
   email?: unknown;
   orcid_id?: unknown;
   biography?: unknown;
+  degree_program?: unknown;
   profile_picture?: unknown;
   created_source?: unknown;
 };
@@ -93,6 +96,7 @@ export function toAdminAuthorRecord(row: AdminAuthorSource): AdminAuthorRecord {
     email: nullableString(row.email),
     orcid_id: nullableString(row.orcid_id),
     biography: nullableString(row.biography),
+    degree_program: nullableString(row.degree_program),
     profile_picture: nullableString(row.profile_picture),
     created_source: nullableString(row.created_source),
   };
@@ -111,6 +115,7 @@ export function toAdminAuthorDirectoryRecord(
     department: author.department ?? "",
     email: author.email ?? "",
     bio: author.biography ?? "",
+    degree_program: author.degree_program ?? "",
     profilePicUrl: author.profile_picture ?? "",
     createdSource: author.created_source ?? "author_directory",
     profileComplete: Boolean(row.profile_complete),

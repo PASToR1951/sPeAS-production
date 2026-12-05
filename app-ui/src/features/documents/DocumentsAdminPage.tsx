@@ -692,7 +692,6 @@ function EditDocumentDialog({
   const [authorDirectoryError, setAuthorDirectoryError] = useState<"unauthorized" | "forbidden" | "unavailable" | null>(null);
   const [authorDirectoryAttempt, setAuthorDirectoryAttempt] = useState(0);
   const initialValuesRef = useRef("");
-  const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!document) {
@@ -764,13 +763,6 @@ function EditDocumentDialog({
         });
     }
 
-    window.requestAnimationFrame(() => {
-      const input = titleInputRef.current;
-      if (!input) return;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
-
     return () => {
       active = false;
     };
@@ -825,12 +817,9 @@ function EditDocumentDialog({
 
   return (
     <Dialog open={Boolean(document)} onOpenChange={handleOpenChange}>
-      <DialogContent className="peas-document-edit-dialog">
+      <DialogContent className="peas-document-edit-dialog" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{isCompiled ? "Edit Compiled Document" : "Edit Document"}</DialogTitle>
-          <DialogDescription>
-            Update core metadata for the selected {isCompiled ? "compiled record" : "document"}.
-          </DialogDescription>
         </DialogHeader>
 
         <form
@@ -861,45 +850,6 @@ function EditDocumentDialog({
         >
           <div className="peas-document-edit-form__body">
             {isCompiled ? (
-            <div className="peas-form-grid peas-form-grid--two">
-              <label className="peas-field">
-                <span>Collection</span>
-                <Select value={category} onValueChange={(value) => setCategory(value as DocumentCategory)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CATEGORY_ORDER.filter((item) => item !== "All").map((item) => (
-                      <SelectItem value={item} key={item}>
-                        {getCategoryMeta(item).label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              <label className="peas-field">
-                <span>Volume</span>
-                <Input value={volume} onChange={(event) => setVolume(event.currentTarget.value)} inputMode="numeric" />
-              </label>
-              <label className="peas-field">
-                <span>Start Year</span>
-                <Input value={startYear} onChange={(event) => setStartYear(event.currentTarget.value)} inputMode="numeric" />
-              </label>
-              <label className="peas-field">
-                <span>End Year</span>
-                <Input value={endYear} onChange={(event) => setEndYear(event.currentTarget.value)} inputMode="numeric" />
-              </label>
-              <label className="peas-field">
-                <span>Issue Number</span>
-                <Input value={issue} onChange={(event) => setIssue(event.currentTarget.value)} inputMode="numeric" />
-              </label>
-            </div>
-            ) : (
-            <>
-              <label className="peas-field">
-                <span>Title</span>
-                <Input ref={titleInputRef} value={title} onChange={(event) => setTitle(event.currentTarget.value)} required />
-              </label>
               <div className="peas-form-grid peas-form-grid--two">
                 <label className="peas-field">
                   <span>Collection</span>
@@ -917,57 +867,135 @@ function EditDocumentDialog({
                   </Select>
                 </label>
                 <label className="peas-field">
-                  <span>Publication Date</span>
-                  <Select value={datePrecision} onValueChange={(value) => {
-                    const precision = value as PublicationDatePrecision;
-                    setDatePrecision(precision);
-                    if (publicationDate && precision === "year") setPublicationDate(`${publicationDate.slice(0, 4)}-01-01`);
-                    if (publicationDate && precision === "month") setPublicationDate(`${publicationDate.slice(0, 7)}-01`);
-                  }}><SelectTrigger aria-label="Publication date precision"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="year">Year only</SelectItem><SelectItem value="month">Month and year</SelectItem><SelectItem value="day">Exact date</SelectItem><SelectItem value="legacy">Legacy date (precision unknown)</SelectItem></SelectContent></Select>
-                  <Input aria-label="Publication date" type={datePrecision === "month" ? "month" : datePrecision === "year" ? "text" : "date"} value={datePrecision === "month" ? publicationDate.slice(0, 7) : datePrecision === "year" ? publicationDate.slice(0, 4) : publicationDate} onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    setPublicationDate(!value ? "" : datePrecision === "year" ? `${value}-01-01` : datePrecision === "month" ? `${value}-01` : value);
-                  }} />
+                  <span>Volume</span>
+                  <Input value={volume} onChange={(event) => setVolume(event.currentTarget.value)} inputMode="numeric" />
+                </label>
+                <label className="peas-field">
+                  <span>Start Year</span>
+                  <Input value={startYear} onChange={(event) => setStartYear(event.currentTarget.value)} inputMode="numeric" />
+                </label>
+                <label className="peas-field">
+                  <span>End Year</span>
+                  <Input value={endYear} onChange={(event) => setEndYear(event.currentTarget.value)} inputMode="numeric" />
+                </label>
+                <label className="peas-field">
+                  <span>Issue Number</span>
+                  <Input value={issue} onChange={(event) => setIssue(event.currentTarget.value)} inputMode="numeric" />
                 </label>
               </div>
-              <div className="peas-field">
-                <span>Authors</span>
-                {authorDirectoryLoading ? <small className="peas-document-author-picker__status">Loading the author directory…</small> : null}
-                <DocumentAuthorPicker
-                  id="edit-document-authors"
-                  authors={authorDirectory}
-                  value={authors}
-                  disabled={busy || authorDirectoryLoading || Boolean(authorDirectoryError)}
-                  onAuthorCreated={(author) => setAuthorDirectory((current) => current.some((item) => String(item.id) === String(author.id)) ? current : [...current, author])}
-                  onChange={setAuthors}
-                />
-                {authorDirectoryError ? <>
-                  <small className="peas-document-author-picker__status is-error" role="alert">
-                    {authorSessionInvalid
-                      ? `${authorDirectoryError === "unauthorized" ? "Your administrator session could not be verified." : "Administrator access is required to load authors."} Sign in in a new tab, then retry here. Your edits will stay in this dialog.`
-                      : "The author directory could not be loaded. Retry to select authors. Existing author names can still be saved."}
-                  </small>
-                  <div className="peas-document-edit-form__author-recovery">
-                    {authorSessionInvalid ? <a className="peas-ui-button peas-ui-button--secondary peas-ui-button--size-sm" href="/log-in.html" target="_blank" rel="noopener noreferrer">Sign in in a new tab</a> : null}
-                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
-                      setAuthorDirectoryLoading(true);
-                      setAuthorDirectoryAttempt((attempt) => attempt + 1);
-                    }}><RefreshCw aria-hidden="true" /> Retry author list</Button>
+            ) : (
+              <>
+                <section className="peas-document-edit-form__section" aria-labelledby="edit-document-details">
+                  <h3 id="edit-document-details">Document details</h3>
+                  <div className="peas-field">
+                    <label htmlFor="edit-document-title">Title</label>
+                    <Textarea
+                      id="edit-document-title"
+                      className="peas-document-edit-form__title"
+                      rows={2}
+                      value={title}
+                      onChange={(event) => setTitle(event.currentTarget.value.replace(/[\r\n]+/gu, " "))}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+                      }}
+                      required
+                    />
                   </div>
-                </> : null}
-                {!authors.length ? <small className="peas-document-author-picker__status is-error">Select at least one author.</small> : null}
-              </div>
-              {classificationLoading ? <small className="peas-document-author-picker__status">Loading classification…</small> : classificationLoaded ? <DocumentClassificationEditor value={classification} disabled={busy} idPrefix="edit-document-classification" onChange={setClassification} /> : <small className="peas-document-author-picker__status" role="status">Classification could not be loaded. Existing topics and keywords will be kept.</small>}
-              <label className="peas-field">
-                <span>Description</span>
-                <Textarea value={description} onChange={(event) => setDescription(event.currentTarget.value)} rows={4} />
-              </label>
-            </>
+                  <div className="peas-field">
+                    <span>Authors</span>
+                    {authorDirectoryLoading ? <small className="peas-document-author-picker__status">Loading the author directory…</small> : null}
+                    <DocumentAuthorPicker
+                      id="edit-document-authors"
+                      authors={authorDirectory}
+                      value={authors}
+                      disabled={busy || authorDirectoryLoading || Boolean(authorDirectoryError)}
+                      onAuthorCreated={(author) => setAuthorDirectory((current) => current.some((item) => String(item.id) === String(author.id)) ? current : [...current, author])}
+                      onChange={setAuthors}
+                    />
+                    {authorDirectoryError ? <>
+                      <small className="peas-document-author-picker__status is-error" role="alert">
+                        {authorSessionInvalid
+                          ? `${authorDirectoryError === "unauthorized" ? "Your administrator session could not be verified." : "Administrator access is required to load authors."} Sign in in a new tab, then retry here. Your edits will stay in this dialog.`
+                          : "The author directory could not be loaded. Retry to select authors. Existing author names can still be saved."}
+                      </small>
+                      <div className="peas-document-edit-form__author-recovery">
+                        {authorSessionInvalid ? <a className="peas-ui-button peas-ui-button--secondary peas-ui-button--size-sm" href="/log-in.html" target="_blank" rel="noopener noreferrer">Sign in in a new tab</a> : null}
+                        <Button variant="secondary" size="sm" disabled={busy} onClick={() => {
+                          setAuthorDirectoryLoading(true);
+                          setAuthorDirectoryAttempt((attempt) => attempt + 1);
+                        }}><RefreshCw aria-hidden="true" /> Retry author list</Button>
+                      </div>
+                    </> : null}
+                    {!authors.length ? <small className="peas-document-author-picker__status is-error">Select at least one author.</small> : null}
+                  </div>
+                  <div className="peas-form-grid peas-form-grid--three">
+                    <label className="peas-field">
+                      <span>Collection</span>
+                      <Select value={category} onValueChange={(value) => setCategory(value as DocumentCategory)}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CATEGORY_ORDER.filter((item) => item !== "All").map((item) => (
+                            <SelectItem value={item} key={item}>
+                              {getCategoryMeta(item).label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </label>
+                    <label className="peas-field">
+                      <span>Date format</span>
+                      <Select value={datePrecision} onValueChange={(value) => {
+                        const precision = value as PublicationDatePrecision;
+                        setDatePrecision(precision);
+                        if (publicationDate && precision === "year") setPublicationDate(`${publicationDate.slice(0, 4)}-01-01`);
+                        if (publicationDate && precision === "month") setPublicationDate(`${publicationDate.slice(0, 7)}-01`);
+                      }}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="year">Year only</SelectItem>
+                          <SelectItem value="month">Month and year</SelectItem>
+                          <SelectItem value="day">Exact date</SelectItem>
+                          <SelectItem value="legacy">Unknown precision</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </label>
+                    <label className="peas-field">
+                      <span>Publication date</span>
+                      <Input
+                        type={datePrecision === "month" ? "month" : datePrecision === "year" ? "text" : "date"}
+                        inputMode={datePrecision === "year" ? "numeric" : undefined}
+                        placeholder={datePrecision === "year" ? "YYYY" : datePrecision === "month" ? "YYYY-MM" : undefined}
+                        value={datePrecision === "month" ? publicationDate.slice(0, 7) : datePrecision === "year" ? publicationDate.slice(0, 4) : publicationDate}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value;
+                          setPublicationDate(!value ? "" : datePrecision === "year" ? `${value}-01-01` : datePrecision === "month" ? `${value}-01` : value);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="peas-field">
+                    <label htmlFor="edit-document-description">Description</label>
+                    <Textarea id="edit-document-description" value={description} onChange={(event) => setDescription(event.currentTarget.value)} rows={3} />
+                  </div>
+                </section>
+                <section className="peas-document-edit-form__section" aria-labelledby="edit-document-classification-heading">
+                  <h3 id="edit-document-classification-heading">Classification</h3>
+                  {classificationLoading ? (
+                    <small className="peas-document-author-picker__status" role="status">Loading classification…</small>
+                  ) : classificationLoaded ? (
+                    <DocumentClassificationEditor value={classification} disabled={busy} idPrefix="edit-document-classification" onChange={setClassification} />
+                  ) : (
+                    <small className="peas-document-author-picker__status" role="status">Classification could not be loaded. Existing topics and keywords will be kept.</small>
+                  )}
+                </section>
+              </>
             )}
           </div>
 
           <DialogFooter className="peas-document-edit-form__footer">
-            <Button type="button" variant="outline" disabled={busy} onClick={() => handleOpenChange(false)}>
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={busy || !isDirty || authorAccessPending || (!isCompiled && (!title.trim() || !authors.length))}>

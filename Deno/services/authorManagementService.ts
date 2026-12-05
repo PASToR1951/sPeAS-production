@@ -24,6 +24,7 @@ type AuthorRow = {
   email: string | null;
   orcid_id: string | null;
   biography: string | null;
+  degree_program: string | null;
   profile_picture: string | null;
   created_source: string | null;
 };
@@ -71,6 +72,22 @@ export function validateAuthorId(value: unknown, label = "Author ID") {
   const normalized = String(value ?? "").trim();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(normalized)) {
     throw new AuthorManagementValidationError(`${label} is invalid.`);
+  }
+  return normalized;
+}
+
+export function normalizeOptionalAuthorValue(value: unknown, maxLength: number, fieldErrors: Record<string, string>, field: string) {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value !== "string") {
+    fieldErrors[field] = "Enter a text value or leave this field empty.";
+    return "";
+  }
+  const normalized = value.normalize("NFC").trim().replace(/\s+/gu, " ");
+  if (normalized.length > maxLength) {
+    fieldErrors[field] = `This field must be ${maxLength} characters or fewer.`;
+  }
+  if (/[\u0000-\u001F\u007F]/u.test(normalized)) {
+    fieldErrors[field] = "This field contains unsupported characters.";
   }
   return normalized;
 }
@@ -144,7 +161,7 @@ export async function mergeAuthors(
 async function lockOneAuthor(executor: QueryExecutor, id: string): Promise<AuthorRow> {
   const result = await executor.queryObject<AuthorRow>(
     `SELECT id::text AS id, full_name, spud_id, affiliation, department, email,
-            orcid_id, biography, profile_picture, created_source
+            orcid_id, biography, degree_program, profile_picture, created_source
      FROM authors WHERE id = $1::uuid FOR UPDATE`,
     [id],
   );
@@ -157,7 +174,7 @@ async function lockAuthors(executor: QueryExecutor, ids: string[]) {
   const ordered = [...ids].sort((left, right) => left.localeCompare(right));
   const result = await executor.queryObject<AuthorRow>(
     `SELECT id::text AS id, full_name, spud_id, affiliation, department, email,
-            orcid_id, biography, profile_picture, created_source
+            orcid_id, biography, degree_program, profile_picture, created_source
      FROM authors WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
     [ordered],
   );
@@ -296,6 +313,7 @@ async function fillBlankTargetMetadata(executor: QueryExecutor, targetId: string
          orcid_id = COALESCE(NULLIF(BTRIM(orcid_id), ''), NULLIF(BTRIM($6::text), '')),
          biography = COALESCE(NULLIF(BTRIM(biography), ''), NULLIF(BTRIM($7::text), '')),
          profile_picture = COALESCE(NULLIF(BTRIM(profile_picture), ''), NULLIF(BTRIM($8::text), '')),
+         degree_program = COALESCE(NULLIF(BTRIM(degree_program), ''), NULLIF(BTRIM($9::text), '')),
          updated_at = CURRENT_TIMESTAMP
      WHERE id = $1::uuid`,
     [
@@ -307,6 +325,7 @@ async function fillBlankTargetMetadata(executor: QueryExecutor, targetId: string
       source.orcid_id,
       source.biography,
       source.profile_picture,
+      source.degree_program,
     ],
   );
 }
@@ -352,7 +371,7 @@ async function readDirectoryAuthor(executor: QueryExecutor, authorId: string) {
     news_posts_count: number | bigint;
   }>(
     `SELECT a.id::text AS id, a.spud_id, a.full_name, a.department, a.affiliation, a.email,
-            a.orcid_id, a.biography, a.profile_picture, a.created_source,
+            a.orcid_id, a.biography, a.degree_program, a.profile_picture, a.created_source,
             (NULLIF(BTRIM(a.department), '') IS NOT NULL OR NULLIF(BTRIM(a.affiliation), '') IS NOT NULL) AS profile_complete,
             (SELECT COUNT(*) FROM document_authors da WHERE da.author_id = a.id) AS works_count,
             (SELECT COUNT(*) FROM news_post_authors npa WHERE npa.author_id = a.id) AS news_posts_count

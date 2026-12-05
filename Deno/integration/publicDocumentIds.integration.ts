@@ -3,6 +3,7 @@ import { client } from "../db/denopost_conn.ts";
 import { pool } from "../config/db.ts";
 import { routes } from "../routes/index.ts";
 import searchRoutes from "../routes/searchRoutes.ts";
+import { authorRoutes } from "../routes/authorRoutes.ts";
 import { DocumentModel } from "../models/documentModel.ts";
 import { fetchDocuments } from "../services/documentService.ts";
 import { getSearchSuggestions } from "../services/searchSuggestionService.ts";
@@ -322,6 +323,23 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       assertEquals((await request("/api/documents?contextual_search=true&suggest_spelling=true&year=1900&search=educatoin")).body.totalCount, 0);
       assertEquals((await request(`${base}&search=education+astronomy`)).body.totalCount, 0);
       assertEquals((await request(`${base}&search=rivertno`)).body.totalCount, 0);
+    });
+
+    await t.step("public author profiles expose degree program independently of biography", async () => {
+      const { rows: [author] } = await client.queryObject<{ id: string }>(`
+        INSERT INTO authors (full_name, degree_program, biography, email)
+        VALUES ('Author education fixture', 'Master of Arts in Nursing (MAN)', 'Public bio', 'private@example.test')
+        RETURNING id::text
+      `);
+      await client.queryObject("INSERT INTO document_authors (document_id, author_id, author_order) VALUES (6, $1::uuid, 2)", [author.id]);
+      const app = new Application();
+      app.use(authorRoutes);
+      const response = await app.handle(new Request(`http://localhost/api/authors/${author.id}/profile`));
+      assertEquals(response?.status, 200);
+      const { author: publicAuthor } = await response!.json();
+      assertEquals(publicAuthor.degreeProgram, "Master of Arts in Nursing (MAN)");
+      assertEquals(publicAuthor.biography, "Public bio");
+      assertEquals(publicAuthor.email, undefined);
     });
   } finally { await pool.end(); }
 });

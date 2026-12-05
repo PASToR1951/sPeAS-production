@@ -341,6 +341,7 @@ test("public author profiles render publication analytics and filterable works",
         department: "College of Arts and Sciences",
         affiliation: "St. Paul University Dumaguete",
         biography: "A public research author.",
+        degreeProgram: "Master of Arts in Education (MAED)",
       },
       statistics: {
         publicWorksCount: 3,
@@ -366,6 +367,8 @@ test("public author profiles render publication analytics and filterable works",
   await expect(page.getByRole("heading", { name: "Cj Anadon", exact: true })).toBeVisible();
   await expect(page.getByText("Research author", { exact: true })).toHaveCount(0);
   await expect(page.getByText("A public research author.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Degree program", { exact: true })).toBeVisible();
+  await expect(page.getByText("Master of Arts in Education (MAED)", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: /About Cj Anadon/ })).toHaveCount(0);
   await expect(page.getByText("3", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Public works", { exact: true })).toBeVisible();
@@ -411,6 +414,7 @@ test("an author profile with one public work uses the singular label", async ({ 
 
   await page.goto("/pages/authorprofile.html?id=single-work");
   await expect(page.getByText("Public work", { exact: true })).toBeVisible();
+  await expect(page.getByText("Degree program", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Public works", { exact: true })).toHaveCount(0);
 });
 

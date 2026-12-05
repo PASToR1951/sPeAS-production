@@ -355,6 +355,7 @@ function mergeCopiedFieldLabels(source: AuthorRecord, target: AuthorRecord) {
     ["affiliation", source.affiliation, target.affiliation],
     ["email", source.email, target.email],
     ["biography", source.biography, target.biography],
+    ["degree program", source.degreeProgram, target.degreeProgram],
     ["profile picture", source.profilePicture, target.profilePicture],
   ];
   return fields.filter(([, sourceValue, targetValue]) => Boolean(sourceValue?.trim()) && !targetValue?.trim()).map(([label]) => label);
@@ -391,6 +392,7 @@ type AuthorEditForm = {
   affiliation: string;
   email: string;
   biography: string;
+  degreeProgram: string;
   profilePicture: string;
 };
 
@@ -408,6 +410,7 @@ function createAuthorEditForm(author: AuthorRecord): AuthorEditForm {
     affiliation: author.affiliation ?? "",
     email: author.email ?? "",
     biography: author.biography ?? "",
+    degreeProgram: author.degreeProgram ?? "",
     profilePicture: author.profilePicture ?? "",
   };
 }
@@ -426,6 +429,7 @@ function validateAuthorEditForm(form: AuthorEditForm): AuthorEditErrors {
   if (spudId.length > 50) errors.spudId = "The SPUD ID must be 50 characters or fewer.";
   if (email.length > 255) errors.email = "The email address must be 255 characters or fewer.";
   else if (email && !AUTHOR_EMAIL_PATTERN.test(email)) errors.email = "Enter a valid email address or leave this field empty.";
+  if (normalizeAuthorEditValue(form.degreeProgram).length > 255) errors.degreeProgram = "The degree program must be 255 characters or fewer.";
   return errors;
 }
 
@@ -538,6 +542,7 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
         affiliation: form.affiliation || null,
         email: normalizeAuthorEditValue(form.email),
         bio: form.biography.trim(),
+        degree_program: normalizeAuthorEditValue(form.degreeProgram),
         profilePicUrl: profilePicture,
       };
       if (author.id) {
@@ -630,6 +635,11 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
                   </div>
                   {errors.profilePicture ? <span className="peas-author-edit-field__error" id="author-edit-profilePicture-error" role="alert">{errors.profilePicture}</span> : null}
                 </div>
+                <label className="peas-author-edit-field peas-author-edit-field--wide">
+                  <span className="peas-author-edit-field__label">Degree program <small>Optional</small></span>
+                  <Input {...fieldProps("degreeProgram")} maxLength={255} value={form.degreeProgram} onChange={(event) => updateField("degreeProgram", event.currentTarget.value)} onBlur={() => validateField("degreeProgram")} />
+                  {errors.degreeProgram ? <span className="peas-author-edit-field__error" id="author-edit-degreeProgram-error" role="alert">{errors.degreeProgram}</span> : null}
+                </label>
                 <label className="peas-author-edit-field peas-author-edit-field--wide">
                   <span className="peas-author-edit-field__label">Biography <small>Optional</small></span>
                   <Textarea {...fieldProps("biography")} rows={5} value={form.biography} onChange={(event) => updateField("biography", event.currentTarget.value)} />
