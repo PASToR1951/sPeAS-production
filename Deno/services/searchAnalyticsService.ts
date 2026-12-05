@@ -25,17 +25,26 @@ export async function recordSearchActivity(input: { term: string; displayTerm?: 
   try {
     const table = await connection.queryObject<{ exists: boolean }>("SELECT to_regclass('public.search_activity_rollups') IS NOT NULL AS exists");
     if (!table.rows[0]?.exists) return false;
-    const state = await connection.queryObject<{ enabled: boolean }>("SELECT COALESCE(search_analytics_writes_enabled, FALSE) AS enabled FROM operational_analytics_state WHERE state_id = TRUE").catch(() => ({ rows: [{ enabled: true }] }));
-    if (state.rows[0]?.enabled === false) return false;
+    const state = await connection.queryObject<{ enabled: boolean }>("SELECT search_analytics_writes_enabled AS enabled FROM operational_analytics_state WHERE state_id = TRUE");
+    if (!state.rows[0]?.enabled) return false;
     if (action === "submit" && type === "free_text") {
       const resolved = await connection.queryObject<{ term_type: SearchAnalyticsTermType }>(`
-        SELECT term_type FROM (
-          SELECT 'work'::TEXT AS term_type FROM documents d WHERE d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE AND LOWER(BTRIM(d.title)) = $1 LIMIT 1
-          UNION ALL SELECT 'author'::TEXT FROM authors a JOIN document_authors da ON da.author_id = a.id JOIN documents d ON d.id = da.document_id WHERE d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE AND LOWER(BTRIM(a.full_name)) = $1 LIMIT 1
-          UNION ALL SELECT 'topic'::TEXT FROM topics t JOIN document_topics dt ON dt.topic_id = t.id JOIN documents d ON d.id = dt.document_id WHERE t.status = 'approved' AND d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE AND t.normalized_name = $1 LIMIT 1
-          UNION ALL SELECT 'keyword'::TEXT FROM keywords k JOIN document_keywords dk ON dk.keyword_id = k.id JOIN documents d ON d.id = dk.document_id WHERE d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE AND k.normalized_term = $1 LIMIT 1
-          UNION ALL SELECT 'news'::TEXT FROM news_posts n WHERE n.status = 'published' AND n.deleted_at IS NULL AND n.published_at IS NOT NULL AND n.published_at <= CURRENT_TIMESTAMP AND LOWER(BTRIM(n.title)) = $1 LIMIT 1
-        ) resolved LIMIT 1
+        WITH public_documents AS NOT MATERIALIZED (
+          SELECT d.id, d.title FROM documents d
+          WHERE d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE
+            AND (d.compiled_parent_id IS NULL OR EXISTS (
+              SELECT 1 FROM compiled_documents p WHERE p.id = d.compiled_parent_id
+                AND p.deleted_at IS NULL AND p.review_status = 'approved' AND NOT p.contents_needs_resolution
+            ))
+        )
+        SELECT CASE
+          WHEN EXISTS (SELECT 1 FROM public_documents d WHERE LOWER(BTRIM(d.title)) = $1) THEN 'work'
+          WHEN EXISTS (SELECT 1 FROM authors a JOIN document_authors da ON da.author_id = a.id JOIN public_documents d ON d.id = da.document_id WHERE LOWER(BTRIM(a.full_name)) = $1) THEN 'author'
+          WHEN EXISTS (SELECT 1 FROM topics t JOIN document_topics dt ON dt.topic_id = t.id JOIN public_documents d ON d.id = dt.document_id WHERE t.status = 'approved' AND t.normalized_name = $1) THEN 'topic'
+          WHEN EXISTS (SELECT 1 FROM keywords k JOIN document_keywords dk ON dk.keyword_id = k.id JOIN public_documents d ON d.id = dk.document_id WHERE k.normalized_term = $1) THEN 'keyword'
+          WHEN EXISTS (SELECT 1 FROM news_posts n WHERE n.status = 'published' AND n.deleted_at IS NULL AND n.published_at IS NOT NULL AND n.published_at <= CURRENT_TIMESTAMP AND LOWER(BTRIM(n.title)) = $1) THEN 'news'
+          ELSE 'free_text'
+        END AS term_type
       `, [normalized]);
       type = resolved.rows[0]?.term_type ?? "free_text";
     }
@@ -82,8 +91,8 @@ export async function getSearchAnalyticsReport(query: SearchAnalyticsQuery) {
     await connection.queryArray("SET LOCAL statement_timeout = '3000ms'");
     const exists = await connection.queryObject<{ exists: boolean }>("SELECT to_regclass('public.search_activity_rollups') IS NOT NULL AS exists");
     if (!exists.rows[0]?.exists) throw new Error("REPORTING_SCHEMA_UNAVAILABLE");
-    const state = await connection.queryObject<{ enabled: boolean }>("SELECT COALESCE(search_analytics_reads_enabled, FALSE) AS enabled FROM operational_analytics_state WHERE state_id = TRUE").catch(() => ({ rows: [{ enabled: true }] }));
-    if (state.rows[0]?.enabled === false) throw new Error("REPORTING_NOT_READY");
+    const state = await connection.queryObject<{ enabled: boolean }>("SELECT search_analytics_reads_enabled AS enabled FROM operational_analytics_state WHERE state_id = TRUE");
+    if (!state.rows[0]?.enabled) throw new Error("SEARCH_ANALYTICS_DISABLED");
     const params: unknown[] = [];
     const filters: string[] = ["term_type <> 'agenda'"];
     if (query.search) { params.push(`%${normalizeSearchTerm(query.search)}%`); filters.push(`(normalized_term LIKE $${params.length} OR display_term ILIKE $${params.length})`); }
@@ -100,7 +109,7 @@ export async function getSearchAnalyticsReport(query: SearchAnalyticsQuery) {
       const duration = window.endExclusive.getTime() - window.startInclusive.getTime();
       params.push(new Date(window.startInclusive.getTime() - duration), window.startInclusive);
     }
-    const filterClause = filters.length ? `AND ${filters.join(" AND ")}` : "";
+    const filterClause = filters.join(" AND ");
     const sortSql: Record<SearchAnalyticsQuery["sort"], string> = { searches: "searches", selections: "selections", zeroResults: "zero_results", term: "normalized_term" };
     const sortColumn = sortSql[query.sort] ?? "searches";
     const order = query.direction === "asc" ? "ASC" : "DESC";
@@ -113,7 +122,7 @@ export async function getSearchAnalyticsReport(query: SearchAnalyticsQuery) {
         SUM(zero_result_count) FILTER (WHERE bucket_start >= ${currentStart} AND bucket_start < ${currentEnd})::BIGINT AS zero_results,
         SUM(search_count) FILTER (WHERE bucket_start >= ${priorStart} AND bucket_start < ${priorEnd})::BIGINT AS prior_searches
       FROM search_activity_rollups
-      WHERE bucket_start < ${currentEnd} AND ${historyClause} ${filterClause}
+      WHERE bucket_start < ${currentEnd} AND ${historyClause} AND ${filterClause}
       GROUP BY normalized_term
     `;
     const grouped = `${groupedBase} HAVING SUM(search_count) FILTER (WHERE bucket_start >= ${currentStart} AND bucket_start < ${currentEnd}) >= 3`;
@@ -130,11 +139,20 @@ export async function getSearchAnalyticsReport(query: SearchAnalyticsQuery) {
     const summary = { searches: Number(summaryRow.searches ?? 0), submissions: Number(summaryRow.submissions ?? 0), selections: Number(summaryRow.selections ?? 0), zeroResults: Number(summaryRow.zero_results ?? 0) };
     const suppressedResult = await connection.queryObject<{ total: number | string }>(`SELECT COUNT(*)::BIGINT AS total FROM (${groupedBase} HAVING SUM(search_count) FILTER (WHERE bucket_start >= ${currentStart} AND bucket_start < ${currentEnd}) BETWEEN 1 AND 2) suppressed`, groupedParams);
     const suppressedActivity = Number(suppressedResult.rows[0]?.total ?? 0);
-    const seriesResult = await connection.queryObject<Record<string, unknown>>(`WITH reportable AS (${grouped}) SELECT DATE_TRUNC('${window.bucket === "hour" ? "hour" : "day"}', bucket_start AT TIME ZONE '${REPORTING_TIMEZONE}') AT TIME ZONE '${REPORTING_TIMEZONE}' AS bucket, SUM(search_count) FILTER (WHERE action = 'submit')::BIGINT AS submissions, SUM(search_count) FILTER (WHERE action = 'suggestion_select')::BIGINT AS selections FROM search_activity_rollups WHERE bucket_start >= ${currentStart} AND bucket_start < ${currentEnd} AND term_type <> 'agenda' AND normalized_term IN (SELECT normalized_term FROM reportable) GROUP BY bucket ORDER BY bucket`, groupedParams);
+    const seriesResult = await connection.queryObject<{ bucket: Date | string; submissions: unknown; selections: unknown }>(`
+      WITH reportable AS (${grouped})
+      SELECT DATE_TRUNC('${window.bucket}', bucket_start AT TIME ZONE '${REPORTING_TIMEZONE}') AT TIME ZONE '${REPORTING_TIMEZONE}' AS bucket,
+        SUM(search_count) FILTER (WHERE action = 'submit')::BIGINT AS submissions,
+        SUM(search_count) FILTER (WHERE action = 'suggestion_select')::BIGINT AS selections
+      FROM search_activity_rollups
+      WHERE bucket_start >= ${currentStart} AND bucket_start < ${currentEnd} AND ${filterClause}
+        AND normalized_term IN (SELECT normalized_term FROM reportable)
+      GROUP BY bucket ORDER BY bucket
+    `, groupedParams);
     const selectedKey = query.selected || rows[0]?.key;
     const selected = selectedKey ? rows.find((row) => row.key === selectedKey) ?? null : null;
     await connection.queryArray("COMMIT");
-    return { meta: { dataVersion: 1, generatedAt: new Date().toISOString(), timezone: REPORTING_TIMEZONE, range: { key: window.key, label: window.label, bucket: window.bucket, startInclusive: window.startInclusive?.toISOString() ?? null, endExclusive: window.endExclusive.toISOString() }, coverage: { warning: total ? null : "Search analytics are available after explicit visitor searches are recorded." } }, summary: { ...summary, uniqueTerms: total, selectionRate: summary.submissions ? summary.selections / summary.submissions : 0, suppressedActivity }, series: seriesResult.rows.map((row) => ({ bucket: String(row.bucket), submissions: Number(row.submissions ?? 0), selections: Number(row.selections ?? 0) })), pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) }, rows, selected, filters: { termTypes: ["work", "news", "author", "topic", "keyword", "free_text"], actions: ["submit", "suggestion_select"], sources: ["home", "results"] } };
+    return { meta: { dataVersion: 1, generatedAt: new Date().toISOString(), timezone: REPORTING_TIMEZONE, range: { key: window.key, label: window.label, bucket: window.bucket, startInclusive: window.startInclusive?.toISOString() ?? null, endExclusive: window.endExclusive.toISOString() }, coverage: { warning: total ? null : "Terms need at least three searches within the selected range and filters." } }, summary: { ...summary, uniqueTerms: total, selectionRate: summary.submissions ? summary.selections / summary.submissions : 0, suppressedActivity }, series: seriesResult.rows.map((row) => ({ bucket: new Date(row.bucket).toISOString(), submissions: Number(row.submissions ?? 0), selections: Number(row.selections ?? 0) })), pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) }, rows, selected, filters: { termTypes: ["work", "news", "author", "topic", "keyword", "free_text"], actions: ["submit", "suggestion_select"], sources: ["home", "results"] } };
   } catch (error) {
     await connection.queryArray("ROLLBACK").catch(() => undefined);
     throw error;

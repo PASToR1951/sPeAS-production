@@ -469,6 +469,9 @@ test("abstract review can retry a failed foreword and mark it unavailable", asyn
 });
 
 test("action menus close before document dialogs open", async ({ page }) => {
+  await page.route("**/api/documents/1/classification", (route) => route.fulfill({ json: {
+    classification: { researchAgendas: [], topics: [], keywords: [{ id: 1, name: "COVID-19" }], complete: false, source: "manual" },
+  } }));
   await page.goto("/admin/Components/documents_list.html");
 
   await page.getByRole("button", { name: "Actions for Single Thesis Sample" }).click();
@@ -476,6 +479,12 @@ test("action menus close before document dialogs open", async ({ page }) => {
 
   const dialog = page.getByRole("dialog", { name: "Edit Document" });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  const keyword = dialog.getByRole("textbox", { name: "Add keyword" });
+  await keyword.fill("covid-19");
+  await keyword.press("Enter");
+  await expect(keyword).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Remove keyword COVID-19" })).toHaveCount(1);
   await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
   await dialog.getByLabel("Title").fill("Updated title");
   await expect(dialog.getByRole("button", { name: "Save changes" })).toBeEnabled();

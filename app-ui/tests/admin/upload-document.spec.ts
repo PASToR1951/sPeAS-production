@@ -736,7 +736,7 @@ test.describe("guided upload workflow", () => {
       ...draft,
       id: "filed-paper",
       documentId: 49,
-      components: [{ ...draft.components[0], name: "filed-paper.pdf" }],
+      components: [{ ...draft.components[0], name: "filed-paper.pdf", pages: 1, firstPage: 1, lastPage: 1 }],
     };
     mockJobs.get(page)!.set(draft.id, draft);
     mockJobs.get(page)!.set(filed.id, filed);
@@ -756,7 +756,10 @@ test.describe("guided upload workflow", () => {
     await drafts.getByText("Past PDF reviews").click();
     await expect(drafts.getByText("Attached to a document")).toBeVisible();
     await filedReview.click();
-    await expect(drafts.getByRole("region", { name: "Converted PDF review" })).toBeVisible();
+    const review = drafts.getByRole("region", { name: "Converted PDF review" });
+    await expect(review).toBeVisible();
+    await review.getByLabel("PDF preview").selectOption({ label: "filed-paper.pdf (1 page)" });
+    await expect(review.getByText(/occupies page 1 in the assembled PDF/)).toBeVisible();
 
     await page.goto("/admin/Components/upload_document.html?upload_review=filed-paper");
     await expect(drafts).toHaveJSProperty("open", true);

@@ -14,11 +14,22 @@ function queryFromContext(ctx: any): SearchAnalyticsQuery | null {
 
 function markPrivate(ctx: any) { ctx.response.headers.set("Cache-Control", "private, no-store"); }
 
+function respondUnavailable(ctx: any, error: unknown) {
+  ctx.response.status = 503;
+  if (error instanceof Error && error.message === "SEARCH_ANALYTICS_DISABLED") {
+    ctx.response.body = { error: "SEARCH_ANALYTICS_DISABLED", message: "Search Analytics reporting is disabled. Ask your PeAS operator to enable it." };
+    return;
+  }
+  console.error("Search analytics request failed", error instanceof Error ? error.message : error);
+  ctx.response.body = { error: "SEARCH_ANALYTICS_UNAVAILABLE", message: "Search analytics are temporarily unavailable." };
+}
+
 export async function getAdminSearchAnalytics(ctx: any) {
   markPrivate(ctx);
   const query = queryFromContext(ctx);
   if (!query) { ctx.response.status = 400; ctx.response.body = { error: "INVALID_SEARCH_ANALYTICS_QUERY" }; return; }
-  try { ctx.response.status = 200; ctx.response.body = await getSearchAnalyticsReport(query); } catch (error) { console.error("Search analytics report failed", error instanceof Error ? error.message : error); ctx.response.status = 503; ctx.response.body = { error: "SEARCH_ANALYTICS_UNAVAILABLE", message: "Search analytics are temporarily unavailable." }; }
+  try { ctx.response.status = 200; ctx.response.body = await getSearchAnalyticsReport(query); }
+  catch (error) { respondUnavailable(ctx, error); }
 }
 
 export async function exportAdminSearchAnalytics(ctx: any) {
@@ -32,9 +43,8 @@ export async function exportAdminSearchAnalytics(ctx: any) {
     ctx.response.headers.set("Content-Type", "text/csv; charset=utf-8");
     ctx.response.headers.set("Content-Disposition", `attachment; filename="peas-search-analytics-${query.range}-${new Date().toISOString().slice(0, 10)}.csv"`);
     ctx.response.body = new TextEncoder().encode(csv);
-  } catch {
-    ctx.response.status = 503;
-    ctx.response.body = { error: "SEARCH_ANALYTICS_UNAVAILABLE", message: "Search analytics are temporarily unavailable." };
+  } catch (error) {
+    respondUnavailable(ctx, error);
   }
 }
 

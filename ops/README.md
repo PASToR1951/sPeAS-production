@@ -98,6 +98,40 @@ Rollback keeps the reviewed previous application and ingress configuration.
 Never restore old code across incompatible migrations without the recorded
 release and backup. Keep old data paths untouched until recovery acceptance.
 
+## Search Analytics activation
+
+Search Analytics has independent switches for recording public search
+aggregates and serving administrator reports. After deploying the matching
+server and UI, inspect both switches on the PeAS database.
+
+```sql
+SELECT search_analytics_writes_enabled, search_analytics_reads_enabled,
+       search_analytics_started_at
+FROM public.operational_analytics_state
+WHERE state_id = TRUE;
+```
+
+To activate Search Analytics on an approved deployment, run this as the
+database operator. The statement should return one row.
+
+```sql
+INSERT INTO public.operational_analytics_state AS state
+  (state_id, search_analytics_writes_enabled, search_analytics_reads_enabled,
+   search_analytics_started_at)
+VALUES (TRUE, TRUE, TRUE, CURRENT_TIMESTAMP)
+ON CONFLICT (state_id) DO UPDATE
+SET search_analytics_writes_enabled = TRUE,
+    search_analytics_reads_enabled = TRUE,
+    search_analytics_started_at =
+      COALESCE(state.search_analytics_started_at, EXCLUDED.search_analytics_started_at)
+RETURNING search_analytics_writes_enabled, search_analytics_reads_enabled,
+          search_analytics_started_at;
+```
+
+Open Search Analytics as an administrator and verify that Last 7 days and Last
+30 days load. Terms become reportable after three aggregate searches in the
+selected filters and period. Verify CSV after reportable terms appear.
+
 ## Retiring legacy document-access requests
 
 New installations apply the full checksummed production migration chain.

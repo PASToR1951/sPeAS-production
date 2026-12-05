@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 
-export function PeasLoadingState() {
+export function PeasLoadingState({ label = "Loading…" }: { label?: string }) {
   return (
-    <div className="peas-document-list" aria-label="Loading documents">
+    <div className="peas-document-list" role="status">
+      <span className="sr-only">{label}</span>
       {Array.from({ length: 3 }).map((_, index) => (
-        <div className="peas-document-card peas-document-card--loading" key={index}>
+        <div className="peas-document-card peas-document-card--loading" key={index} aria-hidden="true">
           <Skeleton className="peas-document-card__icon-skeleton" />
           <div className="peas-document-card__body">
             <Skeleton className="peas-skeleton-line peas-skeleton-line--wide" />

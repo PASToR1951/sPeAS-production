@@ -45,6 +45,9 @@ test("@reporting dashboard shows three Top Activity previews above Site Traffic"
 
 test("@reporting works detail supports filters and selected-item trends", async ({ page }) => {
   await mockAdmin(page);
+  await page.route("**/api/admin/reports/top-activity/works?*q=no-match*", (route) =>
+    route.fulfill({ json: { ...detail, rows: [], selected: null, pagination: { ...detail.pagination, total: 0, totalPages: 0 } } })
+  );
   await page.goto("/admin/Components/most-viewed-works.html?range=30d");
   await expect(page.getByRole("heading", { name: "Most Viewed Works" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Activity trend" })).toBeVisible();
@@ -59,6 +62,9 @@ test("@reporting works detail supports filters and selected-item trends", async 
     });
   });
   expect(filterGeometry.every((item) => item.width >= 120 && item.right <= item.toolbarRight + 1)).toBeTruthy();
+  await page.getByPlaceholder("Search titles or authors").fill("no-match");
+  await expect(page.getByRole("heading", { name: "No matching results" })).toBeVisible();
+  await expect(page.getByText("Try another search term or clear your search.")).toBeVisible();
   await page.getByPlaceholder("Search titles or authors").fill("thesis");
   await expect(page).toHaveURL(/q=thesis/);
   await page.getByLabel("Time range").selectOption("90d");

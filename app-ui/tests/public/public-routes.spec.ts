@@ -859,6 +859,22 @@ test("missing and empty article links stay in the standalone view", async ({ pag
   }
 });
 
+test("contact formats the message count with thousands separators", async ({ page }) => {
+  await page.goto("/contact.html");
+  const message = page.locator("#contact-message");
+  const counter = page.locator("#contact-message-hint");
+
+  await expect(counter).toHaveText("0/5,000 characters");
+  await message.fill("a".repeat(999));
+  await expect(counter).toHaveText("999/5,000 characters");
+  await message.press("a");
+  await expect(counter).toHaveText("1,000/5,000 characters");
+  await message.fill("a".repeat(5000));
+  await expect(counter).toHaveText("5,000/5,000 characters");
+  await message.clear();
+  await expect(counter).toHaveText("0/5,000 characters");
+});
+
 test("contact validates fields and preserves values after a failed submission", async ({ page }) => {
   await page.route("/api/contact-inquiries", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Temporarily unavailable" }) }));
   await page.goto("/contact.html");

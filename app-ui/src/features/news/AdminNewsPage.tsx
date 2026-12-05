@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { NewsArticleBody } from "../../components/news/NewsArticleBody";
+import { NewsArticleWorks } from "../../components/news/NewsArticleReferences";
 import { NewsShareOptions } from "../../components/news/NewsShareOptions";
 import { ArticleReferenceSelector } from "../../components/news/ArticleReferenceSelector";
 import { InlineAuthorMentionPicker } from "../../components/news/InlineAuthorMentionPicker";
@@ -581,7 +582,7 @@ function NewsEditor(
   useEffect(() => {
     document.body.classList.add("peas-editor-open");
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !saving) onClose();
     };
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -1082,6 +1083,7 @@ function NewsEditor(
                           )
                           : <p>Start writing to preview the article.</p>}
                       </div>
+                      <NewsArticleWorks works={selectedWorks} standalone />
                     </div>
                   )}
               </div>

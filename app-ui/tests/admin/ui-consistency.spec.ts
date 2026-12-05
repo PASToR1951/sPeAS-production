@@ -46,7 +46,15 @@ test("admin notification bell exposes urgent author action", async ({ page }) =>
   const bell = page.getByRole("button", { name: /Notifications, 1 unread/ });
   await expect(bell).toBeVisible();
   await bell.click();
-  await expect(page.getByRole("dialog", { name: "Notifications" })).toContainText("Complete author profile");
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  await expect(panel).toContainText("Complete author profile");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(bell).toBeFocused();
+  await bell.click();
+  await panel.getByRole("button", { name: "Close notifications" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(bell).toHaveAttribute("aria-expanded", "false");
 });
 
 test("admin can clear the current notifications without touching their source records", async ({ page }) => {

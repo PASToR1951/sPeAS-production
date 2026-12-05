@@ -118,6 +118,8 @@ test("news workspace provides a full composer and submits formatted articles", a
     .toBeVisible();
   await expect(editor.getByText("Shared results", { exact: true }))
     .toBeVisible();
+  await expect(editor.getByRole("region", { name: "Works mentioned in this story" })
+    .getByRole("heading", { name: "Community Health Research Handbook" })).toBeVisible();
   await expect(editor.locator(".peas-news-author-reference.is-inline").getByRole("link", {
     name: "@Dr. Elena Santos",
   })).toBeVisible();
@@ -170,13 +172,33 @@ test("news editor schedules an article in Asia/Manila", async ({ page }) => {
   await page.goto("/admin/Components/news.html");
   await page.getByRole("button", { name: "New article" }).click();
   const editor = page.getByRole("dialog", { name: "New article" });
+  const dialog = page.getByRole("dialog", { name: "Schedule publish" });
+  await editor.getByRole("button", { name: "Publish options" }).click();
+  await page.getByRole("menuitem", { name: "Schedule publish" }).click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(editor).toBeVisible();
+
   await editor.getByPlaceholder("Write a clear, compelling headline…").fill("Scheduled milestone");
   await editor.getByPlaceholder("Give readers the essential context in one or two sentences.").fill("A scheduled update.");
   await editor.getByPlaceholder(/Begin the story here/).fill("The update will appear later.");
   await editor.getByRole("button", { name: "Publish options" }).click();
   await page.getByRole("menuitem", { name: "Schedule publish" }).click();
-  const dialog = page.getByRole("dialog", { name: "Schedule publish" });
   await expect(dialog.getByText("Asia/Manila (GMT+8)")).toBeVisible();
+  let discardPrompt = false;
+  const dismissUnexpectedPrompt = async (prompt: import("@playwright/test").Dialog) => {
+    discardPrompt = true;
+    await prompt.dismiss();
+  };
+  page.on("dialog", dismissUnexpectedPrompt);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(editor.getByPlaceholder("Write a clear, compelling headline…")).toHaveValue("Scheduled milestone");
+  expect(discardPrompt).toBe(false);
+  page.off("dialog", dismissUnexpectedPrompt);
+  await editor.getByRole("button", { name: "Publish options" }).click();
+  await page.getByRole("menuitem", { name: "Schedule publish" }).click();
   await dialog.getByLabel("Publish date").fill("2030-01-02");
   await dialog.getByLabel("Publish time").fill("10:30");
   await dialog.getByRole("button", { name: "Schedule", exact: true }).click();

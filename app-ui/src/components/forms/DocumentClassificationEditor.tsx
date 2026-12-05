@@ -83,11 +83,17 @@ export function DocumentClassificationEditor({
     }
   }
 
-  function addKeyword(raw: string) {
-    const term = raw.trim().replace(/\s+/gu, " ");
-    if (!term || value.keywords.some((keyword) => normalizeClassificationTerm(keyword) === normalizeClassificationTerm(term))) return;
-    onChange({ ...value, keywords: [...value.keywords, term] });
-    setKeywordDraft("");
+  function addKeywords(terms: string[]) {
+    const keywords = [...value.keywords];
+    const existing = new Set(keywords.map(normalizeClassificationTerm));
+    for (const raw of terms) {
+      const term = raw.trim().replace(/\s+/gu, " ");
+      const normalized = normalizeClassificationTerm(term);
+      if (!normalized || existing.has(normalized)) continue;
+      existing.add(normalized);
+      keywords.push(term);
+    }
+    if (keywords.length !== value.keywords.length) onChange({ ...value, keywords });
   }
 
   return <div className="peas-classification-editor" aria-label="Document classification editor">
@@ -104,7 +110,32 @@ export function DocumentClassificationEditor({
     <fieldset className="peas-classification-editor__group">
       <legend>Keywords</legend>
       {value.keywords.length ? <div className="peas-keyword-input__badges" role="list" aria-label="Selected keywords">{value.keywords.map((keyword, index) => <Badge key={`${keyword}-${index}`} tone="green" role="listitem">{keyword}<button className="peas-classification-editor__remove" type="button" aria-label={`Remove keyword ${keyword}`} disabled={disabled} onClick={() => onChange({ ...value, keywords: value.keywords.filter((_, itemIndex) => itemIndex !== index) })}><X aria-hidden="true" /></button></Badge>)}</div> : null}
-      <Input id={`${idPrefix}-keyword-input`} aria-label="Add keyword" value={keywordDraft} disabled={disabled} placeholder="Add keyword and press Enter" onChange={(event) => { const next = event.currentTarget.value; if (next.includes(";")) { const parts = next.split(";"); parts.slice(0, -1).forEach(addKeyword); setKeywordDraft(parts[parts.length - 1]?.trim() ?? ""); } else setKeywordDraft(next); }} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === ";") && keywordDraft.trim()) { event.preventDefault(); addKeyword(keywordDraft); } else if (event.key === "Backspace" && !keywordDraft && value.keywords.length) { onChange({ ...value, keywords: value.keywords.slice(0, -1) }); } }} onBlur={() => addKeyword(keywordDraft)} />
+      <Input
+        id={`${idPrefix}-keyword-input`}
+        aria-label="Add keyword"
+        value={keywordDraft}
+        disabled={disabled}
+        placeholder="Add keyword and press Enter"
+        onChange={(event) => {
+          const parts = event.currentTarget.value.split(";");
+          const draft = parts.pop() ?? "";
+          if (parts.length) addKeywords(parts);
+          setKeywordDraft(parts.length ? draft.trim() : draft);
+        }}
+        onKeyDown={(event) => {
+          if ((event.key === "Enter" || event.key === ";") && keywordDraft.trim()) {
+            event.preventDefault();
+            addKeywords([keywordDraft]);
+            setKeywordDraft("");
+          } else if (event.key === "Backspace" && !keywordDraft && value.keywords.length) {
+            onChange({ ...value, keywords: value.keywords.slice(0, -1) });
+          }
+        }}
+        onBlur={() => {
+          addKeywords([keywordDraft]);
+          setKeywordDraft("");
+        }}
+      />
     </fieldset>
   </div>;
 }

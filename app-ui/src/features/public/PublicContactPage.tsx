@@ -161,7 +161,7 @@ export function PublicContactPage() {
           </ContactField>
           <ContactField id={inputIds.message} label="Message" error={errors.message}>
             <textarea id={inputIds.message} rows={8} maxLength={5000} value={form.message} onChange={(event) => update("message", event.currentTarget.value)} aria-invalid={Boolean(errors.message)} aria-describedby={`${inputIds.message}-hint${errors.message ? ` ${inputIds.message}-error` : ""}`} />
-            <small id={`${inputIds.message}-hint`}>{form.message.length}/5,000 characters</small>
+            <small id={`${inputIds.message}-hint`}>{form.message.length.toLocaleString("en-US")}/5,000 characters</small>
           </ContactField>
           <label className="peas-contact-honeypot" aria-hidden="true">
             Website

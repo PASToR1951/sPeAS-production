@@ -35,6 +35,27 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("the author directory announces loading and identifies author creation", async ({ page }) => {
+  let completeRequest!: () => void;
+  const responseReady = new Promise<void>((resolve) => { completeRequest = resolve; });
+  await page.route("**/api/authors/all*", async (route) => {
+    await responseReady;
+    await route.fallback();
+  });
+  await page.goto("/admin/Components/author-list.html");
+  try {
+    await expect(page.getByRole("status").filter({ hasText: "Loading author directory…" })).toBeAttached();
+    await expect(page.getByText("0 records", { exact: true })).toHaveCount(0);
+  } finally {
+    completeRequest();
+  }
+  await expect(page.getByText("1 record", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New Author" }).click();
+  const dialog = page.getByRole("dialog", { name: "New author" });
+  await dialog.getByRole("button", { name: "Save author" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter the author’s publication display name.");
+});
+
 test("incomplete author records are surfaced as urgent attention", async ({ page }) => {
   await page.route("**/api/authors/all*", (route) => route.fulfill({ json: { count: 2, authors: [
     { id: "author-complete", full_name: "Complete Author", profile_complete: true, worksCount: 0 },

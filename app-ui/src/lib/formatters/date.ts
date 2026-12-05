@@ -13,6 +13,21 @@ export function formatDate(value: string | number | Date | null | undefined) {
   }).format(date);
 }
 
+export function formatReportPeriods(buckets: string[], grain: string, timeZone: string) {
+  const options: Intl.DateTimeFormatOptions = { timeZone, year: "numeric" };
+  if (grain !== "year") options.month = "short";
+  if (grain !== "year" && grain !== "month") options.day = "numeric";
+  if (grain === "hour") {
+    options.hour = "numeric";
+    options.minute = "2-digit";
+  }
+  const formatter = new Intl.DateTimeFormat("en-PH", options);
+  return buckets.map((bucket) => {
+    const date = new Date(bucket);
+    return Number.isNaN(date.getTime()) ? bucket : formatter.format(date);
+  });
+}
+
 export function formatYearRange(startYear?: number | null, endYear?: number | null) {
   if (startYear && endYear) return `${startYear}-${endYear}`;
   if (startYear) return String(startYear);

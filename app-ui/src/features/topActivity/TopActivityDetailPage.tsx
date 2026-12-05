@@ -153,7 +153,13 @@ export function TopActivityDetailPage({ kind }: { kind: TopActivityKind }) {
           <article className="peas-report-panel"><header><div><span>{RANGE_LABELS[query.range]}</span><h2>Activity trend</h2></div></header><PeasChart type="bar" labels={report.series.map((point) => shortDate(point.bucket))} ariaLabel={config.title + " activity trend"} datasets={[{ label: kind === "authors" ? "Profile views" : "Views", data: report.series.map((point) => point.views), backgroundColor: "#006f54" }, ...(kind === "works" ? [{ label: "Downloads", data: report.series.map((point) => point.downloads), backgroundColor: "#9fd8c8" }] : [])]} tableHeaders={["Period", "Views", ...(kind === "works" ? ["Downloads"] : [])]} tableRows={report.series.map((point) => [point.bucket, point.views, ...(kind === "works" ? [point.downloads] : [])])} emptyTitle="No activity in this period" emptyDescription="The trend will appear after activity is recorded." /></article>
           <SelectedPanel kind={kind} selected={report.selected} summary={report.summary} />
         </section>
-        <RankingTable kind={kind} rows={report.rows} emptyTitle={config.emptyTitle} emptyDescription={config.emptyDescription} onSelect={(selected) => updateQuery({ selected })} />
+        <RankingTable
+          kind={kind}
+          rows={report.rows}
+          emptyTitle={query.search?.trim() ? "No matching results" : config.emptyTitle}
+          emptyDescription={query.search?.trim() ? "Try another search term or clear your search." : config.emptyDescription}
+          onSelect={(selected) => updateQuery({ selected })}
+        />
         <Pagination report={report} onPageChange={(page) => updateQuery({ page })} />
       </> : loading ? <section className="peas-top-activity-summary"><SummaryMetric label="Activity" /><SummaryMetric label="Items" /><SummaryMetric label="Views" /></section> : null}
     </main>

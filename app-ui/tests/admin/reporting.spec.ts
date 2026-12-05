@@ -35,6 +35,10 @@ test("@reporting operational reports show current and selected-period sections",
   await expect(page.getByText("Current snapshot")).toBeVisible();
   await expect(page.getByText("Activity during selected period")).toBeVisible();
   await expect(page.getByRole("button", { name: "CSV" })).toBeEnabled();
+  const panel = page.locator("article").filter({ has: page.getByRole("heading", { name: "Repository views and downloads" }) });
+  await panel.getByText("View data table").click();
+  await expect(panel.getByRole("columnheader", { name: "Period (Asia/Manila)" })).toBeVisible();
+  await expect(panel.getByRole("cell", { name: "Aug 2, 2026" })).toBeVisible();
 });
 
 test("@reporting dashboard keeps the visible home split coherent", async ({ page }) => {

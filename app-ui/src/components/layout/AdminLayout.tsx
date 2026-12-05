@@ -106,6 +106,12 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
   const [notificationSummary, setNotificationSummary] = useState<AdminNotificationSummary>({ total: 0, unread: 0, urgent: 0 });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationsToggle = useRef<HTMLButtonElement>(null);
+
+  const closeNotifications = () => {
+    setNotificationsOpen(false);
+    notificationsToggle.current?.focus();
+  };
 
   useEffect(() => { setMobileOpen(false); }, [pathname]);
 
@@ -265,12 +271,21 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
           </div>
 
           <div className="peas-admin-topbar__right">
-            {workspaceRole === "admin" ? <div className="peas-admin-notifications">
-            <button className="peas-admin-icon-btn" type="button" aria-label={`Notifications${notificationSummary.unread ? `, ${notificationSummary.unread} unread` : ""}`} aria-expanded={notificationsOpen} onClick={() => { setNotificationsOpen((open) => !open); if (!notificationsOpen) void refreshNotifications(); }}>
+            {workspaceRole === "admin" ? <div className="peas-admin-notifications" onKeyDown={(event) => {
+              if (notificationsOpen && event.key === "Escape" && !event.defaultPrevented) {
+                event.preventDefault();
+                closeNotifications();
+              }
+            }}>
+            <button ref={notificationsToggle} className="peas-admin-icon-btn" type="button" aria-label={`Notifications${notificationSummary.unread ? `, ${notificationSummary.unread} unread` : ""}`} aria-expanded={notificationsOpen} onClick={(event) => {
+              event.currentTarget.focus();
+              setNotificationsOpen(!notificationsOpen);
+              if (!notificationsOpen) void refreshNotifications();
+            }}>
               <Bell aria-hidden="true" />
               {notificationSummary.unread ? <span className="peas-admin-notification-badge" aria-hidden="true">{notificationSummary.unread > 99 ? "99+" : notificationSummary.unread}</span> : null}
             </button>
-            {notificationsOpen ? <AdminNotificationPanel notifications={notifications} onClear={async () => { await clearAdminNotifications(); setNotifications([]); setNotificationSummary({ total: 0, unread: 0, urgent: 0 }); }} onClose={() => setNotificationsOpen(false)} onOpen={async (notification) => { if (!notification.isRead) { await markAdminNotificationRead(notification.id).catch(() => undefined); } setNotificationsOpen(false); if (notification.actionPath) window.location.assign(notification.actionPath); }} /> : null}
+            {notificationsOpen ? <AdminNotificationPanel notifications={notifications} onClear={async () => { await clearAdminNotifications(); setNotifications([]); setNotificationSummary({ total: 0, unread: 0, urgent: 0 }); }} onClose={closeNotifications} onOpen={async (notification) => { if (!notification.isRead) { await markAdminNotificationRead(notification.id).catch(() => undefined); } closeNotifications(); if (notification.actionPath) window.location.assign(notification.actionPath); }} /> : null}
             </div> : null}
             <div className="peas-admin-user">
               <Avatar aria-hidden="true">

@@ -3,9 +3,8 @@ import type { ReportRange } from "./reports";
 
 export interface SearchAnalyticsParams {
   range: ReportRange;
-  q?: string;
   search?: string;
-  type?: string;
+  termType?: string;
   action?: string;
   source?: string;
   page?: number;
@@ -24,21 +23,25 @@ export interface SearchAnalyticsReport {
   selected: SearchAnalyticsReport["rows"][number] | null;
 }
 
-export async function fetchSearchAnalytics(params: SearchAnalyticsParams, signal?: AbortSignal) {
-  const query = new URLSearchParams({ range: params.range, page: String(params.page ?? 1), pageSize: String(params.pageSize ?? 25), sort: params.sort ?? "searches", direction: params.direction ?? "desc" });
-  if (params.q || params.search) query.set("q", params.q ?? params.search ?? "");
-  if (params.type) query.set("type", params.type);
+function searchAnalyticsQuery(params: SearchAnalyticsParams) {
+  const query = new URLSearchParams({ range: params.range, sort: params.sort ?? "searches", direction: params.direction ?? "desc" });
+  if (params.search) query.set("q", params.search);
+  if (params.termType) query.set("type", params.termType);
   if (params.action) query.set("action", params.action);
   if (params.source) query.set("source", params.source);
+  return query;
+}
+
+export async function fetchSearchAnalytics(params: SearchAnalyticsParams, signal?: AbortSignal) {
+  const query = searchAnalyticsQuery(params);
+  query.set("page", String(params.page ?? 1));
+  query.set("pageSize", String(params.pageSize ?? 25));
   if (params.selected) query.set("selected", params.selected);
   return apiFetch<SearchAnalyticsReport>(`/api/admin/reports/search-analytics?${query.toString()}`, { signal });
 }
 
 export function exportSearchAnalytics(params: SearchAnalyticsParams) {
-  const query = new URLSearchParams({ range: params.range, pageSize: "10000", sort: params.sort ?? "searches", direction: params.direction ?? "desc", format: "csv" });
-  if (params.q || params.search) query.set("q", params.q ?? params.search ?? "");
-  if (params.type) query.set("type", params.type);
-  if (params.action) query.set("action", params.action);
-  if (params.source) query.set("source", params.source);
+  const query = searchAnalyticsQuery(params);
+  query.set("format", "csv");
   return fetch(`/api/admin/reports/search-analytics/export?${query.toString()}`, { credentials: "include" }).then(async (response) => { if (!response.ok) throw new Error((await response.text()) || "Export failed."); return response.blob(); });
 }

@@ -267,14 +267,18 @@ export function SavedUploadReview({ jobId, linkToSavedReview = false }: { jobId:
                       <option value="final">Assembled manuscript</option>
                       {job.components.map((c, i) => (
                         <option key={i} value={`${i}.pdf`}>
-                          {c.name} ({c.pages} pages)
+                          {c.name} ({c.pages} {c.pages === 1 ? "page" : "pages"})
                         </option>
                       ))}
                     </select>
                   </label>
                   <p className="peas-upload-inline-hint">
                     The preview counts physical PDF pages. Printed page numbers may differ.
-                    {selectedSource?.firstPage && selectedSource.lastPage ? ` This file occupies pages ${selectedSource.firstPage}–${selectedSource.lastPage} in the assembled PDF.` : ""}
+                    {selectedSource?.firstPage && selectedSource.lastPage ? (
+                      selectedSource.firstPage === selectedSource.lastPage
+                        ? ` This file occupies page ${selectedSource.firstPage} in the assembled PDF.`
+                        : ` This file occupies pages ${selectedSource.firstPage}–${selectedSource.lastPage} in the assembled PDF.`
+                    ) : ""}
                   </p>
                   <div className="peas-review-pdf">
                     <PdfReviewThumbnails

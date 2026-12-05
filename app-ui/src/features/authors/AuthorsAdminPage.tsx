@@ -139,12 +139,12 @@ export function AuthorsAdminPage() {
               <SelectTrigger aria-label="Filter by affiliation"><SelectValue placeholder="All affiliations" /></SelectTrigger>
               <SelectContent><SelectItem value={ALL}>All affiliations</SelectItem>{referenceData?.affiliations.map((affiliation) => <SelectItem value={affiliation.name} key={affiliation.id}>{affiliation.name}</SelectItem>)}</SelectContent>
             </Select>
-            <span><Search aria-hidden="true" /> {authors.length} {authors.length === 1 ? "record" : "records"}</span>
+            {!loading && !error ? <span><Search aria-hidden="true" /> {authors.length} {authors.length === 1 ? "record" : "records"}</span> : null}
             {incompleteAuthors.length ? <Button variant={attentionOnly ? "default" : "outline"} size="sm" onClick={() => setAttentionOnly((current) => !current)}><AlertTriangle aria-hidden="true" /> {attentionOnly ? "Showing needs attention" : `${incompleteAuthors.length} need attention`}</Button> : null}
           </section>
           {incompleteAuthors.length ? <section className="peas-authors-urgent-banner" role="alert"><AlertTriangle aria-hidden="true" /><div><strong>{incompleteAuthors.length} author {incompleteAuthors.length === 1 ? "profile needs" : "profiles need"} urgent attention</strong><p>Complete the missing directory information before relying on these records in public citations.</p></div><Button size="sm" onClick={() => setAttentionOnly(true)}>Review profiles</Button></section> : null}
           {referenceError ? <div className="peas-reference-error" role="alert">Unable to load department and affiliation lists. {referenceError} <Button variant="outline" size="sm" onClick={() => void loadReferences()}>Retry</Button></div> : null}
-          {loading ? <PeasLoadingState /> : error ? <PeasErrorState title="Unable to load authors" message={error} onRetry={() => void load()} /> : visibleAuthors.length ? (
+          {loading ? <PeasLoadingState label="Loading author directory…" /> : error ? <PeasErrorState title="Unable to load authors" message={error} onRetry={() => void load()} /> : visibleAuthors.length ? (
             <div className="peas-author-admin-list">
               {visibleAuthors.map((author) => {
                 const id = String(author.id);
@@ -371,14 +371,14 @@ function ReferenceListHeader({ title, description, onAdd }: { title: string; des
 }
 
 function DepartmentList({ data, loading, error, onRetry, onEdit, onDelete }: { data: DepartmentReference[]; loading: boolean; error: string; onRetry: () => void; onEdit: (row: DepartmentReference) => void; onDelete: (row: DepartmentReference) => void }) {
-  if (loading) return <PeasLoadingState />;
+  if (loading) return <PeasLoadingState label="Loading departments…" />;
   if (error) return <PeasErrorState title="Unable to load departments" message={error} onRetry={onRetry} />;
   if (!data.length) return <PeasEmptyState title="No departments" description="Add a department to make it available for author records." />;
   return <div className="peas-reference-list">{data.map((row) => <article className="peas-reference-card" key={row.id}><div><h2>{row.name}</h2><p>{row.code || "No code"}</p><small>{row.authorCount} authors · {row.documentCount} documents · {row.userCount} users</small></div><div><Button variant="outline" size="sm" onClick={() => onEdit(row)}><Edit3 aria-hidden="true" /> Edit</Button><Button variant="ghost" size="sm" disabled={Boolean(row.authorCount || row.documentCount || row.userCount)} title={row.authorCount || row.documentCount || row.userCount ? "Cannot delete a department in use" : "Delete department"} onClick={() => onDelete(row)}><Trash2 aria-hidden="true" /> Delete</Button></div></article>)}</div>;
 }
 
 function AffiliationList({ data, loading, error, onRetry, onEdit, onDelete }: { data: AffiliationReference[]; loading: boolean; error: string; onRetry: () => void; onEdit: (row: AffiliationReference) => void; onDelete: (row: AffiliationReference) => void }) {
-  if (loading) return <PeasLoadingState />;
+  if (loading) return <PeasLoadingState label="Loading affiliations…" />;
   if (error) return <PeasErrorState title="Unable to load affiliations" message={error} onRetry={onRetry} />;
   if (!data.length) return <PeasEmptyState title="No affiliations" description="Add an affiliation to make it available for author records." />;
   return <div className="peas-reference-list">{data.map((row) => <article className="peas-reference-card" key={row.id}><div><h2>{row.name}</h2><small>{row.authorCount} authors</small></div><div><Button variant="outline" size="sm" onClick={() => onEdit(row)}><Edit3 aria-hidden="true" /> Edit</Button><Button variant="ghost" size="sm" disabled={Boolean(row.authorCount)} title={row.authorCount ? "Cannot delete an affiliation in use" : "Delete affiliation"} onClick={() => onDelete(row)}><Trash2 aria-hidden="true" /> Delete</Button></div></article>)}</div>;
@@ -569,8 +569,8 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
       <Dialog open={Boolean(author)} onOpenChange={(open) => { if (!open) requestClose(); }}>
         <DialogContent className="peas-edit-dialog" style={{ pointerEvents: "auto" }} onInteractOutside={(event) => event.preventDefault()}>
           <DialogHeader>
-            <DialogTitle>Edit author</DialogTitle>
-            <DialogDescription>Update the exact name and directory details used in PeAS citations and author profiles.</DialogDescription>
+            <DialogTitle>{author?.id ? "Edit author" : "New author"}</DialogTitle>
+            <DialogDescription>Enter the exact name and directory details used in PeAS citations and author profiles.</DialogDescription>
           </DialogHeader>
           <form className="peas-author-edit-form" onSubmit={(event) => void save(event)} noValidate>
             <div className="peas-author-edit-dialog__body">
