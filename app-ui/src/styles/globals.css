@@ -700,6 +700,8 @@ body.peas-editor-open { overflow: hidden; }
 .peas-author-incomplete-badge { background: #fff0ed; border: 1px solid #f1b9b2; border-radius: 999px; color: #b42318; display: inline-flex; font-size: .62rem; margin-left: 8px; padding: 3px 7px; vertical-align: middle; }
 .peas-author-admin-card p { color: var(--muted-foreground); font-size: 0.8rem; margin: 0 0 5px; }
 .peas-author-admin-card small { color: var(--brand-green); font-size: 0.72rem; font-weight: 750; }
+.peas-author-review-duplicates { background: transparent; border: 0; color: var(--brand-green-dark); cursor: pointer; font: inherit; font-weight: 750; padding: 3px 4px; text-decoration: underline; text-underline-offset: .14em; }
+.peas-author-review-duplicates:focus-visible { outline: 2px solid var(--brand-green); outline-offset: 1px; }
 .peas-authors-urgent-banner { align-items: center; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; color: #7c2d12; display: flex; gap: 12px; justify-content: space-between; margin: 14px 0; padding: 13px 15px; }
 .peas-authors-urgent-banner > svg { flex: 0 0 auto; height: 20px; width: 20px; }
 .peas-authors-urgent-banner > div { display: grid; gap: 3px; flex: 1; }
@@ -726,18 +728,21 @@ body.peas-editor-open { overflow: hidden; }
 .peas-author-merge-dialog__body { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); min-height: 0; overflow-y: auto; padding: 2px; }
 .peas-author-merge-dialog > .peas-ui-dialog-footer { flex-wrap: wrap; margin-top: 0; }
 .peas-author-merge-dialog > .peas-ui-dialog-footer > button { max-width: 100%; min-height: 40px; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.peas-author-merge-comparison { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
 .peas-author-merge-summary { background: var(--surface-muted); border: 1px solid var(--border-soft); border-radius: 12px; display: grid; gap: 7px; padding: 12px; }
 .peas-author-merge-summary > span { color: var(--muted-foreground); font-size: .7rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.peas-author-merge-summary.is-kept { background: var(--brand-green-soft); }
+.peas-author-merge-summary.is-kept > span, .peas-author-merge-summary.is-kept small { color: var(--brand-green-dark); }
 .peas-author-merge-summary > div { align-items: center; display: grid; gap: 10px; grid-template-columns: 40px minmax(0, 1fr); }
 .peas-author-merge-summary > div > :is(img, .peas-author-initials),
 .peas-author-merge-candidates > button > :is(img, .peas-author-initials) { border-radius: 50%; height: 40px; object-fit: cover; width: 40px; }
 .peas-author-merge-summary strong, .peas-author-merge-summary small { display: block; }
 .peas-author-merge-summary strong, .peas-author-merge-candidates > button strong,
-.peas-author-merge-picker h3, .peas-author-merge-result h3 { color: var(--foreground); overflow-wrap: anywhere; }
+.peas-author-merge-picker h3 { color: var(--foreground); overflow-wrap: anywhere; }
 .peas-author-merge-summary small { color: var(--muted-foreground); font-size: .74rem; margin-top: 2px; overflow-wrap: anywhere; }
 .peas-author-merge-picker { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .peas-author-merge-picker input::placeholder { color: var(--muted-foreground); opacity: 1; }
-.peas-author-merge-picker h3, .peas-author-merge-result h3 { font-size: .92rem; margin: 0 0 3px; }
+.peas-author-merge-picker h3 { font-size: .92rem; margin: 0 0 3px; }
 .peas-author-merge-picker p, .peas-author-merge-result p { color: var(--muted-foreground); font-size: .78rem; margin: 0; overflow-wrap: anywhere; }
 .peas-author-merge-candidates { background: var(--surface-muted); border: 1px solid var(--border-soft); border-radius: 12px; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); max-height: 250px; overflow-y: auto; padding: 7px; }
 .peas-author-merge-candidates > p { padding: 14px; text-align: center; }
@@ -748,7 +753,8 @@ body.peas-editor-open { overflow: hidden; }
 .peas-author-merge-candidates > button > span:not(.peas-author-initials) { display: grid; gap: 2px; min-width: 0; }
 .peas-author-merge-candidates > button small { color: var(--muted-foreground); font-size: .7rem; overflow-wrap: anywhere; }
 .peas-author-merge-candidates > button:is(:hover, .is-selected) small { color: var(--brand-green-dark); }
-.peas-author-merge-result { background: var(--surface-muted); border: 1px solid var(--border-soft); border-radius: 12px; display: grid; gap: 10px; padding: 13px; }
+.peas-author-merge-result { display: grid; gap: 6px; }
+.peas-author-merge-result > button { justify-self: start; }
 .peas-author-edit-grid { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; margin-top: 12px; }
 .peas-edit-dialog .peas-ui-input,
 .peas-edit-dialog .peas-ui-textarea,

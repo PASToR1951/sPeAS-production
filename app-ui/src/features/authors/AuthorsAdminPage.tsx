@@ -166,7 +166,10 @@ export function AuthorsAdminPage() {
                         <h2>{author.fullName}{author.profileComplete === false ? <span className="peas-author-incomplete-badge">Directory details missing</span> : null}</h2>
                         <p>{[author.department, author.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</p>
                         <small>{author.worksCount} linked {author.worksCount === 1 ? "work" : "works"}{author.newsPostsCount ? ` · ${author.newsPostsCount} tagged news ${author.newsPostsCount === 1 ? "post" : "posts"}` : ""}</small>
-                        {similarAuthors.length > 0 ? <p>Possible duplicate: {similarAuthors.map((candidate) => candidate.fullName).join(", ")}</p> : null}
+                        {similarAuthors.length > 0 ? <p>
+                          <span>Possible duplicate: {similarAuthors.map((candidate) => candidate.fullName).join(" · ")}</span>{" "}
+                          <button type="button" className="peas-author-review-duplicates" aria-label={`Review possible duplicates for ${author.fullName}`} onClick={() => setMergeSource(author)}>Review</button>
+                        </p> : null}
                       </div>
                       <div className="peas-author-admin-card__actions">
                         <Button variant="outline" size="sm" onClick={() => setEditing(author)}><Edit3 aria-hidden="true" /> Edit</Button>
@@ -203,11 +206,12 @@ export function AuthorsAdminPage() {
         onDeleted={() => { setDeleteAuthorTarget(null); void refreshAfterAuthorMutation(); }}
         onMerge={(author) => { setDeleteAuthorTarget(null); setMergeSource(author); }}
       />
-      <AuthorMergeDialog
-        source={mergeSource}
+      {mergeSource ? <AuthorMergeDialog
+        initialSource={mergeSource}
+        suggestedProfiles={authorsByName.get(authorNameWithoutCredentialsKey(mergeSource.fullName)) ?? []}
         onClose={() => setMergeSource(null)}
         onMerged={() => { setMergeSource(null); void refreshAfterAuthorMutation(); }}
-      />
+      /> : null}
       <DepartmentDialog draft={departmentDraft} onClose={() => setDepartmentDraft(null)} onSaved={() => { setDepartmentDraft(null); void refreshAfterReferenceChange(); }} />
       <AffiliationDialog draft={affiliationDraft} onClose={() => setAffiliationDraft(null)} onSaved={() => { setAffiliationDraft(null); void refreshAfterReferenceChange(); }} />
       <ReferenceDeleteDialog target={deleteTarget} onClose={() => setDeleteTarget(null)} onDeleted={() => { setDeleteTarget(null); void refreshAfterReferenceChange(); }} />
@@ -266,24 +270,20 @@ function AuthorDeleteDialog({ target, onClose, onDeleted, onMerge }: { target: A
   );
 }
 
-function AuthorMergeDialog({ source, onClose, onMerged }: { source: AuthorRecord | null; onClose: () => void; onMerged: () => void }) {
+function AuthorMergeDialog({ initialSource, suggestedProfiles, onClose, onMerged }: { initialSource: AuthorRecord; suggestedProfiles: AuthorRecord[]; onClose: () => void; onMerged: () => void }) {
+  const [initialMatches] = useState(() => suggestedProfiles.filter((author) => author.id !== initialSource.id));
+  const matchedProfile = initialMatches.length === 1 ? initialMatches[0] : null;
+  const preferOpenedProfile = matchedProfile !== null &&
+    initialSource.worksCount + (initialSource.newsPostsCount ?? 0) > matchedProfile.worksCount + (matchedProfile.newsPostsCount ?? 0);
+  const [source, setSource] = useState(preferOpenedProfile ? matchedProfile : initialSource);
   const [search, setSearch] = useState("");
   const [candidates, setCandidates] = useState<AuthorRecord[]>([]);
-  const [target, setTarget] = useState<AuthorRecord | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [target, setTarget] = useState<AuthorRecord | null>(preferOpenedProfile ? initialSource : matchedProfile);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setSearch("");
-    setCandidates([]);
-    setTarget(null);
-    setError("");
-    setBusy(false);
-  }, [source]);
-
-  useEffect(() => {
-    if (!source) return;
     let current = true;
     const timer = window.setTimeout(async () => {
       setLoading(true);
@@ -301,7 +301,7 @@ function AuthorMergeDialog({ source, onClose, onMerged }: { source: AuthorRecord
   }, [search, source]);
 
   const submit = async () => {
-    if (!source || !target) return;
+    if (busy || !target || source.id === target.id) return;
     setBusy(true);
     try {
       const result = await mergeAuthors(source.id, target.id);
@@ -314,37 +314,55 @@ function AuthorMergeDialog({ source, onClose, onMerged }: { source: AuthorRecord
     }
   };
 
-  const copiedFields = source && target ? mergeCopiedFieldLabels(source, target) : [];
+  const possibleMatches = [...new Map(
+    [...initialMatches, initialSource, ...candidates]
+      .filter((author) => author.id !== source.id && authorNameWithoutCredentialsKey(author.fullName) === authorNameWithoutCredentialsKey(source.fullName))
+      .map((author) => [String(author.id), author]),
+  ).values()];
+  const showingMatches = !search.trim() && possibleMatches.length > 0;
+  const choices = showingMatches ? possibleMatches : candidates.filter((author) => author.id !== source.id);
+  const copiedFields = target ? mergeCopiedFieldLabels(source, target) : [];
+  const updateSearch = (value: string) => {
+    setLoading(true);
+    setError("");
+    setSearch(value);
+  };
+
   return (
-    <Dialog open={Boolean(source)} onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent className="peas-author-merge-dialog" onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Merge duplicate author</DialogTitle>
-          <DialogDescription>Choose the author profile to keep. Repository links and analytics will be combined into that profile.</DialogDescription>
+          <DialogDescription>Confirm that both profiles belong to the same person. The profile you keep receives the linked works, news posts, and analytics.</DialogDescription>
         </DialogHeader>
         <div className="peas-author-merge-dialog__body">
-          {source ? <AuthorMergeSummary label="Duplicate to remove" author={source} /> : null}
+          <div className="peas-author-merge-comparison">
+            {target ? <AuthorMergeSummary label="Profile to keep" author={target} keep /> : null}
+            <AuthorMergeSummary label="Profile to remove" author={source} />
+          </div>
+          {target ? <div className="peas-author-merge-result">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => {
+              setSource(target);
+              setTarget(source);
+              updateSearch("");
+            }}>Swap profiles</Button>
+            {copiedFields.length ? <p>Blank fields filled from the removed profile: {copiedFields.join(", ")}.</p> : null}
+            <p>{source.worksCount ?? 0} linked {source.worksCount === 1 ? "work" : "works"} and {source.newsPostsCount ?? 0} tagged news {source.newsPostsCount === 1 ? "post" : "posts"} will be transferred. This cannot be undone.</p>
+          </div> : null}
           <section className="peas-author-merge-picker" aria-labelledby="author-merge-target-heading">
-            <div><h3 id="author-merge-target-heading">Choose the profile to keep</h3><p>Search the complete author directory, including names hidden by the current page filters.</p></div>
-            <PeasSearchInput disabled={busy} value={search} placeholder="Search authors" aria-label="Search merge target" onChange={(event) => setSearch(event.currentTarget.value)} onClear={() => setSearch("")} />
+            <div><h3 id="author-merge-target-heading">{showingMatches ? "Possible matches" : "Choose the profile to keep"}</h3><p>{showingMatches ? "Search the full directory to choose another profile." : "Search the full directory, including profiles hidden by your current filters."}</p></div>
+            <PeasSearchInput disabled={busy} value={search} placeholder={showingMatches ? "Search other authors" : "Search authors"} aria-label="Search merge target" onChange={(event) => updateSearch(event.currentTarget.value)} onClear={() => updateSearch("")} />
+            {error ? <p role="alert">{error}</p> : null}
             <div className="peas-author-merge-candidates" role="listbox" aria-label="Author profiles available to keep">
-              {loading ? <p role="status">Loading authors…</p> : error ? <p role="alert">{error}</p> : candidates.length ? candidates.map((candidate) => (
+              {(!showingMatches && loading) ? <p role="status">Loading authors…</p> : choices.length ? choices.map((candidate) => (
                 <button type="button" role="option" aria-selected={String(target?.id) === String(candidate.id)} className={String(target?.id) === String(candidate.id) ? "is-selected" : ""} disabled={busy} key={String(candidate.id)} onClick={() => setTarget(candidate)}>
                   <AuthorImage src={candidate.profilePicture} name={candidate.fullName} alt="" />
                   <span><strong>{candidate.fullName}</strong><small>{[candidate.department, candidate.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</small></span>
                   <small>{authorRelationshipSummary(candidate)}</small>
                 </button>
-              )) : <p>No other authors match this search.</p>}
+              )) : error ? null : <p>No other authors match this search.</p>}
             </div>
           </section>
-          {target ? (
-            <section className="peas-author-merge-result" aria-labelledby="author-merge-result-heading">
-              <h3 id="author-merge-result-heading">Result after merge</h3>
-              <AuthorMergeSummary label="Surviving profile" author={target} />
-              <p><strong>{target.fullName}</strong> keeps its current details. {copiedFields.length ? `Blank fields filled from the duplicate: ${copiedFields.join(", ")}.` : "No blank visible profile fields need to be filled."}</p>
-              <p>{source?.worksCount ?? 0} linked {(source?.worksCount ?? 0) === 1 ? "work" : "works"} and {source?.newsPostsCount ?? 0} tagged news {(source?.newsPostsCount ?? 0) === 1 ? "post" : "posts"} will be transferred. This cannot be undone.</p>
-            </section>
-          ) : null}
         </div>
         <DialogFooter><Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button><Button disabled={busy || !target} onClick={() => void submit()}>{busy ? "Merging…" : target ? `Merge into ${target.fullName}` : "Choose an author"}</Button></DialogFooter>
       </DialogContent>
@@ -352,8 +370,8 @@ function AuthorMergeDialog({ source, onClose, onMerged }: { source: AuthorRecord
   );
 }
 
-function AuthorMergeSummary({ label, author }: { label: string; author: AuthorRecord }) {
-  return <section className="peas-author-merge-summary"><span>{label}</span><div><AuthorImage src={author.profilePicture} name={author.fullName} alt="" /><div><strong>{author.fullName}</strong><small>{[author.department, author.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</small><small>{authorRelationshipSummary(author)}</small></div></div></section>;
+function AuthorMergeSummary({ label, author, keep = false }: { label: string; author: AuthorRecord; keep?: boolean }) {
+  return <section aria-label={label} className={`peas-author-merge-summary${keep ? " is-kept" : ""}`}><span>{label}</span><div><AuthorImage src={author.profilePicture} name={author.fullName} alt="" /><div><strong>{author.fullName}</strong><small>{[author.department, author.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</small><small>{authorRelationshipSummary(author)}</small></div></div></section>;
 }
 
 function authorRelationshipSummary(author: AuthorRecord) {

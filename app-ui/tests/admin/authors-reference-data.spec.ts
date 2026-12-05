@@ -434,6 +434,44 @@ test("duplicate authors can be merged into a searched surviving profile", async 
   await expect(page.getByRole("heading", { name: "Erven Noay, MA" })).toHaveCount(0);
 });
 
+test("reviewing a flagged duplicate shows the match and lets the administrator reverse the merge", async ({ page }, testInfo) => {
+  const source = { id: "noay-unlinked", full_name: "Erven Noay", worksCount: 0, newsPostsCount: 0 };
+  const candidate = { id: "noay-ma", full_name: "Erven Noay, MA", worksCount: 2, newsPostsCount: 1 };
+  const unrelated = { id: "other", full_name: "Another Author", worksCount: 1, newsPostsCount: 0 };
+  let request: { route: string; body: unknown } | undefined;
+  await page.route("**/api/authors/all*", (route) => route.fulfill({
+    json: { count: 3, authors: [unrelated, source, candidate] },
+  }));
+  await page.route("**/authors/*/merge", async (route) => {
+    request = { route: new URL(route.request().url()).pathname, body: route.request().postDataJSON() };
+    await route.fulfill({ json: { author: source } });
+  });
+  await page.goto("/admin/Components/author-list.html");
+  await page.getByRole("button", { name: "Review possible duplicates for Erven Noay", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Merge duplicate author" });
+  const keep = dialog.getByRole("region", { name: "Profile to keep", exact: true });
+  const remove = dialog.getByRole("region", { name: "Profile to remove", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Possible matches" })).toBeVisible();
+  await expect(keep).toContainText("Erven Noay, MA");
+  await expect(keep).toContainText("2 works");
+  await expect(remove.getByText("Erven Noay", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /Another Author/ })).toHaveCount(0);
+  await dialog.screenshot({ path: testInfo.outputPath("suggested-duplicate.png") });
+  expect(request).toBeUndefined();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Review possible duplicates for Erven Noay, MA", exact: true }).click();
+  await expect(keep).toContainText("Erven Noay, MA");
+  await expect(remove.getByText("Erven Noay", { exact: true })).toBeVisible();
+  expect(request).toBeUndefined();
+  await dialog.getByRole("button", { name: "Swap profiles" }).click();
+  await expect(keep.getByText("Erven Noay", { exact: true })).toBeVisible();
+  await expect(remove).toContainText("Erven Noay, MA");
+  await expect(dialog).toContainText("2 linked works and 1 tagged news post will be transferred");
+  expect(request).toBeUndefined();
+  await dialog.getByRole("button", { name: "Merge into Erven Noay", exact: true }).click();
+  await expect.poll(() => request).toEqual({ route: "/authors/noay-ma/merge", body: { targetAuthorId: "noay-unlinked" } });
+});
+
 test("author deletion and merge endpoints reject unauthenticated access", async ({ request, baseURL }) => {
   const authorId = "00000000-0000-4000-8000-000000000001";
   const deleteResponse = await request.delete(`${baseURL}/authors/${authorId}`);
@@ -470,7 +508,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 640 
       expect(fits).toBe(true);
     }
     await option.click();
-    await expect(dialog.getByText("Surviving profile", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("region", { name: "Profile to keep", exact: true })).toContainText(target);
     const warning = dialog.getByText(/This cannot be undone/);
     await warning.scrollIntoViewIfNeeded();
     await expect(warning).toBeInViewport({ ratio: 1 });
