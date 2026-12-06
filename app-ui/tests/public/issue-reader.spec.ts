@@ -60,14 +60,23 @@ test.beforeEach(async ({ page }) => {
             full_name: i === 0 ? "Renzil Jean A. Abrasado" : "Other researcher",
           }],
           abstract: "Reviewed abstract.",
+          publication_date: i === 0 ? "2023-04-05" : undefined,
           pages: i === 0 ? 17 : 12,
           download_available: i !== 5,
         })),
       }),
   );
 });
-test("issue actions keep paper downloads distinct, filter contents and remain usable on narrow screens", async ({ page }) => {
+test("issue actions keep paper downloads distinct, filter contents and remain usable on narrow screens", async ({ context, page }) => {
   await page.goto(`/pages/guest-compiled.html?id=${issue}`);
+  const contents = page.getByRole("region", { name: "Table of contents" });
+  const entries = contents.getByRole("listitem");
+  await expect(entries).toHaveCount(6);
+  await expect(entries.first().getByRole("link", { name: paperTitle })).toHaveAttribute("href", `/pages/guest-single.html?id=${paper}`);
+  await expect(entries.first()).toContainText("Renzil Jean A. Abrasado");
+  await expect(entries.first().getByText("2023", { exact: true })).toBeVisible();
+  await expect(entries.last()).toContainText("Paper 6");
+  await expect(entries.last()).toContainText("Year unavailable");
   await expect(page.getByRole("heading", { name: "Papers in this issue" }))
     .toBeVisible();
   const complete = page.getByRole("link", {
@@ -77,7 +86,18 @@ test("issue actions keep paper downloads distinct, filter contents and remain us
     "href",
     `/api/public/compiled-documents/${issue}/complete/download`,
   );
-  await expectSingleActionRow(page.getByRole("button", { name: "Read issue" }), complete);
+  const read = page.getByRole("link", { name: "Read issue (opens in a new tab)" });
+  const inlinePdf = `/api/public/compiled-documents/${issue}/complete/inline`;
+  await expectSingleActionRow(read, complete);
+  await expect(read).toHaveAttribute("href", inlinePdf);
+  await expect(read).toHaveAttribute("target", "_blank");
+  await expect(read).toHaveAttribute("rel", "noopener");
+  // Intercept the navigation so the test works without a browser PDF viewer.
+  await context.route(`**${inlinePdf}`, (route) => route.fulfill({ body: "Issue PDF endpoint" }));
+  const [issueTab] = await Promise.all([context.waitForEvent("page"), read.press("Enter")]);
+  await expect(issueTab).toHaveURL(inlinePdf);
+  await expect(page).toHaveURL(`/pages/guest-compiled.html?id=${issue}`);
+  await issueTab.close();
   await expect(complete).toHaveAccessibleDescription(/One PDF with the papers in publication order/);
   await expect(page.getByRole("heading", { name: "Collection foreword" }))
     .toHaveCount(0);
@@ -96,6 +116,7 @@ test("issue actions keep paper downloads distinct, filter contents and remain us
   await page.getByRole("searchbox", { name: "Find a paper by title or author" })
     .fill("Abrasado");
   await expect(page.locator(".peas-document-child-card")).toHaveCount(1);
+  await expect(entries).toHaveCount(6);
   await expect(page.getByText("1 matching papers", { exact: true }))
     .toBeVisible();
   expect(
@@ -270,7 +291,7 @@ test("legacy collections offer a ZIP of available PDFs and preserve the table of
   const compilation = page.getByRole("link", { name: "Download Dissertation" });
   await expect(compilation).toHaveAttribute("href", `/api/public/compiled-documents/${issue}/compilation/download`);
   await expect(compilation).toHaveAccessibleDescription(/A ZIP with 5 paper PDFs in publication order/);
-  await expect(page.getByRole("button", { name: "Read issue" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Read issue/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Download foreword" }))
     .toHaveAttribute("href", `/api/public/compiled-documents/${issue}/foreword/download`);
   await expect(page.getByRole("heading", { name: "Collection foreword" }))

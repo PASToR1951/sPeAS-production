@@ -1,5 +1,5 @@
 import { BookOpen, Download } from "lucide-react";
-import { Button, buttonVariants } from "../../components/ui/button";
+import { buttonVariants } from "../../components/ui/button";
 import type { ReactNode } from "react";
 
 type ActionLink = {
@@ -9,20 +9,14 @@ type ActionLink = {
   descriptionId?: string;
 };
 
-type ReaderToggle = {
-  label: string;
-  expanded: boolean;
-  onClick: () => void;
-};
-
 export function PublicationActions({ read, download, citation }: {
-  read?: (ActionLink & { opensInNewTab?: boolean }) | ReaderToggle;
+  read?: ActionLink & { opensInNewTab?: boolean };
   download?: ActionLink;
   citation?: ReactNode;
 }) {
   return (
     <div className="peas-publication-actions">
-      {read && ("href" in read ? (
+      {read && (
         <a
           className={buttonVariants()}
           href={read.href}
@@ -33,11 +27,7 @@ export function PublicationActions({ read, download, citation }: {
           <BookOpen aria-hidden="true" />{read.label}
           {read.opensInNewTab && <span className="sr-only"> (opens in a new tab)</span>}
         </a>
-      ) : (
-        <Button aria-expanded={read.expanded} onClick={read.onClick}>
-          <BookOpen aria-hidden="true" />{read.label}
-        </Button>
-      ))}
+      )}
       {download && (
         <a className={buttonVariants({ variant: "outline" })} href={download.href} aria-label={download.accessibleLabel} aria-describedby={download.descriptionId}>
           <Download aria-hidden="true" />{download.label}

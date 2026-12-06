@@ -1,3 +1,19 @@
+.peas-issue-contents ol { margin: 0; padding-inline-start: 2ch; }
+.peas-issue-contents li { padding: 12px 0 12px 8px; overflow-wrap: anywhere; }
+.peas-issue-contents li + li { border-block-start: 1px solid var(--border); }
+.peas-issue-contents li::marker { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.peas-issue-contents a {
+  color: var(--brand-green-dark);
+  font-weight: 650;
+  line-height: 1.45;
+  text-decoration: underline;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 3px;
+}
+.peas-issue-contents a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.peas-issue-contents__metadata { color: var(--academic-slate); font-size: .875rem; line-height: 1.5; margin-top: 4px; }
+.peas-issue-contents__metadata span + span::before { content: "·"; margin-inline: 8px; }
+
 .peas-preparation, .peas-volume-reader {
   color: var(--foreground);
   display: grid;

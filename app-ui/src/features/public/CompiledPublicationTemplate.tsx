@@ -5,7 +5,6 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../compone
 import type { LooseRecord } from "../../lib/api/account";
 import { formatPublicationDate } from "../../lib/formatters/date";
 import type { PublicationDatePrecision } from "../../../../shared/imports";
-import { SimplePdfReader } from "../../components/documents/SimplePdfReader";
 import { PublicationActions } from "./PublicationActions";
 import { CitationAction } from "./CitationAction";
 import { citationRecord, printedRangeOf } from "./citation";
@@ -34,8 +33,6 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
     ? (["front", "back"] as const).filter((side) => Number(record[`${side}_cover_page`]) > 0)
     : [];
   const [query, setQuery] = useState("");
-  const [readingIssue, setReadingIssue] = useState(false);
-  const [readerError, setReaderError] = useState("");
   const filtered = children.filter(child => `${titleOf(child)} ${authorReferencesOf(child).map(a => a.full_name).join(" ")}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
 
   return <>
@@ -45,7 +42,11 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
         {period ? <div className="peas-document-hero__meta"><span className="peas-document-hero__date"><CalendarDays aria-hidden="true" /> {period}</span></div> : null}
         <p>{record.issue_number ? `Issue ${record.issue_number} · ` : ""}{record.department ? `${record.department} · ` : ""}{children.length} research {children.length === 1 ? "paper" : "papers"}</p>
         <PublicationActions
-          read={completeIssueAvailable ? { label: readingIssue ? "Close issue" : "Read issue", expanded: readingIssue, onClick: () => { setReadingIssue(!readingIssue); setReaderError(""); } } : undefined}
+          read={completeIssueAvailable ? {
+            label: "Read issue",
+            href: `${issueUrl}/complete/inline`,
+            opensInNewTab: true,
+          } : undefined}
           download={downloadAvailable ? {
             label: `Download ${publicationName}`,
             href: `${issueUrl}/${completeIssueAvailable ? "complete" : "compilation"}/download`,
@@ -66,10 +67,24 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
       </div>
       {coverSides.length ? <PublicationCover issueUrl={issueUrl} sides={coverSides} title={title} /> : null}
     </header>
-    {readingIssue ? <section className="peas-document-access-popup" aria-label="Complete issue reader">{readerError ? <p role="alert">{readerError}<button onClick={() => setReaderError("")}>Retry complete issue</button></p> : <SimplePdfReader onLoaded={() => {}} title="Complete issue" url={`${issueUrl}/complete/inline`} onError={() => setReaderError("The complete issue could not be opened. Your place in the contents is preserved.")} />}</section> : null}
-    <section className="peas-document-abstract">
-      <h2>Collection overview</h2>
-      <p>{abstractOf(record) || "No overview is available for this collection."}</p>
+    <section className="peas-document-abstract peas-issue-contents" aria-labelledby="compiled-publication-overview-title">
+      <h2 id="compiled-publication-overview-title">Table of contents</h2>
+      {children.length ? <ol>
+        {children.map((child, index) => {
+          const childId = child.public_id || child.id || child.doc_id;
+          const title = titleOf(child);
+          const authors = authorReferencesOf(child).map((author) => author.full_name).join(", ");
+          const recordedDate = child.publication_year || child.year || child.publication_date || child.publicationDate;
+          const year = String(recordedDate || "").match(/^\d{4}(?=-|$)/)?.[0];
+          return <li key={String(childId || index)}>
+            {childId ? <a href={`/pages/guest-single.html?id=${encodeURIComponent(String(childId))}`}>{title}</a> : <strong>{title}</strong>}
+            <div className="peas-issue-contents__metadata">
+              <span>{authors || "Unknown author"}</span>
+              <span>{year || "Year unavailable"}</span>
+            </div>
+          </li>;
+        })}
+      </ol> : <p>No published papers are available in this issue.</p>}
     </section>
     <div className="peas-document-classification">
       <TermSection title="Topics across this collection" values={classification.topics} parameter="topic" />
