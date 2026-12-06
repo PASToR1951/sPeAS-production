@@ -49,15 +49,85 @@ function FooterCredits() {
     const page = document.scrollingElement;
     if (!credits || !page) return;
 
-    function updateOverscroll() {
-      if (!credits || !page) return;
-      const overscroll = Math.max(0, page.scrollTop - (page.scrollHeight - page.clientHeight));
-      credits.style.setProperty("--peas-bottom-overscroll", `${overscroll}px`);
-      credits.toggleAttribute("data-overscrolling", overscroll > 1);
-    }
+    const controller = new AbortController();
+    const options = { passive: true, signal: controller.signal };
+    const distanceToBottom = () => page.scrollHeight - page.clientHeight - page.scrollTop;
+    let atBottom = distanceToBottom() <= 1;
+    let lastScroll = -Infinity;
+    let lastWheel = -Infinity;
+    let fallbackTimer: number | undefined;
+    let touchStart: Touch | undefined;
 
-    window.addEventListener("scroll", updateOverscroll, { passive: true });
-    return () => window.removeEventListener("scroll", updateOverscroll);
+    const hideFallback = () => {
+      window.clearTimeout(fallbackTimer);
+      credits.removeAttribute("data-fallback-reveal");
+    };
+
+    const updateOverscroll = () => {
+      const distance = distanceToBottom();
+      lastScroll = performance.now();
+      atBottom = distance <= 1;
+      const nativeOverscroll = distance < -1;
+      if (nativeOverscroll || !atBottom) {
+        hideFallback();
+        touchStart = undefined;
+      }
+      if (nativeOverscroll) credits.style.setProperty("--peas-bottom-overscroll", `${-distance}px`);
+      credits.toggleAttribute("data-overscrolling", nativeOverscroll);
+    };
+
+    const revealFallback = () => {
+      if (distanceToBottom() > 1 || credits.hasAttribute("data-overscrolling")) return;
+      window.clearTimeout(fallbackTimer);
+      // Give the browser a chance to report a native bounce first.
+      fallbackTimer = window.setTimeout(() => {
+        if (distanceToBottom() > 1 || credits.hasAttribute("data-overscrolling")) return;
+        credits.setAttribute("data-fallback-reveal", "");
+        fallbackTimer = window.setTimeout(hideFallback, 2600);
+      }, 90);
+    };
+
+    const isPageGesture = (event: Event) =>
+      !event.defaultPrevented &&
+      !(event.target instanceof Element && event.target.closest(
+        'dialog, [role="dialog"], [role="alertdialog"], [role="listbox"], input, textarea, select, [contenteditable]',
+      ));
+
+    window.addEventListener("scroll", updateOverscroll, options);
+    window.addEventListener("wheel", (event) => {
+      const now = performance.now();
+      // Ignore wheel momentum from the scroll that reached the footer.
+      const newGesture = now - Math.max(lastWheel, lastScroll) >= 180;
+      lastWheel = now;
+      if (atBottom && newGesture && event.deltaY > Math.abs(event.deltaX) && !event.ctrlKey && isPageGesture(event)) {
+        revealFallback();
+      }
+    }, options);
+    window.addEventListener("touchstart", (event) => {
+      touchStart = event.touches.length === 1 && distanceToBottom() <= 1 && isPageGesture(event)
+        ? event.touches[0]
+        : undefined;
+    }, options);
+    window.addEventListener("touchmove", (event) => {
+      if (!touchStart || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const upward = touchStart.clientY - touch.clientY;
+      if (upward >= 40 && upward > Math.abs(touch.clientX - touchStart.clientX)) {
+        touchStart = undefined;
+        revealFallback();
+      }
+    }, options);
+    const stopTouch = () => { touchStart = undefined; };
+    window.addEventListener("touchend", stopTouch, options);
+    window.addEventListener("touchcancel", stopTouch, options);
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "PageDown" && !event.repeat && isPageGesture(event)) revealFallback();
+    }, options);
+
+    return () => {
+      controller.abort();
+      hideFallback();
+    };
   }, []);
 
   return (

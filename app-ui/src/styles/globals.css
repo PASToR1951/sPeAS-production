@@ -8840,9 +8840,13 @@ body:has(#react-public-root) {
   z-index: 1;
 }
 
+.peas-public-footer__credits[data-fallback-reveal],
+.peas-public-footer__credits[data-overscrolling] {
+  display: grid;
+}
+
 .peas-public-footer__credits[data-overscrolling] {
   clip-path: inset(calc(100% - var(--peas-bottom-overscroll)) 0 0);
-  display: grid;
 }
 
 .peas-public-footer__credits > span {
