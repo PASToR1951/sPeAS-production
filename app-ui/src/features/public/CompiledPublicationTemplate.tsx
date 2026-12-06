@@ -160,7 +160,7 @@ function PublicationCover({ issueUrl, sides, title }: { issueUrl: string; sides:
     {preview ? <DialogTrigger asChild>
       <button type="button" className="peas-compiled-cover" aria-label="View cover">
         {image(preview)}
-        <span><ZoomIn aria-hidden="true" /> View cover</span>
+        <span aria-hidden="true"><ZoomIn /></span>
       </button>
     </DialogTrigger> : <p className="peas-compiled-hero__download-details">Cover preview unavailable.</p>}
     <DialogContent className="peas-compiled-cover-dialog" aria-describedby={undefined}>
