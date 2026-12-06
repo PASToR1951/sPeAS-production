@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { CalendarDays, FileText, ZoomIn } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
@@ -33,7 +34,17 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
     ? (["front", "back"] as const).filter((side) => Number(record[`${side}_cover_page`]) > 0)
     : [];
   const [query, setQuery] = useState("");
-  const filtered = children.filter(child => `${titleOf(child)} ${authorReferencesOf(child).map(a => a.full_name).join(" ")}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const papers = children.map((child, index) => ({
+    child,
+    anchorId: `issue-paper-${child.public_id || child.id || child.doc_id || `position-${index + 1}`}`,
+  }));
+  const filtered = papers.filter(({ child }) => `${titleOf(child)} ${authorReferencesOf(child).map(a => a.full_name).join(" ")}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+
+  useEffect(() => {
+    // The public record and its paper cards load after the browser resolves the initial URL.
+    const anchorId = window.location.hash.slice(1);
+    if (anchorId.startsWith("issue-paper-")) document.getElementById(anchorId)?.scrollIntoView();
+  }, [id]);
 
   return <>
     <header className="peas-document-hero peas-compiled-hero">
@@ -70,14 +81,17 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
     <section className="peas-document-abstract peas-issue-contents" aria-labelledby="compiled-publication-overview-title">
       <h2 id="compiled-publication-overview-title">Table of contents</h2>
       {children.length ? <ol>
-        {children.map((child, index) => {
-          const childId = child.public_id || child.id || child.doc_id;
+        {papers.map(({ child, anchorId }) => {
           const title = titleOf(child);
           const authors = authorReferencesOf(child).map((author) => author.full_name).join(", ");
           const recordedDate = child.publication_year || child.year || child.publication_date || child.publicationDate;
           const year = String(recordedDate || "").match(/^\d{4}(?=-|$)/)?.[0];
-          return <li key={String(childId || index)}>
-            {childId ? <a href={`/pages/guest-single.html?id=${encodeURIComponent(String(childId))}`}>{title}</a> : <strong>{title}</strong>}
+          return <li key={anchorId}>
+            <a href={`#${anchorId}`} onClick={(event) => {
+              if (!query || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              // Reveal a filtered-out card before the browser follows its fragment link.
+              if (!document.getElementById(anchorId)) flushSync(() => setQuery(""));
+            }}>{title}</a>
             <div className="peas-issue-contents__metadata">
               <span>{authors || "Unknown author"}</span>
               <span>{year || "Year unavailable"}</span>
@@ -98,14 +112,14 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
             <span>{children.length} {children.length === 1 ? "paper" : "papers"}</span>
           </div>
           {children.length > 5 ? <label className="peas-issue-filter">Find a paper by title or author<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label> : null}
-          {children.length ? <><p role="status">{query ? `${filtered.length} matching papers` : ""}</p><div className="peas-document-children">{filtered.map((child, index) => <CompiledChildCard key={String(child.id || child.doc_id || index)} child={child} issue={record} />)}</div>{!filtered.length ? <p>No papers match. Try a different title or author.</p> : null}</> : <p>No published papers are available in this issue.</p>}
+          {children.length ? <><p role="status">{query ? `${filtered.length} matching papers` : ""}</p><div className="peas-document-children">{filtered.map(({ child, anchorId }) => <CompiledChildCard key={anchorId} child={child} issue={record} anchorId={anchorId} />)}</div>{!filtered.length ? <p>No papers match. Try a different title or author.</p> : null}</> : <p>No published papers are available in this issue.</p>}
         </section>
       </article>
     </div>
   </>;
 }
 
-function CompiledChildCard({ child, issue }: { child: LooseRecord; issue: LooseRecord }) {
+function CompiledChildCard({ child, issue, anchorId }: { child: LooseRecord; issue: LooseRecord; anchorId: string }) {
   const childId = String(child.public_id || child.id || child.doc_id || "");
   const detailsUrl = `/pages/guest-single.html?id=${encodeURIComponent(childId)}`;
   const title = titleOf(child);
@@ -114,14 +128,15 @@ function CompiledChildCard({ child, issue }: { child: LooseRecord; issue: LooseR
   const classification = classificationOf(child);
   const authors = authorReferencesOf(child);
   const canExpandAbstract = abstract.length > 260;
-  const abstractId = `compiled-child-abstract-${childId}`;
+  const abstractId = `${anchorId}-abstract`;
+  const headingId = `${anchorId}-title`;
   const category = String(child.category || child.document_type || "Research document");
   const downloadAvailable = child.download_available === true;
 
-  return <article className="peas-document-child-card">
+  return <article className="peas-document-child-card" id={anchorId} aria-labelledby={headingId} tabIndex={-1}>
     <FileText aria-hidden="true" />
     <div className="peas-document-child-card__body">
-      <div className="peas-document-child-card__heading"><div><span className="peas-document-child-card__category">{category}</span><h3><a href={detailsUrl}>{title}</a></h3></div></div>
+      <div className="peas-document-child-card__heading"><div><span className="peas-document-child-card__category">{category}</span><h3 id={headingId}><a href={detailsUrl}>{title}</a></h3></div></div>
       <span className="peas-document-child-card__section-label">Metadata</span>
       <dl className="peas-document-child-card__metadata" aria-label={`${title} metadata`}>
         <div><dt>Authors</dt><dd>{authors.length ? <div className="peas-document-child-card__authors" aria-label={`Authors of ${title}`}>{authors.map((author, index) => <AuthorPreviewLink key={String(author.id ?? author.full_name ?? index)} author={author} />)}</div> : "Unknown author"}</dd></div>

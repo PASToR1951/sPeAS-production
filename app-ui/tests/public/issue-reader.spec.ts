@@ -72,7 +72,7 @@ test("issue actions keep paper downloads distinct, filter contents and remain us
   const contents = page.getByRole("region", { name: "Table of contents" });
   const entries = contents.getByRole("listitem");
   await expect(entries).toHaveCount(6);
-  await expect(entries.first().getByRole("link", { name: paperTitle })).toHaveAttribute("href", `/pages/guest-single.html?id=${paper}`);
+  await expect(entries.first().getByRole("link", { name: paperTitle })).toHaveAttribute("href", `#issue-paper-${paper}`);
   await expect(entries.first()).toContainText("Renzil Jean A. Abrasado");
   await expect(entries.first().getByText("2023", { exact: true })).toBeVisible();
   await expect(entries.last()).toContainText("Paper 6");
@@ -136,6 +136,37 @@ test("issue actions keep paper downloads distinct, filter contents and remain us
     fullPage: true,
   });
 });
+test("issue contents jump to the matching card below the sticky header", async ({ page }) => {
+  const issuePage = `/pages/guest-compiled.html?id=${issue}`;
+  const firstAnchor = `#issue-paper-${paper}`;
+  const lastAnchor = "#issue-paper-6";
+  await page.goto(issuePage);
+  const contents = page.getByRole("region", { name: "Table of contents" });
+  const banner = page.getByRole("banner");
+  const firstCard = page.locator(firstAnchor);
+  const lastCard = page.locator(lastAnchor);
+
+  await contents.getByRole("link", { name: paperTitle }).press("Enter");
+  await expect(page).toHaveURL(issuePage + firstAnchor);
+  await expect(firstCard).toBeFocused();
+  await expect.poll(async () => (await firstCard.boundingBox())!.y - (await banner.boundingBox())!.height).toBeGreaterThan(0);
+  await expect(firstCard).toBeInViewport();
+  await expect(firstCard.getByRole("link", { name: `Read paper titled ${paperTitle}` })).toHaveAttribute("href", `/pages/guest-single.html?id=${paper}`);
+
+  const filter = page.getByRole("searchbox", { name: "Find a paper by title or author" });
+  await filter.fill("Abrasado");
+  await expect(lastCard).toHaveCount(0);
+  await contents.getByRole("link", { name: "Paper 6", exact: true }).click();
+  await expect(filter).toHaveValue("");
+  await expect(page).toHaveURL(issuePage + lastAnchor);
+  await expect(lastCard).toBeInViewport();
+
+  await page.goto("about:blank");
+  await page.goto(issuePage + firstAnchor);
+  await expect(firstCard).toBeInViewport();
+  await expect.poll(async () => (await firstCard.boundingBox())!.y - (await banner.boundingBox())!.height).toBeGreaterThan(0);
+});
+
 test("keyword search shows one paper with a secondary link to its full issue", async ({ page }, testInfo) => {
   const keyword = "By-Term Scheme";
   const compiled = {

@@ -13,6 +13,8 @@
 .peas-issue-contents a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .peas-issue-contents__metadata { color: var(--academic-slate); font-size: .875rem; line-height: 1.5; margin-top: 4px; }
 .peas-issue-contents__metadata span + span::before { content: "·"; margin-inline: 8px; }
+.peas-document-child-card { scroll-margin-block-start: 6rem; }
+.peas-document-child-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 .peas-preparation, .peas-volume-reader {
   color: var(--foreground);

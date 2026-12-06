@@ -5,6 +5,7 @@ import { ArrowRight, BookOpen, CalendarDays, LibraryBig } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
 import { PublicErrorPage, PublicPageShell } from "../../components/public/PublicPageShell";
 import { Button } from "../../components/ui/button";
+import { PeasToaster } from "../../components/ui/toast";
 import type { LooseRecord } from "../../lib/api/account";
 import { fetchPublicDocumentDetail, getPublicDocumentErrorStatus } from "../../lib/api/publicDocument";
 import type { DocumentRecord, PublicAuthorReference } from "../../lib/api/types";
@@ -45,7 +46,14 @@ export function PublicDocumentDetailPage() {
 
   if (errorStatus) return <PublicErrorPage status={errorStatus} />;
 
-  return <PublicPageShell mainClassName="peas-document-detail-page">{detail ? <DocumentContent id={String(detail.record.public_id || id)} detail={detail} /> : <p>Loading document details…</p>}</PublicPageShell>;
+  return (
+    <>
+      <PublicPageShell mainClassName="peas-document-detail-page">
+        {detail ? <DocumentContent id={String(detail.record.public_id || id)} detail={detail} /> : <p>Loading document details…</p>}
+      </PublicPageShell>
+      <PeasToaster />
+    </>
+  );
 }
 
 function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRecord; children: LooseRecord[]; authors: PublicAuthorReference[]; compiled: boolean } }) {

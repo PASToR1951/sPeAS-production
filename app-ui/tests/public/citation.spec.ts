@@ -64,6 +64,7 @@ test("standalone citation switches styles and copies the preview and style-indep
   const trigger = page.getByRole("button", { name: "Copy citation", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Copy citation" });
+  const toasts = page.getByRole("region", { name: /Notifications/ }).getByRole("listitem");
   const preview = dialog.getByRole("group", { name: "Preview" }).locator("p");
   const format = dialog.getByRole("combobox", { name: "Format" });
   const titleColor = await dialog.getByRole("heading").evaluate((title) => getComputedStyle(title).color);
@@ -74,8 +75,10 @@ test("standalone citation switches styles and copies the preview and style-indep
   await expect(preview).toHaveText(apa);
   await expect(preview.locator("em")).toHaveText("Life along the coast");
   await dialog.getByRole("button", { name: "Copy citation" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Citation copied.");
+  await expect(toasts).toHaveText("Citation copied.");
+  await expect(dialog.getByRole("status")).toHaveCount(0);
   await expect.poll(readClipboard).toBe(apa);
+  await page.screenshot({ path: testInfo.outputPath("citation-toast.png"), animations: "disabled" });
 
   await format.press("ArrowDown");
   const formats = page.getByRole("listbox", { name: "Format" });
@@ -87,7 +90,7 @@ test("standalone citation switches styles and copies the preview and style-indep
   await expect(format).toHaveText("MLA");
   await expect(preview).toHaveText(`Santos, Lina. Life along the coast. April 2024. Thesis. ${copiedUrl}`);
   await dialog.getByRole("button", { name: "Copy citation" }).click();
-  await expect(dialog.getByRole("status")).toHaveText("Citation copied.");
+  await expect(toasts).toHaveText("Citation copied.");
   await expect.poll(readClipboard).toBe(await preview.textContent());
   if (browserName === "chromium") {
     const html = await page.evaluate(async () => {
@@ -101,7 +104,7 @@ test("standalone citation switches styles and copies the preview and style-indep
   for (const style of ["MLA", "Chicago", "APA"]) {
     await chooseFormat(page, style);
     await dialog.getByRole("button", { name: "Copy record details" }).click();
-    await expect(dialog.getByRole("status")).toHaveText("Record details copied.");
+    await expect(toasts).toHaveText("Record details copied.");
     await expect.poll(readClipboard).toBe(details);
   }
   await chooseFormat(page, "Chicago");
@@ -111,7 +114,6 @@ test("standalone citation switches styles and copies the preview and style-indep
   expect(await page.evaluate(async () => (await (window as any).axe.run("[role=dialog]", {
     runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
   })).violations)).toEqual([]);
-  await page.screenshot({ path: testInfo.outputPath("citation-dialog.png") });
   await format.press("ArrowDown");
   await expect(formats.getByRole("option", { name: "Chicago", selected: true })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -138,7 +140,7 @@ test("an issue with no cataloged papers has an issue citation with its own link 
     editors: [{ full_name: "Rain Rivera" }],
   } }));
   await page.goto(issuePath);
-  await expect(page.getByRole("button", { name: "Read issue" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read issue (opens in a new tab)" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Copy paper citation/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Copy issue citation" }).click();
   const dialog = page.getByRole("dialog", { name: "Copy issue citation" });

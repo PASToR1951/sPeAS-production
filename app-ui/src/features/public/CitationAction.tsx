@@ -3,6 +3,7 @@ import { Copy } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
+import { toast } from "../../components/ui/toast";
 import { Textarea } from "../../components/ui/textarea";
 import { citationStyles, formatCitation, formatRecordDetails, type citationRecord, type CitationKind, type CitationStyle } from "./citation";
 
@@ -34,7 +35,6 @@ export function CitationAction({ record, contextualLabel }: {
 
 function CitationPreview({ record }: { record: ReturnType<typeof citationRecord> }) {
   const [style, setStyle] = useState<CitationStyle>("APA");
-  const [status, setStatus] = useState("");
   const [manualCopy, setManualCopy] = useState("");
   const formatLabelId = useId();
   const previewId = useId();
@@ -43,7 +43,6 @@ function CitationPreview({ record }: { record: ReturnType<typeof citationRecord>
 
   async function copy(text: string, label: string, html?: string) {
     setManualCopy("");
-    setStatus("");
     try {
       if (html && navigator.clipboard?.write && typeof ClipboardItem === "function") {
         const item = new ClipboardItem({
@@ -54,10 +53,9 @@ function CitationPreview({ record }: { record: ReturnType<typeof citationRecord>
       } else {
         await navigator.clipboard.writeText(text);
       }
-      setStatus(`${label} copied.`);
+      toast.success(`${label} copied.`, { id: "public-citation-copy", closeButton: false });
     } catch {
       setManualCopy(text);
-      setStatus("Clipboard unavailable. Select and copy the text below.");
     }
   }
 
@@ -66,7 +64,6 @@ function CitationPreview({ record }: { record: ReturnType<typeof citationRecord>
       <span id={formatLabelId}>Format</span>
       <Select value={style} onValueChange={(value) => {
         setStyle(value as CitationStyle);
-        setStatus("");
         setManualCopy("");
       }}>
         <SelectTrigger className="peas-citation-dialog__format" aria-labelledby={formatLabelId}>
@@ -87,7 +84,9 @@ function CitationPreview({ record }: { record: ReturnType<typeof citationRecord>
       <Button onClick={() => void copy(parts.map(({ text }) => text).join(""), "Citation", previewRef.current?.innerHTML)}>Copy citation</Button>
       <Button variant="outline" onClick={() => void copy(formatRecordDetails(record), "Record details")}>Copy record details</Button>
     </DialogFooter>
-    <p className="peas-citation-dialog__status" role="status">{status}</p>
-    {manualCopy ? <Textarea readOnly aria-label="Text to copy" value={manualCopy} onFocus={(event) => event.currentTarget.select()} /> : null}
+    {manualCopy ? <>
+      <p className="peas-citation-dialog__status" role="status">Clipboard unavailable. Select and copy the text below.</p>
+      <Textarea readOnly aria-label="Text to copy" value={manualCopy} onFocus={(event) => event.currentTarget.select()} />
+    </> : null}
   </>;
 }
