@@ -5154,8 +5154,7 @@ body:has(#react-public-root) {
 .peas-document-collection-heading h2 { margin: 0; }
 .peas-document-collection-heading p { color: var(--muted-foreground) !important; font-size: .8rem; line-height: 1.5 !important; margin: 5px 0 0; }
 .peas-document-collection-heading > span { color: var(--brand-green); font-size: .78rem; font-weight: 850; white-space: nowrap; }
-.peas-document-children > article { align-items: start; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 14px; grid-template-columns: auto minmax(0, 1fr); padding: 16px; }
-.peas-document-children article > svg { color: var(--brand-green); margin-top: 3px; }
+.peas-document-children > article { align-items: start; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 16px; }
 .peas-document-child-card__body { display: grid; gap: 12px; min-width: 0; }
 .peas-document-child-card__heading { align-items: start; display: flex; gap: 12px; justify-content: space-between; }
 .peas-document-child-card__category { color: var(--brand-green); font-size: .7rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
@@ -5184,7 +5183,7 @@ body:has(#react-public-root) {
 .peas-document-child-card__terms a { background: #e7f5ed; border-radius: 999px; color: var(--brand-green); font-size: .75rem; font-weight: 700; padding: 4px 8px; text-decoration: none; }
 .peas-document-children a:not(.peas-ui-button) { color: var(--brand-green); font-weight: 800; }
 .peas-document-child-card__terms a:hover, .peas-document-child-card__terms a:focus-visible { background: var(--brand-green); color: #fff; outline: none; }
-.peas-document-child-card__actions { display: grid; gap: 8px; grid-column: 2; }
+.peas-document-child-card__actions { display: grid; gap: 8px; }
 .peas-document-layout .peas-document-child-card__actions p { color: var(--muted-foreground); font-size: .84rem; margin: 0; }
 .peas-document-error { padding: 70px 20px; text-align: center; }
 .peas-document-error svg { color: var(--brand-gold); height: 54px; width: 54px; }
@@ -5210,7 +5209,6 @@ body:has(#react-public-root) {
 @media (max-width: 560px) {
   .peas-document-layout .peas-document-collection { padding: 16px; }
   .peas-document-collection-heading { align-items: flex-start; flex-direction: column; }
-  .peas-document-child-card__actions { grid-column: 1 / -1; }
   .peas-document-access-popup > header { align-items: stretch; flex-direction: column; }
   .peas-document-access-actions { justify-content: stretch; }
   .peas-document-access-actions > * { flex: 1 1 100%; }

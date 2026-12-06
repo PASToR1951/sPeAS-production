@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { CalendarDays, FileText, ZoomIn } from "lucide-react";
+import { CalendarDays, ZoomIn } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import type { LooseRecord } from "../../lib/api/account";
@@ -34,6 +34,7 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
     ? (["front", "back"] as const).filter((side) => Number(record[`${side}_cover_page`]) > 0)
     : [];
   const [query, setQuery] = useState("");
+  const [selectedAnchor, setSelectedAnchor] = useState(() => window.location.hash.slice(1));
   const papers = children.map((child, index) => ({
     child,
     anchorId: `issue-paper-${child.public_id || child.id || child.doc_id || `position-${index + 1}`}`,
@@ -44,6 +45,10 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
     // The public record and its paper cards load after the browser resolves the initial URL.
     const anchorId = window.location.hash.slice(1);
     if (anchorId.startsWith("issue-paper-")) document.getElementById(anchorId)?.scrollIntoView();
+
+    const updateSelectedAnchor = () => setSelectedAnchor(window.location.hash.slice(1));
+    window.addEventListener("hashchange", updateSelectedAnchor);
+    return () => window.removeEventListener("hashchange", updateSelectedAnchor);
   }, [id]);
 
   return <>
@@ -87,7 +92,7 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
           const recordedDate = child.publication_year || child.year || child.publication_date || child.publicationDate;
           const year = String(recordedDate || "").match(/^\d{4}(?=-|$)/)?.[0];
           return <li key={anchorId}>
-            <a href={`#${anchorId}`} onClick={(event) => {
+            <a href={`#${anchorId}`} aria-current={selectedAnchor === anchorId ? "location" : undefined} onClick={(event) => {
               if (!query || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               // Reveal a filtered-out card before the browser follows its fragment link.
               if (!document.getElementById(anchorId)) flushSync(() => setQuery(""));
@@ -112,14 +117,14 @@ export function CompiledPublicationTemplate({ id, record, children }: CompiledPu
             <span>{children.length} {children.length === 1 ? "paper" : "papers"}</span>
           </div>
           {children.length > 5 ? <label className="peas-issue-filter">Find a paper by title or author<input type="search" value={query} onChange={e => setQuery(e.target.value)} /></label> : null}
-          {children.length ? <><p role="status">{query ? `${filtered.length} matching papers` : ""}</p><div className="peas-document-children">{filtered.map(({ child, anchorId }) => <CompiledChildCard key={anchorId} child={child} issue={record} anchorId={anchorId} />)}</div>{!filtered.length ? <p>No papers match. Try a different title or author.</p> : null}</> : <p>No published papers are available in this issue.</p>}
+          {children.length ? <><p role="status">{query ? `${filtered.length} matching papers` : ""}</p><div className="peas-document-children">{filtered.map(({ child, anchorId }) => <CompiledChildCard key={anchorId} child={child} issue={record} anchorId={anchorId} selected={selectedAnchor === anchorId} />)}</div>{!filtered.length ? <p>No papers match. Try a different title or author.</p> : null}</> : <p>No published papers are available in this issue.</p>}
         </section>
       </article>
     </div>
   </>;
 }
 
-function CompiledChildCard({ child, issue, anchorId }: { child: LooseRecord; issue: LooseRecord; anchorId: string }) {
+function CompiledChildCard({ child, issue, anchorId, selected }: { child: LooseRecord; issue: LooseRecord; anchorId: string; selected: boolean }) {
   const childId = String(child.public_id || child.id || child.doc_id || "");
   const detailsUrl = `/pages/guest-single.html?id=${encodeURIComponent(childId)}`;
   const title = titleOf(child);
@@ -133,8 +138,7 @@ function CompiledChildCard({ child, issue, anchorId }: { child: LooseRecord; iss
   const category = String(child.category || child.document_type || "Research document");
   const downloadAvailable = child.download_available === true;
 
-  return <article className="peas-document-child-card" id={anchorId} aria-labelledby={headingId} tabIndex={-1}>
-    <FileText aria-hidden="true" />
+  return <article className="peas-document-child-card" id={anchorId} data-selected={selected || undefined} aria-labelledby={headingId} tabIndex={-1}>
     <div className="peas-document-child-card__body">
       <div className="peas-document-child-card__heading"><div><span className="peas-document-child-card__category">{category}</span><h3 id={headingId}><a href={detailsUrl}>{title}</a></h3></div></div>
       <span className="peas-document-child-card__section-label">Metadata</span>

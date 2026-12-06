@@ -174,6 +174,8 @@ test("issue contents jump to the matching card below the sticky header", async (
   await contents.getByRole("link", { name: paperTitle }).press("Enter");
   await expect(page).toHaveURL(issuePage + firstAnchor);
   await expect(firstCard).toBeFocused();
+  await expect(firstCard).toHaveAttribute("data-selected", "true");
+  await expect(contents.getByRole("link", { name: paperTitle })).toHaveAttribute("aria-current", "location");
   await expect.poll(async () => (await firstCard.boundingBox())!.y - (await banner.boundingBox())!.height).toBeGreaterThan(0);
   await expect(firstCard).toBeInViewport();
   await expect(firstCard.getByRole("link", { name: `Read paper titled ${paperTitle}` })).toHaveAttribute("href", `/pages/guest-single.html?id=${paper}`);
@@ -185,10 +187,13 @@ test("issue contents jump to the matching card below the sticky header", async (
   await expect(filter).toHaveValue("");
   await expect(page).toHaveURL(issuePage + lastAnchor);
   await expect(lastCard).toBeInViewport();
+  await expect(lastCard).toHaveAttribute("data-selected", "true");
+  await expect(firstCard).not.toHaveAttribute("data-selected", "true");
 
   await page.goto("about:blank");
   await page.goto(issuePage + firstAnchor);
   await expect(firstCard).toBeInViewport();
+  await expect(firstCard).toHaveAttribute("data-selected", "true");
   await expect.poll(async () => (await firstCard.boundingBox())!.y - (await banner.boundingBox())!.height).toBeGreaterThan(0);
 });
 

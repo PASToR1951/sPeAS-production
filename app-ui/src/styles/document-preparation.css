@@ -15,6 +15,19 @@
 .peas-issue-contents__metadata span + span::before { content: "·"; margin-inline: 8px; }
 .peas-document-child-card { scroll-margin-block-start: 6rem; }
 .peas-document-child-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.peas-document-children > .peas-document-child-card[data-selected] {
+  background-color: color-mix(in srgb, var(--brand-green-soft), var(--brand-green) 6%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(.peas-issue-contents) { scroll-behavior: smooth; }
+  .peas-document-child-card[data-selected] {
+    animation: peas-paper-arrival 900ms ease-out;
+  }
+}
+@keyframes peas-paper-arrival {
+  0%, 35% { background-color: color-mix(in srgb, var(--brand-green-soft), var(--brand-green) 13%); }
+}
 
 .peas-preparation, .peas-volume-reader {
   color: var(--foreground);
