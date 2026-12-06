@@ -60,6 +60,10 @@ test.beforeEach(async ({ page }) => {
             full_name: i === 0 ? "Renzil Jean A. Abrasado" : "Other researcher",
           }],
           abstract: "Reviewed abstract.",
+          classification: i === 0 ? {
+            topics: [{ id: 3, name: "Education" }],
+            keywords: [{ id: 55, name: "Brand salience" }],
+          } : undefined,
           publication_date: i === 0 ? "2023-04-05" : undefined,
           pages: i === 0 ? 17 : 12,
           download_available: i !== 5,
@@ -67,6 +71,27 @@ test.beforeEach(async ({ page }) => {
       }),
   );
 });
+test("issue paper tags stay readable on hover and keyboard focus", async ({ page, browserName }, testInfo) => {
+  await page.goto(`/pages/guest-compiled.html?id=${issue}`);
+  const card = page.getByRole("article", { name: paperTitle });
+  const topic = card.getByRole("link", { name: "Education", exact: true });
+  const keyword = card.getByRole("link", { name: "Brand salience", exact: true });
+
+  if (!testInfo.project.use.hasTouch) {
+    await topic.hover();
+    await expect(topic).toHaveCSS("color", "rgb(255, 255, 255)");
+    await keyword.hover();
+    await expect(keyword).toHaveCSS("color", "rgb(255, 255, 255)");
+    await card.locator(".peas-document-child-card__terms").last().screenshot({ path: testInfo.outputPath("keyword-hover.png") });
+    await page.mouse.move(0, 0);
+  }
+
+  await topic.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  await expect(keyword).toBeFocused();
+  await expect(keyword).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(keyword).toHaveCSS("outline-style", "solid");
+});
+
 test("issue actions keep paper downloads distinct, filter contents and remain usable on narrow screens", async ({ context, page }) => {
   await page.goto(`/pages/guest-compiled.html?id=${issue}`);
   const contents = page.getByRole("region", { name: "Table of contents" });
@@ -167,7 +192,7 @@ test("issue contents jump to the matching card below the sticky header", async (
   await expect.poll(async () => (await firstCard.boundingBox())!.y - (await banner.boundingBox())!.height).toBeGreaterThan(0);
 });
 
-test("keyword search shows one paper with a secondary link to its full issue", async ({ page }, testInfo) => {
+test("keyword search shows one paper with a secondary link to its full issue", async ({ page, browserName }, testInfo) => {
   const keyword = "By-Term Scheme";
   const compiled = {
     id: 8,
@@ -216,8 +241,7 @@ test("keyword search shows one paper with a secondary link to its full issue", a
   await expect(card.getByText("Roel Jumawan, Ed.D., Erven Noay, MA")).toBeVisible();
   await expect(card.getByText("2022", { exact: true })).toBeVisible();
   await expect(fullIssueLink).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
-  await paperResult.focus();
-  await page.keyboard.press("Tab");
+  await paperResult.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
   await expect(fullIssueLink).toBeFocused();
   await fullIssueLink.blur();
   await page.locator(".peas-public-search-results-list").screenshot({ path: testInfo.outputPath("issue-search-cards.png") });

@@ -5179,10 +5179,11 @@ body:has(#react-public-root) {
 .peas-document-child-card__abstract button { background: transparent; border: 0; color: var(--brand-green); cursor: pointer; font-size: .78rem; font-weight: 850; margin-top: 5px; padding: 0; }
 .peas-document-child-card__abstract button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .peas-document-child-card__terms { align-items: start; display: grid; gap: 8px; grid-template-columns: 112px minmax(0, 1fr); }
+.peas-document-child-card__terms > span { color: var(--academic-slate); }
 .peas-document-child-card__terms > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .peas-document-child-card__terms a { background: #e7f5ed; border-radius: 999px; color: var(--brand-green); font-size: .75rem; font-weight: 700; padding: 4px 8px; text-decoration: none; }
-.peas-document-child-card__terms a:hover, .peas-document-child-card__terms a:focus-visible { background: var(--brand-green); color: #fff; outline: none; }
 .peas-document-children a:not(.peas-ui-button) { color: var(--brand-green); font-weight: 800; }
+.peas-document-child-card__terms a:hover, .peas-document-child-card__terms a:focus-visible { background: var(--brand-green); color: #fff; outline: none; }
 .peas-document-child-card__actions { display: grid; gap: 8px; grid-column: 2; }
 .peas-document-layout .peas-document-child-card__actions p { color: var(--muted-foreground); font-size: .84rem; margin: 0; }
 .peas-document-error { padding: 70px 20px; text-align: center; }
