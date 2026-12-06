@@ -455,6 +455,7 @@ body:has(.peas-admin-shell) {
   min-width: 0;
   padding: 14px 18px;
 }
+.peas-compiled-preview-dialog.is-editing .peas-compiled-preview-dialog__header { background: var(--surface); }
 
 .peas-ui-dialog-content.peas-compiled-preview-dialog > .peas-ui-dialog-close {
   align-items: center;
@@ -509,10 +510,8 @@ body:has(.peas-admin-shell) {
 @media (max-width: 700px) {
   .peas-compiled-preview-downloads a[target="_blank"] span { display: none; }
 }
-.peas-compiled-preview-editor { display: grid; gap: 20px; min-width: 0; }
+.peas-compiled-preview-editor { display: grid; gap: 20px; margin-inline: auto; max-width: 68rem; min-width: 0; }
 .peas-compiled-preview-editor .peas-simple-pdf-reader { height: 680px; max-height: 80dvh; min-height: 300px; }
-.peas-issue-order-list { display: grid; gap: 12px; list-style: none; padding: 0; }
-.peas-issue-order-list li { background: var(--surface-muted); border-radius: var(--radius); padding: 12px; }
 
 .peas-compiled-preview-contents {
   background: var(--background);
@@ -615,6 +614,7 @@ body:has(.peas-admin-shell) {
   .peas-compiled-preview-tab { min-height: 44px; }
   .peas-compiled-preview-tab__copy small { display: none; }
   .peas-compiled-preview-pane { flex: 1 1 auto; }
+  .peas-compiled-preview-dialog.is-editing .peas-compiled-preview-pane { padding: 12px; }
   .peas-compiled-preview-reader__surface { min-height: 280px; }
 }
 

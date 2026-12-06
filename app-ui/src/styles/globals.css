@@ -11417,9 +11417,29 @@ img.peas-org-person {
 .peas-document-hero .peas-publication-actions > .peas-ui-button--default { border-color: currentColor; }
 .peas-publication-actions > .peas-ui-button--outline { background: var(--card); color: var(--foreground); }
 .peas-publication-actions > .peas-ui-button--outline:hover { background: var(--muted); }
-.peas-citation-dialog { background: var(--card); }
+.peas-citation-dialog { background: var(--card); color: var(--card-foreground); }
 .peas-citation-dialog__field { display: grid; gap: 6px; margin-top: 18px; font-weight: 600; }
-.peas-citation-dialog__field select { min-height: 44px; background: var(--card); }
+.peas-citation-dialog__format,
+.peas-citation-dialog__format-menu {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+.peas-citation-dialog__format {
+  min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
+}
+.peas-citation-dialog__format:hover { border-color: var(--muted-foreground); }
+.peas-citation-dialog__format[data-state="open"] { border-color: var(--primary); }
+.peas-citation-dialog__format[data-state="open"] svg { transform: rotate(180deg); }
+.peas-citation-dialog__format:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.peas-citation-dialog__format-menu .peas-ui-select-viewport {
+  max-height: calc(var(--radix-select-content-available-height) - 2px);
+}
+.peas-citation-dialog__format-menu .peas-ui-select-item { min-height: 44px; }
+.peas-citation-dialog__format-menu .peas-ui-select-item[data-state="checked"] { color: var(--brand-green-dark); }
 .peas-citation-dialog__preview { margin: 0; padding: 12px; border-radius: var(--radius); background: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
 .peas-citation-dialog .peas-ui-dialog-footer { flex-wrap: wrap; justify-content: flex-start; }
 .peas-citation-dialog__status { margin: 0; }

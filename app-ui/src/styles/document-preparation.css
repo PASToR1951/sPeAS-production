@@ -64,6 +64,112 @@
   box-shadow: var(--shadow-sm);
   padding: clamp(12px, 2vw, 24px);
 }
+.peas-issue-order {
+  --issue-order-inset: clamp(12px, 2.5vw, 24px);
+  padding: var(--issue-order-inset) var(--issue-order-inset) 0;
+}
+.peas-issue-order__intro h3 { font-size: 1.2rem; margin: 0 0 6px; }
+.peas-issue-order__intro p {
+  color: var(--muted-foreground);
+  font-size: .87rem;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 68ch;
+}
+.peas-issue-order-list {
+  border-block-start: 1px solid var(--border);
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+.peas-issue-order-list > li {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-block: 8px;
+}
+.peas-issue-order-list > li + li { border-block-start: 1px solid var(--border); }
+.peas-issue-order__position {
+  color: var(--muted-foreground);
+  font-size: .85rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  min-width: 2ch;
+  text-align: center;
+}
+.peas-issue-order__title {
+  font-size: .95rem;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.peas-issue-order__moves,
+.peas-issue-order__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.peas-issue-order__moves .peas-ui-button {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  height: 44px;
+  padding: 0;
+  scroll-margin-block-end: 8rem;
+  width: 44px;
+  -webkit-tap-highlight-color: transparent;
+}
+.peas-issue-order__moves .peas-ui-button:hover:not(:disabled) { background: var(--secondary); }
+.peas-issue-order__moves .peas-ui-button:disabled { border-color: transparent; }
+.peas-issue-order :is(.peas-issue-order__moves, .peas-issue-order__actions) .peas-ui-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.peas-issue-order__footer {
+  align-items: center;
+  background: var(--surface);
+  border-block-start: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  margin-inline: calc(-1 * var(--issue-order-inset));
+  padding: 10px var(--issue-order-inset);
+  position: sticky;
+  z-index: 1;
+}
+.peas-issue-order__feedback > p {
+  font-size: .85rem;
+  line-height: 1.4;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.peas-issue-order__feedback .peas-issue-order__hint { color: var(--muted-foreground); }
+.peas-issue-order__status {
+  align-items: center;
+  display: flex;
+  font-weight: 650;
+  gap: 6px;
+}
+.peas-issue-order__status svg { color: var(--primary); flex: none; height: 16px; width: 16px; }
+.peas-issue-order__footer p[role="alert"],
+.peas-issue-order__load-error p[role="alert"] { color: var(--destructive); }
+.peas-issue-order__actions .peas-ui-button {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+.peas-issue-order__actions .peas-ui-button--default {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+@media (max-width: 440px) {
+  .peas-issue-order-list > li { gap: 8px; }
+  .peas-issue-order__moves { flex-direction: column; gap: 2px; }
+  .peas-issue-order__actions { justify-content: flex-end; width: 100%; }
+}
 .peas-preparation-grid {
   display: grid;
   gap: 16px;
@@ -295,12 +401,33 @@
 .peas-boundary-comparison .peas-simple-pdf-reader { width: 100%; min-width: 0; }
 @media (max-width: 900px) { .peas-boundary-comparison { grid-template-columns: minmax(0, 1fr); } }
 
-.peas-compiled-hero {
+.peas-document-hero.peas-compiled-hero {
   align-items: center;
+  background:
+    radial-gradient(ellipse 65% 92% at 105% 0%, rgb(147 171 104 / 21%), transparent 74%),
+    radial-gradient(ellipse 69% 112% at 113% 102%, rgb(22 146 119 / 52%) 25%, transparent 74%),
+    linear-gradient(122deg, #095a48 0%, #074c40 58%, #0a6554 100%);
   display: grid;
   gap: clamp(20px, 4vw, 48px);
+  isolation: isolate;
   overflow: clip;
+  position: relative;
   --ring: var(--primary-foreground);
+}
+/* The curved bands echo the publication artwork without crossing the text at full strength. */
+.peas-compiled-hero::before {
+  background: repeating-radial-gradient(
+    ellipse 68% 120% at 114% 115%,
+    transparent 0 4.1%,
+    rgb(214 244 223 / 13%) 4.2% 4.34%,
+    transparent 4.49% 5.2%
+  );
+  content: "";
+  inset: 0;
+  mask-image: radial-gradient(ellipse 47% 53% at 87% 51%, #000 8%, transparent 91%);
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
 }
 .peas-compiled-hero__details {
   min-width: 0;
@@ -355,10 +482,10 @@
 }
 .peas-compiled-cover::before {
   background:
-    radial-gradient(ellipse 61% 56% at 57% 37%, rgb(142 255 203 / 63%) 22%, transparent 80%),
+    radial-gradient(ellipse var(--cover-glow-width, 61%) 56% at var(--cover-glow-center, 57%) 37%, rgb(142 255 203 / 63%) 22%, transparent 80%),
     radial-gradient(ellipse 59% 43% at 38% 64%, rgb(242 226 154 / 45%) 16%, transparent 83%);
   filter: blur(16px);
-  opacity: .9;
+  opacity: .85;
 }
 .peas-compiled-cover::after {
   background:
@@ -441,8 +568,11 @@
   margin-top: 8px;
 }
 @media (max-width: 440px) {
-  .peas-compiled-hero {
+  .peas-document-hero.peas-compiled-hero {
     padding: 18px;
+  }
+  .peas-compiled-hero::before {
+    opacity: .65;
   }
 }
 @media (min-width: 720px) {
@@ -461,6 +591,10 @@
   .peas-compiled-cover::before,
   .peas-compiled-cover::after {
     inset-inline: -22% -48%;
+  }
+  .peas-compiled-cover::before {
+    --cover-glow-width: 52%;
+    --cover-glow-center: 47%;
   }
   .peas-compiled-cover-dialog__pages:has(figure:nth-child(2)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));

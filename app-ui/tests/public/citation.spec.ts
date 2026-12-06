@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { source as axeSource } from "axe-core";
 
 const standaloneId = "e6f24c83-aeaa-47e0-9c11-a2bd5279baa1";
@@ -21,6 +21,11 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: null }));
 });
+
+async function chooseFormat(page: Page, style: string) {
+  await page.getByRole("combobox", { name: "Format" }).click();
+  await page.getByRole("option", { name: style, exact: true }).click();
+}
 
 test("standalone citation switches styles and copies the preview and style-independent details", async ({ page, context, browserName }, testInfo) => {
   if (testInfo.project.name === "pixel-7") await page.setViewportSize({ width: 320, height: 800 });
@@ -54,13 +59,17 @@ test("standalone citation switches styles and copies the preview and style-indep
     repository_name: "Example Research Repository",
   } } }));
   await page.goto("/pages/guest-single.html?id=6&viewer=1#notes");
+  // The portaled dialog must stay readable with a light page foreground.
+  await page.addStyleTag({ content: "body { color: white; }" });
   const trigger = page.getByRole("button", { name: "Copy citation", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Copy citation" });
   const preview = dialog.getByRole("group", { name: "Preview" }).locator("p");
-  const format = dialog.getByLabel("Format");
+  const format = dialog.getByRole("combobox", { name: "Format" });
+  const titleColor = await dialog.getByRole("heading").evaluate((title) => getComputedStyle(title).color);
+  await expect(preview).toHaveCSS("color", titleColor);
   const copiedUrl = new URL(`/pages/guest-single.html?id=${standaloneId}`, page.url()).href;
-  await expect(format).toHaveValue("APA");
+  await expect(format).toHaveText("APA");
   const apa = `Santos, L. (2024). Life along the coast [Master’s thesis, Example University]. Example Research Repository. ${copiedUrl}`;
   await expect(preview).toHaveText(apa);
   await expect(preview.locator("em")).toHaveText("Life along the coast");
@@ -68,7 +77,14 @@ test("standalone citation switches styles and copies the preview and style-indep
   await expect(dialog.getByRole("status")).toHaveText("Citation copied.");
   await expect.poll(readClipboard).toBe(apa);
 
-  await format.selectOption("MLA");
+  await format.press("ArrowDown");
+  const formats = page.getByRole("listbox", { name: "Format" });
+  await expect(formats.getByRole("option", { name: "APA", selected: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(formats.getByRole("option", { name: "MLA" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(format).toBeFocused();
+  await expect(format).toHaveText("MLA");
   await expect(preview).toHaveText(`Santos, Lina. Life along the coast. April 2024. Thesis. ${copiedUrl}`);
   await dialog.getByRole("button", { name: "Copy citation" }).click();
   await expect(dialog.getByRole("status")).toHaveText("Citation copied.");
@@ -83,12 +99,12 @@ test("standalone citation switches styles and copies the preview and style-indep
 
   const details = `Title: Life along the coast\nAuthors: Lina Santos\nPublication date: April 2024\nDocument type: Thesis\nPublic link: ${copiedUrl}`;
   for (const style of ["MLA", "Chicago", "APA"]) {
-    await format.selectOption(style);
+    await chooseFormat(page, style);
     await dialog.getByRole("button", { name: "Copy record details" }).click();
     await expect(dialog.getByRole("status")).toHaveText("Record details copied.");
     await expect.poll(readClipboard).toBe(details);
   }
-  await format.selectOption("Chicago");
+  await chooseFormat(page, "Chicago");
   await expect(preview).toHaveText(`Santos, Lina. “Life along the coast.” Thesis, 2024. ${copiedUrl}`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.addScriptTag({ content: axeSource });
@@ -96,6 +112,11 @@ test("standalone citation switches styles and copies the preview and style-indep
     runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] },
   })).violations)).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("citation-dialog.png") });
+  await format.press("ArrowDown");
+  await expect(formats.getByRole("option", { name: "Chicago", selected: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(format).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -123,9 +144,9 @@ test("an issue with no cataloged papers has an issue citation with its own link 
   const dialog = page.getByRole("dialog", { name: "Copy issue citation" });
   const preview = dialog.getByRole("group", { name: "Preview" }).locator("p");
   await expect(preview).toHaveText(`Rivera, R. (Ed.). (2022–2023). SYNERGY, 7(2). ${page.url()}`);
-  await dialog.getByLabel("Format").selectOption("MLA");
+  await chooseFormat(page, "MLA");
   await expect(preview).toHaveText(`Rivera, Rain, editor. SYNERGY, vol. 7, no. 2, 2022–2023. ${page.url()}`);
-  await dialog.getByLabel("Format").selectOption("Chicago");
+  await chooseFormat(page, "Chicago");
   await expect(preview).toHaveText(`Rivera, Rain, ed. SYNERGY 7, no. 2 (2022–2023). ${page.url()}`);
 });
 
@@ -142,9 +163,9 @@ test("an issue paper citation uses the paper date, link, and published pages fro
   const paperUrl = new URL(paperPath, page.url()).href;
   const apa = `de la Cruz, A. M., & Lim, B. (2023). Learning through fieldwork. SYNERGY, 7(2), 103–110. ${paperUrl}`;
   await expect(preview).toHaveText(apa);
-  await page.getByLabel("Format").selectOption("MLA");
+  await chooseFormat(page, "MLA");
   await expect(preview).toHaveText(`de la Cruz, Ana M., and Ben Lim. “Learning through fieldwork.” SYNERGY, vol. 7, no. 2, 2023, pp. 103–110. ${paperUrl}`);
-  await page.getByLabel("Format").selectOption("Chicago");
+  await chooseFormat(page, "Chicago");
   await expect(preview).toHaveText(`de la Cruz, Ana M. and Ben Lim. “Learning through fieldwork.” SYNERGY 7, no. 2 (2023): 103–110. ${paperUrl}`);
   await page.goto(paperUrl);
   await expect(page.getByRole("heading", { name: paper.title })).toBeVisible();

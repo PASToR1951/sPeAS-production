@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import { Copy } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Textarea } from "../../components/ui/textarea";
 import { citationStyles, formatCitation, formatRecordDetails, type citationRecord, type CitationKind, type CitationStyle } from "./citation";
 
@@ -35,6 +36,7 @@ function CitationPreview({ record }: { record: ReturnType<typeof citationRecord>
   const [style, setStyle] = useState<CitationStyle>("APA");
   const [status, setStatus] = useState("");
   const [manualCopy, setManualCopy] = useState("");
+  const formatLabelId = useId();
   const previewId = useId();
   const previewRef = useRef<HTMLParagraphElement>(null);
   const parts = formatCitation(record, style);
@@ -60,16 +62,21 @@ function CitationPreview({ record }: { record: ReturnType<typeof citationRecord>
   }
 
   return <>
-    <label className="peas-citation-dialog__field">
-      Format
-      <select className="peas-ui-input" value={style} onChange={(event) => {
-        setStyle(event.target.value as CitationStyle);
+    <div className="peas-citation-dialog__field">
+      <span id={formatLabelId}>Format</span>
+      <Select value={style} onValueChange={(value) => {
+        setStyle(value as CitationStyle);
         setStatus("");
         setManualCopy("");
       }}>
-        {citationStyles.map((name) => <option key={name} value={name}>{name}</option>)}
-      </select>
-    </label>
+        <SelectTrigger className="peas-citation-dialog__format" aria-labelledby={formatLabelId}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="peas-citation-dialog__format-menu" aria-labelledby={formatLabelId} align="start" collisionPadding={12}>
+          {citationStyles.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
     <div className="peas-citation-dialog__field" role="group" aria-labelledby={previewId}>
       <span id={previewId}>Preview</span>
       <p className="peas-citation-dialog__preview" ref={previewRef}>

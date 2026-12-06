@@ -1,6 +1,6 @@
 import { formatPublicationDate } from "../../lib/formatters/date";
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
-import { BookCopy, BookOpen, CheckCircle2, Download, ExternalLink, FileText, FolderOpen, ListTree, RefreshCw, Search, X, XCircle } from "lucide-react";
+import { ArrowLeft, BookCopy, BookOpen, CheckCircle2, Download, ExternalLink, FileText, FolderOpen, ListTree, RefreshCw, Search, X, XCircle } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Button } from "../../components/ui/button";
 import { PeasInlineSpinner } from "../../components/feedback/PeasStates";
@@ -123,6 +123,7 @@ export function CompiledWorkPreviewDialog({ document, onOpenChange, onCloseAutoF
     : 1;
 
   const paperIndex = studies.findIndex(study => study.id === selectedStudy?.id);
+  const editLocked = editBusy || orderBusy || orderDirty;
   const runEdit = async (fn: () => Promise<void>) => {
     setEditBusy(true);
     try { await fn(); } catch (e) { toast.error(getErrorMessage(e)); }
@@ -138,8 +139,8 @@ export function CompiledWorkPreviewDialog({ document, onOpenChange, onCloseAutoF
   };
 
   return (
-    <Dialog open={Boolean(document)} onOpenChange={onOpenChange}>
-      {document ? <DialogContent hideClose onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={event => { if (editBusy || orderBusy || orderDirty) event.preventDefault(); }} onPointerDownOutside={event => { if (editBusy || orderBusy || orderDirty) event.preventDefault(); }} className="peas-compiled-preview-dialog">
+    <Dialog open={Boolean(document)} onOpenChange={open => { if (open || !editLocked) onOpenChange(open); }}>
+      {document ? <DialogContent hideClose onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={event => { if (editLocked) event.preventDefault(); }} onPointerDownOutside={event => { if (editLocked) event.preventDefault(); }} className={`peas-compiled-preview-dialog${editing ? " is-editing" : ""}`}>
         <DialogHeader className="peas-compiled-preview-dialog__header">
           <div>
             <DialogTitle>{manifest?.collection.title ?? "Compiled work preview"}</DialogTitle>
@@ -150,8 +151,10 @@ export function CompiledWorkPreviewDialog({ document, onOpenChange, onCloseAutoF
           </div>
           <div className="peas-compiled-preview-dialog__header-actions">
             {!editing ? <Button variant="outline" size="sm" aria-expanded={contentsOpen} aria-controls="compiled-preview-contents" onClick={() => setContentsOpen(value => !value)}><ListTree aria-hidden="true" />Contents</Button> : null}
-            <Button variant="outline" size="sm" disabled={editBusy || orderBusy || orderDirty} onClick={() => setEditing(value => !value)}>{editing ? "Back to reading" : "Edit issue"}</Button>
-            <DialogClose asChild><Button variant="outline" size="sm" aria-label="Close dialog" disabled={editBusy || orderBusy || orderDirty}><X aria-hidden="true" />Close</Button></DialogClose>
+            <Button variant="outline" size="sm" disabled={editLocked} onClick={() => setEditing(value => !value)}>
+              {editing ? <><ArrowLeft aria-hidden="true" />Back to reading</> : "Edit issue"}
+            </Button>
+            <DialogClose asChild><Button variant="outline" size="sm" aria-label="Close dialog" disabled={editLocked}><X aria-hidden="true" />Close</Button></DialogClose>
           </div>
         </DialogHeader>
 
@@ -177,7 +180,7 @@ export function CompiledWorkPreviewDialog({ document, onOpenChange, onCloseAutoF
               </div>
             </nav> : null}
             <section ref={paneRef} id="compiled-preview-panel" className="peas-compiled-preview-pane" role={editing ? "region" : "tabpanel"} aria-label={editing ? "Edit issue" : selectedTitle || "Collection overview"}>
-              {editing ? <div className="peas-compiled-preview-editor"><IssuePaperOrder id={String(document.id)} refreshKey={membershipVersion} onSaved={refreshManifest} onDirtyChange={setOrderDirty} onBusyChange={setOrderBusy} />{features.volumeReader ? <VolumeContentsReader id={String(document.id)} administrator resolutionOnly onMembershipResolved={() => { setMembershipVersion(value => value + 1); refreshManifest(); }} /> : null}{orderDirty ? <p role="status">Save or discard the pending paper order before returning to reading or closing.</p> : null}{features.imports && document.reviewStatus === "approved" ? <StartIssueCorrection id={document.id} /> : null}<IssueOutputReview id={document.id} busy={editBusy || orderBusy || orderDirty} run={runEdit} refreshKey={manifestVersion} /></div> : selection.kind === "whole" ? output && !outputError ? <PdfSelectionPane key={`whole-${output.fingerprint}:${output.sha256}`} title="Whole issue" description={`${output.pages} pages · ${output.reviewed ? "Reviewed" : "Prepared, needs review"}`} pdf url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} preferenceKey={String(document.id)} /> : <div className="peas-compiled-preview-unavailable" role="status"><h2>Whole issue</h2><p>{outputError || "The complete issue PDF is unavailable. Choose a paper from the contents."}</p></div> : selection.kind === "overview" ? <CollectionOverview manifest={manifest} /> : selection.kind === "foreword" ? <PdfSelectionPane key={`foreword-${document.id}`} title="Collection foreword" description="The foreword for this compiled publication." pdf={selectedPdf} url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} preferenceKey={String(document.id)} /> : coverSelected ? <PdfSelectionPane key={`${selection.kind}-${document.id}`} title={selectedTitle} description={`${selectedTitle} selected from page ${selectedInitialPage} of the cover PDF.`} pdf={selectedPdf} url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} initialPage={selectedInitialPage} preferenceKey={String(document.id)} /> : selectedStudy ? <><div className="peas-compiled-preview-paper-nav" aria-label="Paper navigation"><Button variant="outline" size="sm" disabled={paperIndex <= 0} onClick={() => setSelection({ kind: "study", studyId: studies[paperIndex - 1].id })}>Previous paper</Button><span>Paper {paperIndex + 1} of {studies.length}</span><Button variant="outline" size="sm" disabled={paperIndex >= studies.length - 1} onClick={() => setSelection({ kind: "study", studyId: studies[paperIndex + 1].id })}>Next paper</Button></div><StudySelectionPane key={selectedStudy.id} study={selectedStudy} url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} preferenceKey={String(document.id)} /></> : <CollectionOverview manifest={manifest} />}
+              {editing ? <div className="peas-compiled-preview-editor"><IssuePaperOrder id={String(document.id)} refreshKey={membershipVersion} onSaved={refreshManifest} onDirtyChange={setOrderDirty} onBusyChange={setOrderBusy} />{features.volumeReader ? <VolumeContentsReader id={String(document.id)} administrator resolutionOnly onMembershipResolved={() => { setMembershipVersion(value => value + 1); refreshManifest(); }} /> : null}{features.imports && document.reviewStatus === "approved" ? <StartIssueCorrection id={document.id} /> : null}<IssueOutputReview id={document.id} busy={editBusy || orderBusy || orderDirty} run={runEdit} refreshKey={manifestVersion} /></div> : selection.kind === "whole" ? output && !outputError ? <PdfSelectionPane key={`whole-${output.fingerprint}:${output.sha256}`} title="Whole issue" description={`${output.pages} pages · ${output.reviewed ? "Reviewed" : "Prepared, needs review"}`} pdf url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} preferenceKey={String(document.id)} /> : <div className="peas-compiled-preview-unavailable" role="status"><h2>Whole issue</h2><p>{outputError || "The complete issue PDF is unavailable. Choose a paper from the contents."}</p></div> : selection.kind === "overview" ? <CollectionOverview manifest={manifest} /> : selection.kind === "foreword" ? <PdfSelectionPane key={`foreword-${document.id}`} title="Collection foreword" description="The foreword for this compiled publication." pdf={selectedPdf} url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} preferenceKey={String(document.id)} /> : coverSelected ? <PdfSelectionPane key={`${selection.kind}-${document.id}`} title={selectedTitle} description={`${selectedTitle} selected from page ${selectedInitialPage} of the cover PDF.`} pdf={selectedPdf} url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} initialPage={selectedInitialPage} preferenceKey={String(document.id)} /> : selectedStudy ? <><div className="peas-compiled-preview-paper-nav" aria-label="Paper navigation"><Button variant="outline" size="sm" disabled={paperIndex <= 0} onClick={() => setSelection({ kind: "study", studyId: studies[paperIndex - 1].id })}>Previous paper</Button><span>Paper {paperIndex + 1} of {studies.length}</span><Button variant="outline" size="sm" disabled={paperIndex >= studies.length - 1} onClick={() => setSelection({ kind: "study", studyId: studies[paperIndex + 1].id })}>Next paper</Button></div><StudySelectionPane key={selectedStudy.id} study={selectedStudy} url={selectedPdfUrl} downloadUrl={selectedDownloadUrl} preferenceKey={String(document.id)} /></> : <CollectionOverview manifest={manifest} />}
             </section>
           </div>
           </>
