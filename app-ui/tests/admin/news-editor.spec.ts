@@ -107,6 +107,10 @@ test("news workspace provides a full composer and submits formatted articles", a
   await editor.getByPlaceholder(/Begin the story here/).fill(
     "## Milestone reached\n\nThe team **completed** its community study.\n\n- Shared results\n- Opened new partnerships",
   );
+  await editor.getByRole("textbox", { name: /Image URL/ }).fill("/Components/images/1.jpg");
+  await editor.getByRole("textbox", { name: /Alternative text/ }).fill("University research workshop");
+  await editor.getByRole("slider", { name: "Vertical position" }).press("End");
+  await expect(editor.locator(".peas-news-cover img")).toHaveCSS("object-position", "50% 100%");
   await editor.getByRole("button", { name: "Mention author" }).click();
   await expect(editor.getByLabel("Search authors to mention")).toBeVisible();
   await editor.getByRole("button", { name: /@Dr. Elena Santos/ }).click();
@@ -131,6 +135,7 @@ test("news workspace provides a full composer and submits formatted articles", a
     bodyFormat: "markdown",
     status: "published",
     authorName: "Office of Research & Publications",
+    coverImagePosition: { x: 50, y: 100 },
     taggedAuthorIds: ["d3f1b8a6-2e6f-4eb4-9b98-8d1d1382ee41"],
     taggedWorks: [{ id: 314, recordType: "document" }],
   });

@@ -186,6 +186,46 @@ test("profile photo selection is staged until Save", async ({ page }) => {
   await expect.poll(() => submitted).toMatchObject({ profilePicUrl: "/storage/authors/profile-pictures/staged.png" });
 });
 
+test("profile photo framing saves the part shown in the avatar preview", async ({ page }) => {
+  let uploaded: { width: number; height: number; pixel: number[] } | undefined;
+  await page.route("**/api/user/profile/picture", async (route) => {
+    const response = new Response(route.request().postDataBuffer(), {
+      headers: { "content-type": route.request().headers()["content-type"] },
+    });
+    const file = (await response.formData()).get("profilePicture") as File;
+    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+    uploaded = await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      return { width: image.width, height: image.height, pixel: [...context.getImageData(0, 0, 1, 1).data] };
+    }, base64);
+    return route.fulfill({ json: { success: true, profilePicture: "storage/users/profile-picture/framed.png" } });
+  });
+  await page.goto("/admin/Components/admin_settings.html");
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
+  const source = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 100;
+    canvas.height = 200;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "red";
+    context.fillRect(0, 0, 100, 100);
+    context.fillStyle = "blue";
+    context.fillRect(0, 100, 100, 100);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page.locator('input[type="file"]').setInputFiles({ name: "portrait.png", mimeType: "image/png", buffer: Buffer.from(source, "base64") });
+  await page.getByRole("slider", { name: "Vertical position" }).press("End");
+  await expect(page.locator(".peas-profile-settings-card__avatar img")).toHaveCSS("object-position", "50% 100%");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => uploaded).toEqual({ width: 100, height: 100, pixel: [0, 0, 255, 255] });
+  await expect(page.getByText("Profile picture updated.")).toBeVisible();
+});
+
 test("author editor remains usable on a short mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/admin/Components/author-list.html");

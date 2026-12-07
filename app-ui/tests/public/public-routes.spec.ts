@@ -996,6 +996,8 @@ test("home presents recent research as scannable repository cards", async ({ pag
       authors: [{ full_name: "Juan Dela Cruz" }],
       is_compiled: true,
       child_count: 5,
+      start_year: 2022,
+      end_year: 2023,
       issue_author_names: [
         "Abegail Kyle C. Catacutan",
         "Elmie Q. Rosario",
@@ -1091,9 +1093,11 @@ test("home presents recent research as scannable repository cards", async ({ pag
   await expect(section.getByRole("link", { name: `View document: ${documents[0].title}` })).toHaveAttribute("href", "/pages/guest-single.html?id=133");
   const paperLink = page.getByRole("link", { name: `View document: ${documents[0].title}` });
   await expect(section.getByRole("article").filter({ has: paperLink })).toContainText("Juan Dela Cruz");
-  const issueLink = page.getByRole("link", { name: `View document: ${documents[2].title}` });
+  const issueLink = page.getByRole("link", { name: `Browse issue: ${documents[2].title}` });
+  await expect(issueLink).toHaveAttribute("href", "/pages/guest-compiled.html?id=133");
   const issueCard = section.getByRole("article").filter({ has: issueLink });
-  await expect(issueCard).not.toContainText(/Juan Dela Cruz|Unknown author/);
+  await expect(issueCard).not.toContainText(/Juan Dela Cruz|Unknown author|Publication date not specified/);
+  await expect(issueCard.getByText("SY 2022–2023", { exact: true })).toBeVisible();
   const count = issueCard.getByRole("button", { name: "5 authors" });
   const preview = page.getByRole("dialog", { name: "Issue authors" });
   await count.scrollIntoViewIfNeeded();

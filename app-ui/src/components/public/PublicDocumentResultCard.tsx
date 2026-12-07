@@ -1,5 +1,5 @@
 import { formatPublicationDate, formatYearRange } from "../../lib/formatters/date";
-import { ArrowUpRight, BookOpen, CalendarDays, Files, UserRound } from "lucide-react";
+import { ArrowUpRight, BookOpen, CalendarDays, UserRound } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useId, useRef, useState } from "react";
 import { CategoryIcon } from "../documents/CategoryIcon";
@@ -17,7 +17,7 @@ interface PublicDocumentResultCardProps {
   searchQuery?: string;
 }
 
-function IssueAuthorPreview({ names }: { names: string[] }) {
+function IssueAuthorPreview({ names, showIcon }: { names: string[]; showIcon: boolean }) {
   const [open, setOpen] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeTimer.current), []);
@@ -41,7 +41,8 @@ function IssueAuthorPreview({ names }: { names: string[] }) {
           if (event.pointerType === "mouse") closeTimer.current = setTimeout(() => setOpen(false), 180);
         }}
       >
-        <UserRound aria-hidden="true" /> {label}
+        {showIcon ? <UserRound aria-hidden="true" /> : null}
+        {label}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -79,21 +80,29 @@ export function PublicDocumentResultCard({
     : "/pages/guest-single.html";
   const href = `${basePath}?id=${encodeURIComponent(document.publicId || String(document.id))}`;
 
-  const issueAuthors = document.isCompiled && document.issueAuthorNames &&
-    (document.category === "CONFLUENCE" || document.category === "SYNERGY")
-    ? <IssueAuthorPreview names={document.issueAuthorNames} />
+  const isJournalIssue = document.isCompiled &&
+    (document.category === "CONFLUENCE" || document.category === "SYNERGY");
+  const issueAuthors = isJournalIssue && document.issueAuthorNames
+    ? <IssueAuthorPreview names={document.issueAuthorNames} showIcon={variant !== "recent"} />
     : null;
+  const issuePeriod = document.isCompiled ? formatYearRange(document.startYear, document.endYear) : "";
+  const issueYear = document.startYear === document.endYear
+    ? formatYearRange(document.startYear)
+    : issuePeriod.replace("-", "–");
+  const schoolYear = issueYear ? `SY ${issueYear}` : "";
+  const publicationDate = isJournalIssue
+    ? schoolYear || "School year not specified"
+    : formatPublicationDate(document.publicationDate, document.datePrecision);
 
   if (variant === "search") {
     const action = document.isCompiled ? "Browse issue" : document.parentIssue ? "View paper" : "View document";
-    const issuePeriod = document.isCompiled ? formatYearRange(document.startYear, document.endYear) : "";
     const periodSuffix = ` (${issuePeriod})`;
     const title = issuePeriod && document.title.endsWith(periodSuffix)
       ? document.title.slice(0, -periodSuffix.length)
       : document.title;
     const issueMetadata = document.isCompiled ? [
       document.issue && `Issue ${document.issue}`,
-      issuePeriod.replace("-", "–"),
+      isJournalIssue ? schoolYear : issuePeriod.replace("-", "–"),
       document.childCount > 0 && `${document.childCount} ${document.childCount === 1 ? "paper" : "papers"}`,
     ].filter(Boolean).join(" · ") : "";
     const parentIssue = document.parentIssue;
@@ -134,7 +143,7 @@ export function PublicDocumentResultCard({
           {document.isCompiled ? null : (
             <div className="peas-public-search-result-card__meta">
               <span><UserRound aria-hidden="true" /><span><PublicSearchMatch text={document.authorsText} query={searchQuery} /></span></span>
-              <span><CalendarDays aria-hidden="true" /> {formatPublicationDate(document.publicationDate, document.datePrecision)}</span>
+              <span><CalendarDays aria-hidden="true" /> {publicationDate}</span>
             </div>
           )}
         </div>
@@ -144,12 +153,10 @@ export function PublicDocumentResultCard({
   }
 
   if (variant === "recent") {
+    const action = isJournalIssue ? "Browse issue" : "View document";
     return (
-      <article className={`peas-public-recent-card peas-category-tone-${category.tone}`}>
+      <article className="peas-public-recent-card">
         <span className="peas-public-recent-card__topline">
-          <span className="peas-public-recent-card__icon">
-            <CategoryIcon category={category.value} />
-          </span>
           <span className="peas-public-recent-card__category">{category.label}</span>
           {isNewest ? <span className="peas-public-recent-card__newest">Newest</span> : null}
         </span>
@@ -161,16 +168,15 @@ export function PublicDocumentResultCard({
 
         <div className="peas-public-recent-card__meta">
           {issueAuthors}
-          {!document.isCompiled && <span><UserRound aria-hidden="true" /> {document.authorsText}</span>}
-          <span><CalendarDays aria-hidden="true" /> {formatPublicationDate(document.publicationDate, document.datePrecision)}</span>
+          {!document.isCompiled && <span>{document.authorsText}</span>}
+          <span>{publicationDate}</span>
           {document.isCompiled && document.childCount > 0 ? (
-            <span><Files aria-hidden="true" /> {document.childCount} {document.childCount === 1 ? "work" : "works"}</span>
+            <span>{document.childCount} {document.childCount === 1 ? "work" : "works"}</span>
           ) : null}
         </div>
 
-        <a className="peas-public-recent-card__action" href={href} aria-label={`View document: ${document.title}`}>
-          View document
-          <ArrowUpRight aria-hidden="true" />
+        <a className="peas-public-recent-card__action" href={href} aria-label={`${action}: ${document.title}`}>
+          {action}
         </a>
       </article>
     );
@@ -184,7 +190,7 @@ export function PublicDocumentResultCard({
       <span className="peas-public-document-card__copy">
         <strong>{document.title}</strong>
         <small>
-          {!document.isCompiled && `${document.authorsText} · `}{formatPublicationDate(document.publicationDate, document.datePrecision)}
+          {!document.isCompiled && `${document.authorsText} · `}{publicationDate}
         </small>
         {showDescription && document.description ? <em>{document.description}</em> : null}
       </span>

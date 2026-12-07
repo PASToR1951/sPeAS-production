@@ -69,6 +69,8 @@ import {
 import { DropdownMenuSeparator } from "../../components/ui/dropdown-menu";
 import { getErrorMessage } from "../../lib/api/http";
 import { getNewsArticlePath, getSharedNewsArticlePath } from "../../../../shared/newsArticlePaths";
+import { PhotoPositionFields } from "../../../../shared/PhotoPositionFields";
+import { photoObjectPosition } from "../../../../shared/photoPosition";
 import {
   createNewsPost,
   deleteNewsPost,
@@ -185,6 +187,7 @@ export function AdminNewsPage() {
       bodyFormat: post.bodyFormat || "plain",
       coverImageUrl: post.coverImageUrl ?? "",
       coverImageAlt: post.coverImageAlt ?? "",
+      coverImagePosition: post.coverImagePosition ?? null,
       coverMediaId: post.coverMediaId ?? null,
       authorName: post.authorName,
       status: post.status,
@@ -271,6 +274,7 @@ export function AdminNewsPage() {
     bodyFormat: post.bodyFormat,
     coverImageUrl: post.coverImageUrl ?? "",
     coverImageAlt: post.coverImageAlt,
+    coverImagePosition: post.coverImagePosition ?? null,
     coverMediaId: post.coverMediaId ?? null,
     authorName: post.authorName,
     status,
@@ -417,6 +421,7 @@ export function AdminNewsPage() {
                       <img
                         src={post.coverImageUrl}
                         alt={post.coverImageAlt || ""}
+                        style={{ objectPosition: photoObjectPosition(post.coverImagePosition) }}
                       />
                     )
                     : <Newspaper aria-hidden="true" />}
@@ -690,6 +695,7 @@ function NewsEditor(
 
   const coverVariant = coverAsset?.variants.find((variant) => variant.key === "image-960") || coverAsset?.variants.find((variant) => variant.key === "image-fallback");
   const coverPreview = coverVariant?.url || form.coverImageUrl || "";
+  const coverStyle = { objectPosition: photoObjectPosition(form.coverImagePosition) };
   const handleBodyKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!(event.metaKey || event.ctrlKey)) return;
     if (event.key.toLowerCase() === "b") {
@@ -709,7 +715,7 @@ function NewsEditor(
     try {
       const asset = await uploadNewsMedia(file, "image", (progress) => setMediaProgress(progress));
       setCoverAsset(asset);
-      onChange({ ...form, coverImageUrl: "", coverMediaId: asset.id });
+      onChange({ ...form, coverImageUrl: "", coverMediaId: asset.id, coverImagePosition: null });
       toast.success("Cover image uploaded and queued for processing.");
     } catch (error) {
       toast.error(getErrorMessage(error));
@@ -1063,6 +1069,7 @@ function NewsEditor(
                           <img
                             src={coverPreview}
                             alt={coverAsset?.altText || form.coverImageAlt || ""}
+                            style={coverStyle}
                           />
                         )
                         : null}
@@ -1164,6 +1171,7 @@ function NewsEditor(
                     <img
                       src={coverPreview}
                       alt={coverAsset?.altText || form.coverImageAlt || ""}
+                      style={coverStyle}
                     />
                   )
                   : (
@@ -1187,6 +1195,12 @@ function NewsEditor(
                   />
                 </label>
               </div>
+              {coverPreview ? <PhotoPositionFields
+                className="peas-photo-position"
+                value={form.coverImagePosition}
+                onChange={(position) => update("coverImagePosition", position ?? null)}
+                disabled={uploading || saving}
+              /> : null}
               <label className="peas-field">
                 <span>
                   Image URL <small>optional alternative</small>
@@ -1194,8 +1208,8 @@ function NewsEditor(
                 <Input
                   type="text"
                   value={form.coverImageUrl || ""}
-                  onChange={(event) =>
-                    update("coverImageUrl", event.target.value)}
+                  onChange={(event) => onChange({ ...form, coverImageUrl: event.target.value,
+                    coverImagePosition: coverAsset ? form.coverImagePosition : null })}
                   placeholder="/storage/site-branding/news-cover/…"
                 />
               </label>
@@ -1228,6 +1242,7 @@ function NewsEditor(
                         ...form,
                         coverImageUrl: "",
                         coverImageAlt: "",
+                        coverImagePosition: null,
                         coverMediaId: null,
                       });
                       setCoverAsset(null);

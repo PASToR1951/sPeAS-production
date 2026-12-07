@@ -255,10 +255,10 @@ test("keyword search shows one paper with a secondary link to its full issue", a
   await expect(page).toHaveURL(`/pages/guest-compiled.html?id=${issue}`);
 
   await page.goto(`/pages/searchResultsPage.html?q=${encodeURIComponent(compiled.title)}`);
-  await expect(issueResult).toHaveAccessibleDescription("Issue 1 · 2021–2022 · 5 papers");
+  await expect(issueResult).toHaveAccessibleDescription("Issue 1 · SY 2021–2022 · 5 papers");
   await page.goto("/pages/searchResultsPage.html?category=CONFLUENCE");
   await expect(issueResult).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
-  await expect(issueResult).toHaveAccessibleDescription("Issue 1 · 2021–2022 · 5 papers");
+  await expect(issueResult).toHaveAccessibleDescription("Issue 1 · SY 2021–2022 · 5 papers");
   const issueAuthors = page.getByRole("button", { name: "2 authors" });
   if (testInfo.project.name === "pixel-7") await issueAuthors.tap();
   else await issueAuthors.hover();

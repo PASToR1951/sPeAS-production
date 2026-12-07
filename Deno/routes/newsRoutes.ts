@@ -1,4 +1,5 @@
 import { Router } from "../deps.ts";
+import { PhotoPositionSchema } from "../shared/photoPosition.ts";
 import {
   isAuthenticated,
   isStaffAuthenticated,
@@ -802,6 +803,13 @@ async function readNewsInput(ctx: any): Promise<NewsPostInput | null> {
     return null;
   }
 
+  const position = PhotoPositionSchema.nullable().optional().safeParse(body.coverImagePosition);
+  if (!position.success) {
+    ctx.response.status = 400;
+    ctx.response.body = { error: "Cover photo position must use whole percentages from 0 to 100" };
+    return null;
+  }
+
   const input: NewsPostInput = {
     title: String(body.title ?? "").trim(),
     excerpt: String(body.excerpt ?? "").trim(),
@@ -809,6 +817,7 @@ async function readNewsInput(ctx: any): Promise<NewsPostInput | null> {
     bodyFormat: body.bodyFormat === "markdown" ? "markdown" : "plain",
     coverImageUrl: String(body.coverImageUrl ?? "").trim() || null,
     coverImageAlt: String(body.coverImageAlt ?? "").trim(),
+    coverImagePosition: position.data,
     coverMediaId: isUuid(body.coverMediaId) ? String(body.coverMediaId) : null,
     mediaIds: parseMediaIds(body.mediaIds),
     authorName: String(body.authorName ?? "Office of Research & Publications")

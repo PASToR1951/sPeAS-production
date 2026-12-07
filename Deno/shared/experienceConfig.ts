@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PhotoPositionSchema } from "./photoPosition.ts";
 
 export const EXPERIENCE_SCHEMA_VERSION = 6;
 export const EXPERIENCE_HERO_IMAGE_LIMIT = 12;
@@ -176,10 +177,7 @@ export const ExperienceOrganizationRoleIdSchema = z.enum(
 
 export const EXPERIENCE_DEFAULT_ORGANIZATION_PHOTO_POSITION = { x: 50, y: 25 } as const;
 
-export const ExperienceOrganizationPhotoPositionSchema = z.object({
-  x: z.number().int().min(0).max(100),
-  y: z.number().int().min(0).max(100),
-}).strict();
+export const ExperienceOrganizationPhotoPositionSchema = PhotoPositionSchema;
 
 export const ExperienceOrganizationRoleSchema = z.object({
   id: ExperienceOrganizationRoleIdSchema,
@@ -1026,15 +1024,19 @@ function migrateBlockProps(type: string, defaults: Record<string, unknown>, sour
     const sourceImages = source.images;
     const defaultSlots = fallback.map((defaultItem, index) => {
       const image = asRecord(sourceImages[index]);
+      const url = approvedImageUrl(image.url, String(defaultItem.url ?? ""));
+      const position = url === image.url ? PhotoPositionSchema.safeParse(image.position).data : undefined;
       return {
-        url: approvedImageUrl(image.url, String(defaultItem.url ?? "")),
+        url,
         alt: typeof image.alt === "string" ? image.alt.slice(0, 255) : String(defaultItem.alt ?? ""),
+        ...(position ? { position } : {}),
       };
     });
     const additionalSlots = sourceImages.slice(fallback.length, EXPERIENCE_HERO_IMAGE_LIMIT).flatMap((item) => {
       const image = asRecord(item);
       const url = approvedImageUrl(image.url, "");
-      return url ? [{ url, alt: boundedOptionalString(image.alt, "", 255) }] : [];
+      const position = PhotoPositionSchema.safeParse(image.position).data;
+      return url ? [{ url, alt: boundedOptionalString(image.alt, "", 255), ...(position ? { position } : {}) }] : [];
     });
     result.images = [...defaultSlots, ...additionalSlots];
   }

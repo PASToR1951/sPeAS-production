@@ -1,4 +1,5 @@
 import { apiFetch } from "./http";
+import type { PhotoPosition } from "../../../../shared/photoPosition";
 
 export type NewsStatus = "draft" | "published";
 export type NewsBodyFormat = "plain" | "markdown";
@@ -85,6 +86,7 @@ export interface NewsPost {
   bodyFormat: NewsBodyFormat;
   coverImageUrl: string | null;
   coverImageAlt: string;
+  coverImagePosition?: PhotoPosition | null;
   coverMediaId: string | null;
   authorName: string;
   status: NewsStatus;
@@ -103,6 +105,7 @@ export interface NewsPostInput {
   bodyFormat?: NewsBodyFormat;
   coverImageUrl?: string;
   coverImageAlt?: string;
+  coverImagePosition?: PhotoPosition | null;
   coverMediaId?: string | null;
   mediaIds?: string[];
   authorName: string;

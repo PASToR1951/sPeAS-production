@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { BookOpenText, CheckCircle2, ChevronDown, ChevronRight, Edit3, GitMerge, ImagePlus, Plus, Search, Trash2 } from "lucide-react";
-import { AuthorImage } from "../../components/authors/AuthorImage";
+import { AuthorImage, normalizeAuthorImage } from "../../components/authors/AuthorImage";
+import { PhotoPositionFields } from "../../../../shared/PhotoPositionFields";
+import { photoObjectPosition, type PhotoPosition } from "../../../../shared/photoPosition";
+import { frameProfilePhoto, usePhotoPreview } from "../../lib/profilePhoto";
 import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { PeasEmptyState, PeasErrorState, PeasLoadingState } from "../../components/feedback/PeasStates";
 import { Button } from "../../components/ui/button";
@@ -471,7 +474,10 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
   const [errors, setErrors] = useState<AuthorEditErrors>({});
   const [busy, setBusy] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoPosition, setPhotoPosition] = useState<PhotoPosition>();
+  const [editingPhotoPosition, setEditingPhotoPosition] = useState(false);
+  const photoPreview = usePhotoPreview(photoFile);
+  const photoSource = photoFile ? photoPreview : normalizeAuthorImage(form.profilePicture);
   const [discardOpen, setDiscardOpen] = useState(false);
   const initialFormRef = useRef(JSON.stringify(form));
 
@@ -481,18 +487,12 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
     setForm(nextForm);
     setErrors({});
     setPhotoFile(null);
-    setPhotoPreview((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
+    setPhotoPosition(undefined);
+    setEditingPhotoPosition(false);
     initialFormRef.current = JSON.stringify(nextForm);
   }, [author]);
 
-  useEffect(() => () => {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-  }, [photoPreview]);
-
-  const dirty = Boolean(author) && (photoFile !== null || JSON.stringify(form) !== initialFormRef.current);
+  const dirty = Boolean(author) && (photoFile !== null || Boolean(photoPosition) || JSON.stringify(form) !== initialFormRef.current);
   const organizationComplete = Boolean(form.department.trim() || form.affiliation.trim());
   const profileComplete = organizationComplete;
 
@@ -528,27 +528,22 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
       setErrors((current) => ({ ...current, profilePicture: "The author photo must be 8 MB or smaller." }));
       return;
     }
-    const nextPreview = URL.createObjectURL(file);
-    setPhotoPreview((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return nextPreview;
-    });
     setPhotoFile(file);
+    setPhotoPosition(undefined);
+    setEditingPhotoPosition(true);
     setErrors((current) => ({ ...current, profilePicture: undefined }));
   };
 
   const removePhoto = () => {
-    setPhotoPreview((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
     setPhotoFile(null);
+    setPhotoPosition(undefined);
+    setEditingPhotoPosition(false);
     updateField("profilePicture", "");
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!author) return;
+    if (!author || busy) return;
     const nextErrors = validateAuthorEditForm(form);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -558,15 +553,14 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
     setBusy(true);
     try {
       let profilePicture = normalizeAuthorEditValue(form.profilePicture);
-      if (photoFile) {
-        const result = await uploadAuthorProfilePicture(photoFile);
+      const upload = photoPosition && photoSource ? await frameProfilePhoto(photoSource, photoPosition, photoFile) : photoFile;
+      if (upload) {
+        const result = await uploadAuthorProfilePicture(upload);
         profilePicture = result.filePath;
         setForm((current) => ({ ...current, profilePicture }));
         setPhotoFile(null);
-        setPhotoPreview((current) => {
-          if (current) URL.revokeObjectURL(current);
-          return null;
-        });
+        setPhotoPosition(undefined);
+        setEditingPhotoPosition(false);
       }
       const payload = {
         full_name: normalizeAuthorEditValue(form.fullName),
@@ -663,9 +657,23 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
                 <div className="peas-author-edit-photo-field">
                   <span className="peas-author-edit-field__label">Profile picture <small>Optional</small></span>
                   <div className="peas-author-edit-photo">
-                    <AuthorImage src={photoPreview || form.profilePicture} name={form.fullName} alt="Author profile preview" className="peas-author-edit-photo__avatar" />
-                    <div className="peas-author-edit-photo__details"><strong>{photoFile?.name || (form.profilePicture ? "Current profile picture" : "No profile picture")}</strong><small>JPG, PNG, or WebP · up to 8 MB</small><div className="peas-author-edit-photo__actions"><label className="peas-author-photo-upload"><ImagePlus aria-hidden="true" /> {photoFile || form.profilePicture ? "Replace photo" : "Choose photo"}<input id="author-edit-profilePicture" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby={errors.profilePicture ? "author-edit-profilePicture-error" : undefined} aria-invalid={errors.profilePicture ? true : undefined} onChange={(event) => { choosePhoto(event.currentTarget.files?.[0]); event.currentTarget.value = ""; }} /></label>{photoFile || form.profilePicture ? <Button type="button" variant="ghost" size="sm" onClick={removePhoto}>Remove</Button> : null}</div></div>
+                    <AuthorImage src={photoSource} name={form.fullName} alt="Author profile preview" className="peas-author-edit-photo__avatar" style={{ objectPosition: photoObjectPosition(photoPosition) }} />
+                    <div className="peas-author-edit-photo__details">
+                      <strong>{photoFile?.name || (form.profilePicture ? "Current profile picture" : "No profile picture")}</strong>
+                      <small>JPG, PNG, or WebP · up to 8 MB</small>
+                      <div className="peas-author-edit-photo__actions">
+                        <label className="peas-author-photo-upload"><ImagePlus aria-hidden="true" /> {photoFile || form.profilePicture ? "Replace photo" : "Choose photo"}
+                          <input {...fieldProps("profilePicture")} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(event) => {
+                            choosePhoto(event.currentTarget.files?.[0]);
+                            event.currentTarget.value = "";
+                          }} />
+                        </label>
+                        {photoSource && !editingPhotoPosition ? <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditingPhotoPosition(true)}>Edit position</Button> : null}
+                        {photoFile || form.profilePicture ? <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={removePhoto}>Remove</Button> : null}
+                      </div>
+                    </div>
                   </div>
+                  {editingPhotoPosition && photoSource ? <PhotoPositionFields className="peas-photo-position" value={photoPosition} onChange={setPhotoPosition} disabled={busy} /> : null}
                   {errors.profilePicture ? <span className="peas-author-edit-field__error" id="author-edit-profilePicture-error" role="alert">{errors.profilePicture}</span> : null}
                 </div>
                 <label className="peas-author-edit-field peas-author-edit-field--wide">

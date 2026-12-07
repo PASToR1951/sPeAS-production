@@ -22,6 +22,8 @@ import {
   migrateExperienceConfigToV6,
 } from "../../../Deno/shared/experienceConfig";
 import { ADMIN_COMPACT_VIEWPORT } from "../../../shared/adminViewport";
+import { PhotoPositionFields } from "../../../shared/PhotoPositionFields";
+import { photoObjectPosition, type PhotoPosition } from "../../../shared/photoPosition";
 import { experiencePuckConfig } from "../shared/puckConfig";
 
 type PageKey = ExperiencePageKey;
@@ -86,6 +88,7 @@ type OverviewPillar = {
 type HeroImage = {
   url?: string;
   alt?: string;
+  position?: PhotoPosition;
 };
 
 type FaqItem = { id: string; question: string; answer: string };
@@ -398,44 +401,20 @@ function OrganizationRolesField(props: {
                   value={role.photo || ""}
                   uploadKind="org-chart"
                   altText={role.photoAlt}
-                  objectPosition={`${position.x}% ${position.y}%`}
+                  objectPosition={photoObjectPosition(position)}
                   clearLabel="Remove photo"
                   onClear={() => updateRole(index, { photo: "", photoAlt: "", photoPosition: undefined })}
                   onChange={(photo) => updateRole(index, { photo, photoPosition: undefined })}
                   onReplace={(photo) => updateRole(index, { photo, photoAlt: "", photoPosition: undefined })}
                 />
                 {role.photo ? (
-                  <fieldset className="xp-org-photo-position">
-                    <legend>Photo position</legend>
-                    <label>
-                      <span>Horizontal position</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={position.x}
-                        onChange={(event) => updateRole(index, { photoPosition: { ...position, x: event.currentTarget.valueAsNumber } })}
-                      />
-                    </label>
-                    <label>
-                      <span>Vertical position</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={position.y}
-                        onChange={(event) => updateRole(index, { photoPosition: { ...position, y: event.currentTarget.valueAsNumber } })}
-                      />
-                    </label>
-                    <button
-                      className="xp-text-button"
-                      type="button"
-                      disabled={!role.photoPosition}
-                      onClick={() => updateRole(index, { photoPosition: undefined })}
-                    >
-                      Reset position
-                    </button>
-                  </fieldset>
+                  <PhotoPositionFields
+                    className="xp-photo-position"
+                    resetClassName="xp-text-button"
+                    defaultPosition={EXPERIENCE_DEFAULT_ORGANIZATION_PHOTO_POSITION}
+                    value={role.photoPosition}
+                    onChange={(photoPosition) => updateRole(index, { photoPosition })}
+                  />
                 ) : null}
                 <label>
                   <span>Photo description</span>
@@ -566,7 +545,7 @@ function HeroImagesField(props: {
       <div className="xp-photo-picker" role="group" aria-label="Choose a slideshow photo">
         {images.map((image, slot) => (
           <button key={slot} type="button" aria-label={`Show slideshow photo ${slot + 1}`} aria-pressed={slot === index} onClick={() => select(slot)}>
-            <img src={image.url} alt="" />
+            <img src={image.url} alt="" style={{ objectPosition: photoObjectPosition(image.position) }} />
             {slot === index && <span className="xp-photo-selected" aria-hidden="true"><Check size={14} /></span>}
             <span className="xp-photo-number" aria-hidden="true">{slot + 1}</span>
           </button>
@@ -578,14 +557,21 @@ function HeroImagesField(props: {
         value={selected.url || ""}
         uploadKind={`hero-slot-${index + 1}`}
         altText={selected.alt}
+        objectPosition={photoObjectPosition(selected.position)}
         allowManualPath={false}
-        onChange={(value) => updateImage(index, { url: value, alt: "" })}
+        onChange={(value) => updateImage(index, { url: value, alt: "", position: undefined })}
         clearLabel={images.length > defaultImages.length ? "Remove from slideshow" : undefined}
         onClear={() => {
           props.onChange(images.filter((_, imageIndex) => imageIndex !== index));
           select(Math.min(index, images.length - 2));
         }}
       />
+      {selected.url ? <PhotoPositionFields
+        className="xp-photo-position"
+        resetClassName="xp-text-button"
+        value={selected.position}
+        onChange={(position) => updateImage(index, { position })}
+      /> : null}
       <label>
         <span>Photo description</span>
         <input

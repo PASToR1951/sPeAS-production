@@ -246,6 +246,21 @@ Deno.test("hero preserves additional approved slideshow photos in order up to th
   assert(getExperiencePublishErrors(normalized).some((error) => error.includes("image 5 requires alternative text")));
 });
 
+Deno.test("slideshow framing keeps valid positions and discards invalid or replaced sources", () => {
+  const input = structuredClone(defaultExperienceConfig);
+  const hero = input.pages.landing.data.content.find((block) => block.type === "HeroBlock")!;
+  const images = hero.props.images as Array<Record<string, unknown>>;
+  images[0].position = { x: 0, y: 100 };
+  images[1].position = { x: 101, y: 50 };
+  images[2] = { ...images[2], url: "https://example.com/photo.jpg", position: { x: 20, y: 40 } };
+  images.push({ url: "/storage/site-branding/hero/photo.jpg", alt: "New photo", position: { x: 40, y: 70 } });
+
+  const saved = migrateExperienceConfigToV6(input).pages.landing.data.content.find((block) => block.type === "HeroBlock")!;
+  assertEquals((saved.props.images as typeof images).map((image) => image.position), [
+    { x: 0, y: 100 }, undefined, undefined, undefined, { x: 40, y: 70 },
+  ]);
+});
+
 Deno.test("fixed quick-link destinations and agenda vocabulary cannot be changed", () => {
   const input = structuredClone(defaultExperienceConfig) as any;
   const quickLinks = input.pages.landing.data.content.find((block: any) => block.type === "QuickLinksBlock");

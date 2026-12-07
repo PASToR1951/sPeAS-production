@@ -1,4 +1,5 @@
 import { client, withTransaction } from "../db/denopost_conn.ts";
+import { PhotoPositionSchema, type PhotoPosition } from "../shared/photoPosition.ts";
 import {
   attachNewsMediaToPost,
   ensureNewsMediaTablesExist,
@@ -48,6 +49,7 @@ export interface NewsPostInput {
   bodyFormat?: NewsBodyFormat;
   coverImageUrl?: string | null;
   coverImageAlt?: string;
+  coverImagePosition?: PhotoPosition | null;
   coverMediaId?: string | null;
   mediaIds?: string[];
   authorName: string;
@@ -67,6 +69,7 @@ export interface NewsPost {
   bodyFormat: NewsBodyFormat;
   coverImageUrl: string | null;
   coverImageAlt: string;
+  coverImagePosition: PhotoPosition | null;
   coverMediaId: string | null;
   authorName: string;
   status: NewsStatus;
@@ -87,6 +90,7 @@ interface NewsRow {
   body_format: NewsBodyFormat;
   cover_image_url: string | null;
   cover_image_alt: string;
+  cover_image_position: unknown;
   cover_media_id: string | null;
   author_name: string;
   status: NewsStatus;
@@ -129,7 +133,7 @@ type QueryExecutor = {
 };
 
 const SELECT_FIELDS = `
-  id, title, slug, excerpt, body, body_format, cover_image_url, cover_image_alt, cover_media_id, author_name,
+  id, title, slug, excerpt, body, body_format, cover_image_url, cover_image_alt, cover_image_position, cover_media_id, author_name,
   status, published_at, created_at, updated_at
 `;
 const MAX_REFERENCES_PER_TYPE = 20;
@@ -173,6 +177,7 @@ export async function ensureNewsTableExists(): Promise<void> {
       ON user_saved_news_posts (user_id, saved_at DESC);
     ALTER TABLE news_posts ADD COLUMN IF NOT EXISTS body_format VARCHAR(20) NOT NULL DEFAULT 'plain';
     ALTER TABLE news_posts ADD COLUMN IF NOT EXISTS cover_image_alt VARCHAR(255) NOT NULL DEFAULT '';
+    ALTER TABLE news_posts ADD COLUMN IF NOT EXISTS cover_image_position JSONB;
 
     CREATE TABLE IF NOT EXISTS news_post_authors (
       news_post_id BIGINT NOT NULL REFERENCES news_posts(id) ON DELETE CASCADE,
@@ -346,10 +351,10 @@ export async function createNewsPost(
       `
       INSERT INTO news_posts (
         title, slug, excerpt, body, body_format, cover_image_url, cover_image_alt, cover_media_id, author_name,
-        status, published_at, created_by
+        status, published_at, created_by, cover_image_position
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::varchar,
         CASE WHEN $11::timestamptz IS NOT NULL THEN $11::timestamptz
-          WHEN $10::varchar = 'published' THEN CURRENT_TIMESTAMP ELSE NULL END, $12)
+          WHEN $10::varchar = 'published' THEN CURRENT_TIMESTAMP ELSE NULL END, $12, $13::jsonb)
       RETURNING ${SELECT_FIELDS}
     `,
       [
@@ -365,6 +370,7 @@ export async function createNewsPost(
         input.status,
         input.publishAt ?? null,
         userId,
+        input.coverImagePosition ? JSON.stringify(input.coverImagePosition) : null,
       ],
     );
     const post = mapNewsRow(result.rows[0]);
@@ -406,6 +412,11 @@ export async function updateNewsPost(
           cover_image_url = $6,
           cover_image_alt = $7,
           cover_media_id = $8,
+          cover_image_position = CASE
+            WHEN $15::boolean THEN $14::jsonb
+            WHEN cover_image_url IS NOT DISTINCT FROM $6 AND cover_media_id IS NOT DISTINCT FROM $8
+              THEN cover_image_position
+          END,
           author_name = $9,
           status = $10,
           published_at = CASE
@@ -433,6 +444,8 @@ export async function updateNewsPost(
         input.publishAt ?? null,
         draftOnly,
         userId,
+        input.coverImagePosition ? JSON.stringify(input.coverImagePosition) : null,
+        input.coverImagePosition !== undefined,
       ],
     );
     if (!result.rows[0]) return null;
@@ -721,6 +734,7 @@ function mapNewsRow(row: NewsRow): NewsPost {
     bodyFormat: row.body_format || "plain",
     coverImageUrl: row.cover_image_url,
     coverImageAlt: row.cover_image_alt || "",
+    coverImagePosition: PhotoPositionSchema.safeParse(row.cover_image_position).data ?? null,
     coverMediaId: row.cover_media_id || null,
     authorName: row.author_name,
     status: row.status,

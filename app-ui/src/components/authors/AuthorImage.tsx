@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 interface AuthorImageProps {
   src?: unknown;
@@ -6,9 +6,10 @@ interface AuthorImageProps {
   alt?: string;
   className?: string;
   fallback?: ReactNode;
+  style?: CSSProperties;
 }
 
-export function AuthorImage({ src, name, alt = "", className, fallback }: AuthorImageProps) {
+export function AuthorImage({ src, name, alt = "", className, fallback, style }: AuthorImageProps) {
   const [imageSource, setImageSource] = useState(() => normalizeAuthorImage(src));
   const [imageFailed, setImageFailed] = useState(() => !normalizeAuthorImage(src));
 
@@ -35,6 +36,7 @@ export function AuthorImage({ src, name, alt = "", className, fallback }: Author
       src={imageSource}
       alt={alt}
       className={className}
+      style={style}
       onError={() => {
         setImageFailed(true);
       }}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, ArrowUpRight, Building2, FileSearch, Pause, Play } from "lucide-react";
 import { motion } from "motion/react";
 import { DEFAULT_EXPERIENCE_CONTACT_CTA } from "../../../../Deno/shared/experienceConfig";
+import { photoObjectPosition, type PhotoPosition } from "../../../../shared/photoPosition";
 import { CategoryIcon } from "../../components/documents/CategoryIcon";
 import { PublicDocumentResultCard } from "../../components/public/PublicDocumentResultCard";
 import { NewsPreviewCard } from "../../components/public/NewsPreviewCard";
@@ -21,13 +22,13 @@ import { CATEGORY_ORDER, getCategoryMeta, type DocumentCategory } from "../../li
 import { experienceBlockProps, usePublicExperience } from "../../lib/api/experience";
 import { ExperienceCanvasText, sendCanvasMessage } from "../../components/public/ExperienceCanvasText";
 
-type HeroImage = { url: string; alt?: string };
+type HeroImage = { url: string; alt?: string; position?: PhotoPosition };
 const fallbackHeroImage: HeroImage = { url: "/Components/images/1.jpg", alt: "" };
 const openingHeroImageKey = "peas-home-opening-photo-v1";
 
 function getHeroImages(images: unknown): HeroImage[] {
   return Array.isArray(images) && images.length
-    ? images.map((image) => ({ url: image?.url || fallbackHeroImage.url, alt: image?.alt }))
+    ? images.map((image) => ({ url: image?.url || fallbackHeroImage.url, alt: image?.alt, position: image?.position }))
     : [fallbackHeroImage];
 }
 
@@ -177,6 +178,7 @@ export function PublicHomePage() {
             <img
               src={image.url}
               alt={image.alt || ""}
+              style={{ objectPosition: photoObjectPosition(image.position) }}
               fetchPriority={index === heroImageIndex ? "high" : "low"}
               aria-hidden={index !== heroImageIndex}
               className={`peas-public-hero__image${index === heroImageIndex ? " is-active" : ""}`}
@@ -401,23 +403,20 @@ export function PublicHomePage() {
             </div>
             <a className="peas-public-latest__browse" href="/pages/searchResultsPage.html">
               Browse all research
-              <ArrowRight aria-hidden="true" />
             </a>
           </div>
 
           <div className="peas-public-recent-grid" aria-busy={loading}>
             {loading ? Array.from({ length: 3 }).map((_, index) => (
               <div className="peas-public-recent-card peas-public-recent-card--loading" aria-hidden="true" key={index}>
-                <div className="peas-public-recent-card__topline">
-                  <Skeleton className="peas-public-recent-card__icon-skeleton" />
-                  <Skeleton className="peas-public-recent-card__tag-skeleton" />
-                </div>
+                <Skeleton className="peas-public-recent-card__tag-skeleton" />
                 <Skeleton className="peas-public-recent-card__title-skeleton" />
                 <Skeleton className="peas-public-recent-card__title-skeleton peas-public-recent-card__title-skeleton--short" />
                 <div className="peas-public-recent-card__loading-meta">
                   <Skeleton />
                   <Skeleton />
                 </div>
+                <Skeleton className="peas-public-recent-card__action-skeleton" />
               </div>
             )) : latestDocuments.length > 0 ? latestDocuments.map((document, index) => (
               <PublicDocumentResultCard
@@ -429,7 +428,6 @@ export function PublicHomePage() {
               />
             )) : (
               <div className="peas-public-empty">
-                <FileSearch aria-hidden="true" />
                 <div>
                   <strong>No recent works yet</strong>
                   <p>Newly published repository records will appear here.</p>

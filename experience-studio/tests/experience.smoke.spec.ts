@@ -237,6 +237,10 @@ test("publish blockers link to the exact field and stale drafts cannot publish",
   await expect(page.getByRole("heading", { name: "Welcome slideshow" })).toBeFocused();
   await page.getByRole("button", { name: "Show slideshow photo 2" }).click();
   await expect(canvas.getByRole("button", { name: "Show background photo 2" })).toHaveAttribute("aria-pressed", "true");
+  const verticalPosition = page.getByRole("slider", { name: "Vertical position" });
+  const canvasPhoto = canvas.locator(".peas-public-hero__image.is-active");
+  await verticalPosition.press("End");
+  await expect(canvasPhoto).toHaveCSS("object-position", "50% 100%");
   const description = page.getByPlaceholder("Describe slideshow photo 2");
   await page.route("**/api/admin/experience/assets", (route) => route.fulfill({
     json: { asset: { file_path: "/Components/images/1.jpg" } },
@@ -247,6 +251,7 @@ test("publish blockers link to the exact field and stale drafts cannot publish",
     buffer: Buffer.from("fixture"),
   });
   await expect(description).toHaveValue("");
+  await expect(verticalPosition).toHaveValue("50");
   await expect(canvas.locator(".peas-public-hero__image.is-active")).toHaveAttribute("src", "/Components/images/1.jpg");
   await page.getByRole("button", { name: "Review changes" }).click();
   const blockers = page.getByRole("region", { name: "Publishing blocked" });

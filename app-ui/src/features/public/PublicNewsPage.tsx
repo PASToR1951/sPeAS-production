@@ -14,6 +14,7 @@ import { Button } from "../../components/ui/button";
 import { PeasToaster } from "../../components/ui/toast";
 import { ApiError, getErrorMessage } from "../../lib/api/http";
 import { fetchPublishedNews, fetchPublishedNewsPost, type NewsPost } from "../../lib/api/news";
+import { photoObjectPosition } from "../../../../shared/photoPosition";
 
 const PAGE_SIZE = 9;
 
@@ -166,8 +167,9 @@ function NewsCoverMedia({ post }: { post: NewsPost }) {
   const variants = cover?.variants.filter((variant) => variant.key.startsWith("image-") && variant.mimeType === "image/webp").sort((a, b) => (b.width || 0) - (a.width || 0)) || [];
   const fallback = cover?.variants.find((variant) => variant.mimeType === "image/jpeg" || variant.mimeType === "image/png") || variants[0];
   if (!cover && !post.coverImageUrl) return null;
-  if (!cover) return <img className="peas-news-article__cover" src={post.coverImageUrl || ""} alt={post.coverImageAlt || ""} />;
-  return <picture className="peas-news-article__cover"><source type="image/webp" srcSet={variants.map((variant) => `${variant.url} ${variant.width}w`).join(", ")} sizes="(max-width: 47rem) calc(100vw - 2rem), 45rem" /><img src={fallback?.url || post.coverImageUrl || ""} alt={cover.isDecorative ? "" : cover.altText || post.coverImageAlt || ""} width={cover.width || undefined} height={cover.height || undefined} loading="eager" decoding="async" /></picture>;
+  const style = { objectPosition: photoObjectPosition(post.coverImagePosition) };
+  if (!cover) return <img className="peas-news-article__cover" src={post.coverImageUrl || ""} alt={post.coverImageAlt || ""} style={style} />;
+  return <picture className="peas-news-article__cover"><source type="image/webp" srcSet={variants.map((variant) => `${variant.url} ${variant.width}w`).join(", ")} sizes="(max-width: 47rem) calc(100vw - 2rem), 45rem" /><img src={fallback?.url || post.coverImageUrl || ""} alt={cover.isDecorative ? "" : cover.altText || post.coverImageAlt || ""} width={cover.width || undefined} height={cover.height || undefined} loading="eager" decoding="async" style={style} /></picture>;
 }
 
 function NewsArticleShare({ post }: { post: NewsPost }) {
