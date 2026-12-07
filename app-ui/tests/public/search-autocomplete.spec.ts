@@ -110,7 +110,7 @@ test("home search fades in place and honors reduced motion", async ({ page, isMo
   await expect(trigger).toHaveCSS("transition-duration", "0s");
 });
 
-test("public search autocomplete groups mixed destinations and supports keyboard selection", async ({ page }) => {
+test("public search autocomplete supports keyboard submission and suggestion selection", async ({ page }) => {
   await page.route("**/api/categories*", (route) => route.fulfill({ json: [{ name: "THESIS", count: 1 }] }));
   await page.route("**/api/research-agendas*", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/documents?*", (route) => route.fulfill({ json: { documents: [], totalCount: 0, totalPages: 0, currentPage: 1 } }));
@@ -138,6 +138,19 @@ test("public search autocomplete groups mixed destinations and supports keyboard
   await expect(page.getByRole("option", { name: /A viewed thesis/ })).toHaveAttribute("href", "/pages/guest-single.html?id=1");
   await expect(page.getByRole("option", { name: /A viewed thesis/ }).locator("mark")).toHaveText(["th", "TH", "th"]);
   await expect(page.getByRole("option", { name: /Research Week News/ })).toHaveAttribute("href", "/news/research-week-news.html");
+  const suggestions = page.getByRole("listbox", { name: "Search suggestions" });
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "Results for “th”" })).toBeVisible();
+  await expect(suggestions).toBeHidden();
+  await expect(input).not.toBeFocused();
+
+  await input.focus();
+  await expect(suggestions).toBeVisible();
+  await input.press("Enter");
+  await expect(suggestions).toBeHidden();
+  await expect(input).not.toBeFocused();
+
+  await input.focus();
   await input.press("ArrowDown");
   await input.press("Escape");
   await expect(page.getByRole("listbox", { name: "Search suggestions" })).toHaveCount(0);
@@ -181,7 +194,10 @@ test("a shared keyword URL resolves the label and recovers an out-of-range page"
     expect(params.get("keyword")).toBe("20");
     expect(params.get("category")).toBe("THESIS");
     return route.fulfill({ json: {
-      documents: [{ id: 1, title: "A related thesis", document_type: "THESIS" }],
+      documents: [
+        { id: 1, title: "A related thesis", document_type: "THESIS" },
+        { id: 2, title: "Living Through COVID-19", document_type: "THESIS" },
+      ],
       totalCount: 9, totalPages: 2, currentPage: 2, keywordName: "COVID-19",
     } });
   });
@@ -192,6 +208,12 @@ test("a shared keyword URL resolves the label and recovers an out-of-range page"
   await expect(page).toHaveURL(/keyword=20&category=THESIS&page=2$/);
   await expect(page.getByRole("heading", { name: "Keyword “COVID-19”" })).toBeVisible();
   await expect(input).toHaveValue("COVID-19");
+  const keywordOnlyCard = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "A related thesis" }) });
+  await expect(keywordOnlyCard.getByText("Matched keyword: COVID-19")).toBeVisible();
+  await expect(keywordOnlyCard.locator("mark")).toHaveText("COVID-19");
+  const titleMatchCard = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Living Through COVID-19" }) });
+  await expect(titleMatchCard.getByText(/Matched keyword/)).toHaveCount(0);
+  await expect(titleMatchCard.locator("h3 mark")).toHaveText("COVID-19");
   await expect(page.getByText("9 records found")).toBeVisible();
   await expect(page.getByRole("button", { name: "Filter by Thesis, 24 records in the full archive" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("navigation", { name: "Search results pagination" })).toBeVisible();

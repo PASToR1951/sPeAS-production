@@ -98,9 +98,11 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
   }, []);
 
   function submit() {
+    setOpen(false);
+    setActiveIndex(-1);
+    inputRef.current?.blur();
     markPendingSearch(value, source);
     onSubmit();
-    setOpen(false);
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
@@ -119,10 +121,14 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
       setActiveIndex(-1);
       return;
     }
-    if (event.key === "Enter" && activeIndex >= 0 && flattened[activeIndex]) {
-      event.preventDefault();
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+
+    event.preventDefault();
+    if (open && activeIndex >= 0 && flattened[activeIndex]) {
       choose(flattened[activeIndex]);
+      return;
     }
+    submit();
   }
 
   function choose(suggestion: SearchSuggestion) {

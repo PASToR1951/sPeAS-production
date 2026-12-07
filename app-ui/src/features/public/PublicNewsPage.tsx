@@ -103,7 +103,6 @@ function NewsFeed({ posts, page, totalCount, totalPages, onPageChange }: {
     <>
       <section className="peas-news-hero" aria-labelledby="news-title">
         <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
-          <span>Office of Research &amp; Publications</span>
           <h1 id="news-title">News from Research &amp; Publications</h1>
           <p>Department announcements, research activities, publication milestones, events, and opportunities for the Paulinian community.</p>
         </motion.div>
@@ -111,7 +110,6 @@ function NewsFeed({ posts, page, totalCount, totalPages, onPageChange }: {
 
       <section className="peas-news-feed" aria-labelledby="latest-news-title">
         <div className="peas-news-feed__heading">
-          <span>Department Updates</span>
           <h2 id="latest-news-title">Latest news</h2>
         </div>
         {posts.length ? (

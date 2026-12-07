@@ -351,7 +351,6 @@ export const experiencePuckConfig: Config = {
     FaqBlock: {
       label: "FAQ Content",
       fields: {
-        eyebrow: { type: "text" },
         title: { type: "text" },
         description: { type: "textarea" },
         categories: faqCategoryArrayField,
@@ -370,9 +369,9 @@ export const experiencePuckConfig: Config = {
         contactLabel: "Contact the office",
         contactHref: "/contact.html",
       },
-      render: ({ id, eyebrow, title, description, categories, contactTitle, contactBody, contactLabel, contactHref }) => (
+      render: ({ id, title, description, categories, contactTitle, contactBody, contactLabel, contactHref }) => (
         <section id={id} className="xp-faq-preview">
-          <SectionHeader eyebrow={eyebrow} title={title} body={description} />
+          <SectionHeader title={title} body={description} />
           {asArray<FaqCategory>(categories).map((category) => (
             <div className="xp-faq-preview__group" key={category.label}>
               <h3>{category.label}</h3>

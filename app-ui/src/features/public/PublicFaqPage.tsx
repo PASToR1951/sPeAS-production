@@ -9,7 +9,6 @@ import { experienceBlockProps, usePublicExperience } from "../../lib/api/experie
 type FaqItem = { id?: string; question?: string; answer?: string };
 type FaqCategory = { id?: string; label?: string; items?: FaqItem[] };
 type FaqProps = {
-  eyebrow?: string;
   title?: string;
   description?: string;
   categories?: FaqCategory[];
@@ -68,7 +67,6 @@ export function PublicFaqPage() {
       <section className="peas-faq-hero" data-experience-section={canvasMode ? "FaqBlock" : undefined} aria-labelledby="faq-title">
         <div className="peas-faq-hero__inner">
           <div className="peas-faq-hero__copy">
-            <span className="peas-faq-eyebrow"><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="eyebrow" label="Text above the FAQ title" value={String(content.eyebrow || "Help for readers")} /></span>
             <h1 id="faq-title"><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="title" label="FAQ title" value={String(content.title || "Frequently asked questions")} /></h1>
             <p><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="description" label="FAQ introduction" value={String(content.description || "Find answers about PeAS.")} multiline /></p>
           </div>
@@ -162,7 +160,6 @@ export function PublicFaqPage() {
 
       <section className="peas-faq-contact" data-experience-section={canvasMode ? "FaqBlock" : undefined} aria-labelledby="faq-contact-title">
         <div>
-          <span>Need more help?</span>
           <h2 id="faq-contact-title"><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="contactTitle" label="FAQ contact title" value={String(content.contactTitle || "Still have a question?")} /></h2>
           <p><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="contactBody" label="FAQ contact text" value={String(content.contactBody || "Send the office an inquiry and keep your reference code for follow-up.")} multiline /></p>
         </div>

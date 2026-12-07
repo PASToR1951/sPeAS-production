@@ -15,6 +15,7 @@ interface PublicDocumentResultCardProps {
   variant?: "default" | "recent" | "search";
   isNewest?: boolean;
   searchQuery?: string;
+  matchedKeyword?: string;
   showCategoryBadge?: boolean;
 }
 
@@ -73,6 +74,7 @@ export function PublicDocumentResultCard({
   variant = "default",
   isNewest = false,
   searchQuery,
+  matchedKeyword,
   showCategoryBadge = true,
 }: PublicDocumentResultCardProps) {
   const publicationId = useId();
@@ -102,6 +104,9 @@ export function PublicDocumentResultCard({
     const title = issuePeriod && document.title.endsWith(periodSuffix)
       ? document.title.slice(0, -periodSuffix.length)
       : document.title;
+    const visibleMatchedKeyword = matchedKeyword && !title.toLowerCase().includes(matchedKeyword.toLowerCase())
+      ? matchedKeyword
+      : undefined;
     const issueMetadata = document.isCompiled ? [
       document.issue && `Issue ${document.issue}`,
       isJournalIssue ? schoolYear : issuePeriod.replace("-", "–"),
@@ -125,6 +130,11 @@ export function PublicDocumentResultCard({
             <p className="peas-public-search-result-card__labels">
               <strong><PublicSearchMatch text={category.label} query={searchQuery} /></strong>
               {" · "}{document.isCompiled ? "Issue" : "Paper"}
+            </p>
+          ) : null}
+          {visibleMatchedKeyword ? (
+            <p className="peas-public-search-result-card__publication">
+              Matched keyword: <PublicSearchMatch text={visibleMatchedKeyword} query={searchQuery} />
             </p>
           ) : null}
           {issueMetadata ? (

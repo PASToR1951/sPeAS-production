@@ -38,13 +38,23 @@ for (const paperType of ["thesis", "issue paper"]) {
     if (issue) {
       const link = page.getByRole("link", { name: "Teaching Science" });
       await expect(link).toHaveAttribute("href", `/pages/guest-single.html?id=${matchId}`);
-      await expect(page.getByText("Shared keyword: Learning Science")).toBeVisible();
+      const keyword = page.getByRole("link", { name: "Learning Science", exact: true });
+      await expect(keyword).toBeVisible();
       await page.getByRole("button", { name: /Copy .*citation/i }).focus();
       await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
       await expect(link).toBeFocused();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         await page.evaluate(() => window.innerWidth),
       );
+      await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+      await expect(keyword).toBeFocused();
+      const searchRequest = page.waitForRequest((request) =>
+        new URL(request.url()).pathname === "/api/documents" &&
+        new URL(request.url()).searchParams.get("keyword") === "Learning Science"
+      );
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/searchResultsPage\.html\?keyword=Learning\+Science$/);
+      await searchRequest;
     } else {
       await expect(page.getByRole("heading", { name: "Related research" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();

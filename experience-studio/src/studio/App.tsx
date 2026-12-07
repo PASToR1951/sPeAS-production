@@ -122,7 +122,7 @@ const editableFields: Record<string, readonly string[]> = {
   ImageFeatureBlock: ["title", "body", "roles"],
   ResearchAgendaBlock: ["title", "body"],
   CtaBlock: ["title", "body", "label"],
-  FaqBlock: ["categories", "eyebrow", "title", "description", "contactTitle", "contactBody", "contactLabel"],
+  FaqBlock: ["categories", "title", "description", "contactTitle", "contactBody", "contactLabel"],
 };
 
 const locationKey = "peas-experience-editor-location";

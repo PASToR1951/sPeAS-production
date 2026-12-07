@@ -395,9 +395,11 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       assertEquals(issue?.authors, []);
       assertEquals(issue?.issue_author_names, ["Public issue author fixture"]);
     });
-    await t.step("related research ranks public papers across collections and respects publication holds", async () => {
+    await t.step("a thesis can recommend an individual Synergy paper and respects publication holds", async () => {
       const route = "/api/guest/documents/:id/related";
       const title = "Café botany orchid pollination";
+      await client.queryObject("UPDATE compiled_documents SET category='SYNERGY' WHERE id=8");
+      await client.queryObject("UPDATE documents SET document_type='SYNERGY' WHERE id=11");
       await client.queryObject("UPDATE documents SET title=$1, abstract='Orchid pollination in tropical botany' WHERE id IN (6,7,9,10,11,13,14,15)", [title]);
       await client.queryObject(`
         WITH keyword AS (
@@ -435,6 +437,10 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         publicId: paper(11), title, authors: ["Public issue author fixture"], year: null,
         sharedKeyword: "Orchid Pollination",
       });
+      assertEquals(body.items[1].sharedKeyword, null);
+      const { body: synergyPaper } = await request("/api/guest/documents/:id", body.items[0].publicId);
+      assertEquals(synergyPaper.document.parent_issue.id, compiled(8));
+      assertEquals(synergyPaper.document.parent_issue.category, "SYNERGY");
       assertEquals((await request(route, 6)).body, body);
       assertEquals((await request(route, paper(8))).body, { items: [] });
       for (const id of [7, 9, 10, 13, 14, 15]) {

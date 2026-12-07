@@ -7,6 +7,7 @@ import { PublicErrorPage, PublicPageShell } from "../../components/public/Public
 import { Button } from "../../components/ui/button";
 import { PeasToaster } from "../../components/ui/toast";
 import type { LooseRecord } from "../../lib/api/account";
+import { keywordSearchUrl } from "../../lib/api/public";
 import { fetchPublicDocumentDetail, fetchRelatedResearch, getPublicDocumentErrorStatus, type RelatedResearchItem } from "../../lib/api/publicDocument";
 import type { DocumentRecord, PublicAuthorReference } from "../../lib/api/types";
 import { CompiledPublicationTemplate } from "./CompiledPublicationTemplate";
@@ -80,15 +81,13 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
             <small>Published in</small>
             <strong>{parentIssue.label}</strong>
           </span>
-          <Button
+          <a
             className="peas-paper-issue__action"
-            variant={null}
-            size="lg"
+            href={`/pages/guest-compiled.html?id=${encodeURIComponent(parentIssue.id)}`}
             aria-label={`Browse issue: ${parentIssue.label}`}
-            onClick={() => window.location.assign(`/pages/guest-compiled.html?id=${encodeURIComponent(parentIssue.id)}`)}
           >
             Browse issue <ArrowRight aria-hidden="true" />
-          </Button>
+          </a>
         </div>
       ) : null}
       <header className="peas-document-hero">
@@ -142,15 +141,23 @@ function RelatedResearch({ id }: { id: string }) {
       <ul role="list">
         {items.map((item) => (
           <li key={item.publicId}>
-            <a href={`/pages/guest-single.html?id=${encodeURIComponent(item.publicId)}`}>
-              {item.title}
+            <a
+              className="peas-related-research__paper"
+              href={`/pages/guest-single.html?id=${encodeURIComponent(item.publicId)}`}
+            >
+              <span className="peas-related-research__title">{item.title}</span>
+              <ArrowRight className="peas-related-research__arrow" aria-hidden="true" />
             </a>
             {item.authors.length || item.year ? (
               <div className="peas-related-research__meta">
                 {[item.authors.join(", "), item.year].filter(Boolean).join(" · ")}
               </div>
             ) : null}
-            {item.sharedKeyword ? <div className="peas-related-research__meta">Shared keyword: {item.sharedKeyword}</div> : null}
+            {item.sharedKeyword ? (
+              <div className="peas-related-research__match">
+                Shared keyword: <a href={keywordSearchUrl(item.sharedKeyword)}>{item.sharedKeyword}</a>
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

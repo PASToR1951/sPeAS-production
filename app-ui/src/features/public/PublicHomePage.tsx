@@ -9,6 +9,7 @@ import { OrgChart, type OrgChartRoleContent } from "../../components/public/OrgC
 import { PeasOverview } from "../../components/public/PeasOverview";
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { HomeRepositorySearch } from "./HomeRepositorySearch";
+import { SearchPathsWordmark } from "./SearchPathsWordmark";
 import { usePublicSession } from "../../components/public/PublicSessionProvider";
 import { PrismDiagram } from "../../components/public/PrismDiagram";
 import Grainient from "../../components/Grainient";
@@ -465,7 +466,7 @@ export function PublicHomePage() {
                 ))}
               </ul>
             </div>
-            <span className="peas-public-keywords__wordmark" aria-hidden="true">PeAS</span>
+            <SearchPathsWordmark />
           </div>
         </section>
       ) : null}

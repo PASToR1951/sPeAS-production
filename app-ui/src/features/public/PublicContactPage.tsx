@@ -128,7 +128,6 @@ export function PublicContactPage() {
 
       <div className="peas-contact-page__content">
         <section className="peas-contact-intro" aria-labelledby="contact-title">
-          <span>Contact the Office</span>
           <h1 id="contact-title">How can we help?</h1>
           <p>
             Ask about research documents, submissions, repository access, technical concerns,

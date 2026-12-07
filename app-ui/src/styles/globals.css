@@ -9,12 +9,10 @@
 /* Research and Publications news */
 .peas-news-shell { margin: 0 auto; max-width: 1180px; min-height: 65vh; padding: clamp(34px, 6vw, 76px) 22px 80px; }
 .peas-news-hero { background: linear-gradient(135deg, rgba(5, 92, 62, .96), rgba(15, 118, 110, .88)); border-radius: 30px; color: #E6E6E6; padding: clamp(36px, 7vw, 76px); }
-.peas-news-hero span, .peas-news-feed__heading span { font-size: .78rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; }
-.peas-news-hero h1 { font-size: clamp(2.2rem, 5vw, 4.5rem); letter-spacing: -.055em; line-height: .98; margin: 14px 0 20px; max-width: 800px; }
+.peas-news-hero h1 { font-size: clamp(2.2rem, 5vw, 4.5rem); letter-spacing: -.055em; line-height: .98; margin: 0 0 20px; max-width: 800px; }
 .peas-news-hero p { font-size: 1.08rem; line-height: 1.7; margin: 0; max-width: 720px; }
 .peas-news-feed { padding-top: 54px; }
-.peas-news-feed__heading h2 { font-size: clamp(1.8rem, 3vw, 2.7rem); margin: 5px 0 24px; }
-.peas-news-feed__heading span { color: var(--primary); }
+.peas-news-feed__heading h2 { font-size: clamp(1.8rem, 3vw, 2.7rem); margin: 0 0 24px; }
 .peas-news-grid { display: grid; gap: 26px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .peas-news-card { background: #f4f5f3; border: 1px solid #e2e7e3; border-radius: 18px; box-shadow: 0 18px 45px rgba(15, 23, 42, .08); overflow: hidden; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .peas-news-card:hover { border-color: rgba(0, 106, 78, .28); box-shadow: 0 24px 55px rgba(15, 23, 42, .13); transform: translateY(-4px); }
@@ -939,21 +937,11 @@ body.peas-editor-open { overflow: hidden; }
 }
 
 .peas-faq-hero__copy { max-width: 760px; position: relative; z-index: 1; }
-.peas-faq-eyebrow,
-.peas-faq-contact > div > span {
-  color: #f6df9c;
-  display: block;
-  font-size: .7rem;
-  font-weight: 850;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-}
-
 .peas-faq-hero h1 {
   font-size: clamp(2.5rem, 6vw, 5.2rem);
   letter-spacing: -.055em;
   line-height: .98;
-  margin: 18px 0 20px;
+  margin: 0 0 20px;
   max-width: 720px;
 }
 
@@ -1098,7 +1086,7 @@ body.peas-editor-open { overflow: hidden; }
 .peas-faq-empty p { font-size: .86rem; margin: 0 0 8px; }
 
 .peas-faq-contact { align-items: center; background: linear-gradient(135deg, #075b45, #0b7659); border-radius: 24px; color: white; display: flex; gap: 24px; justify-content: space-between; margin: 0 auto 72px; max-width: 1120px; padding: clamp(26px, 4vw, 42px) clamp(22px, 5vw, 58px); }
-.peas-faq-contact h2 { font-size: clamp(1.45rem, 2.8vw, 2.1rem); letter-spacing: -.035em; margin: 8px 0 7px; }
+.peas-faq-contact h2 { font-size: clamp(1.45rem, 2.8vw, 2.1rem); letter-spacing: -.035em; margin: 0 0 7px; }
 .peas-faq-contact p { color: rgba(255, 255, 255, .76); font-size: .9rem; line-height: 1.6; margin: 0; max-width: 600px; }
 .peas-faq-contact > a { align-items: center; background: #d4a017; border-radius: 10px; color: white; display: inline-flex; flex: 0 0 auto; font-size: .82rem; font-weight: 850; gap: 8px; padding: 13px 17px; text-decoration: none; transition: background .16s ease, transform .16s ease; }
 .peas-faq-contact > a:hover { background: #bc890f; transform: translateY(-2px); }
@@ -4699,10 +4687,8 @@ body:has(#react-public-root) {
   text-align: center;
 }
 
-.peas-contact-intro > span,
 .peas-contact-aside > h2 { color: var(--brand-green); }
-.peas-contact-intro > span { font-size: .82rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.peas-contact-intro h1 { font-size: clamp(2.3rem, 5vw, 4.25rem); margin: 12px 0 16px; }
+.peas-contact-intro h1 { font-size: clamp(2.3rem, 5vw, 4.25rem); margin: 0 0 16px; }
 .peas-contact-intro p { color: var(--muted-foreground); font-size: 1.1rem; line-height: 1.7; margin: 0; }
 
 .peas-contact-layout {
@@ -4923,27 +4909,36 @@ body:has(#react-public-root) {
 .peas-paper-issue__publication strong { font-size: 0.9rem; line-height: 1.35; }
 
 .peas-paper-issue__action {
-  background: color-mix(in srgb, var(--brand-gold) 64%, black);
-  color: #fff8e6;
+  align-items: center;
+  color: color-mix(in srgb, var(--brand-gold) 35%, var(--foreground));
+  display: inline-flex;
+  font-size: 0.875rem;
+  font-weight: 650;
+  gap: 8px;
+  min-height: 44px;
   scroll-margin-top: 6rem;
+  text-decoration: none;
 }
 
-.peas-paper-issue__action:hover,
-.peas-paper-issue__action:focus-visible {
-  background: color-mix(in srgb, var(--brand-gold) 58%, black);
+.peas-paper-issue__action:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .peas-paper-issue__action:focus-visible {
-  outline: 2px solid var(--brand-green-dark);
+  outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 
-.peas-paper-issue__action svg { transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
-.peas-paper-issue__action:is(:hover, :focus-visible) svg { transform: translateX(3px); }
+.peas-paper-issue__action svg {
+  flex: none;
+  height: 16px;
+  width: 16px;
+}
 
-@media (prefers-reduced-motion: reduce) {
-  .peas-paper-issue__action:hover:not(:disabled),
-  .peas-paper-issue__action:is(:hover, :focus-visible) svg { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .peas-paper-issue__action svg { transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .peas-paper-issue__action:is(:hover, :focus-visible) svg { transform: translateX(3px); }
 }
 
 @media (max-width: 600px) {
@@ -5001,17 +4996,78 @@ body:has(#react-public-root) {
 .peas-document-access-popup > .peas-ui-button { justify-self: start; }
 .peas-document-access-popup.is-authenticated > .peas-document-save-error { justify-self: end; }
 .peas-related-research {
-  border-top: 1px solid var(--border);
+  background: var(--brand-green-soft);
+  border-radius: var(--radius);
   margin-top: clamp(40px, 5vw, 64px);
-  padding-top: clamp(20px, 3vw, 28px);
+  padding: clamp(20px, 4vw, 32px);
 }
-.peas-related-research h2 { font-size: 1.125rem; margin: 0 0 4px; }
-.peas-related-research ul { list-style: none; margin: 0; padding: 0; }
-.peas-related-research li { overflow-wrap: anywhere; padding: 12px 0; }
-.peas-related-research li + li { border-top: 1px solid var(--border); }
-.peas-related-research li:last-child { padding-bottom: 0; }
-.peas-related-research a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.peas-related-research__meta { color: var(--muted-foreground); font-size: 0.875rem; margin-top: 4px; }
+.peas-related-research h2 {
+  color: var(--brand-green-dark);
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  margin: 0 0 16px;
+}
+.peas-related-research ul {
+  display: grid;
+  gap: 0 28px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.peas-related-research li {
+  border-top: 1px solid color-mix(in srgb, var(--border) 80%, var(--brand-green) 20%);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 14px 0;
+}
+.peas-related-research__paper {
+  align-items: start;
+  color: var(--academic-navy);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  text-decoration: none;
+}
+.peas-related-research a:focus-visible {
+  border-radius: var(--radius);
+  outline: 2px solid var(--brand-green);
+  outline-offset: 4px;
+}
+.peas-related-research__title { font-weight: 650; line-height: 1.4; }
+.peas-related-research__paper:is(:hover, :focus-visible) .peas-related-research__title {
+  color: var(--brand-green-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.peas-related-research__meta { color: var(--academic-slate); font-size: .875rem; }
+.peas-related-research__match { color: var(--brand-green-dark); font-size: .8125rem; margin-top: 4px; }
+.peas-related-research__match a {
+  color: inherit;
+  display: inline-block;
+  font-weight: 650;
+  min-height: 24px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.peas-related-research__arrow {
+  background: var(--brand-green-mist);
+  border-radius: 50%;
+  color: var(--brand-green-dark);
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 8px;
+  width: 32px;
+}
+.peas-related-research__paper:is(:hover, :focus-visible) .peas-related-research__arrow {
+  background: var(--brand-green-dark);
+  color: #fff;
+}
+
+@media (min-width: 720px) {
+  .peas-related-research ul:has(> li:nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .peas-related-research ul:has(> li:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 .peas-author-preview-card { background: #fff; border: 1px solid #dce5e0; border-radius: 16px; box-shadow: 0 20px 50px rgba(15,35,28,.18); color: #243a32; max-width: min(360px, calc(100vw - 32px)); padding: 0; width: 340px; }
 .peas-author-preview-card__inner { display: grid; gap: 12px; padding: 16px; }
@@ -8775,7 +8831,7 @@ button.peas-issue-author-count {
   outline-offset: 2px;
 }
 
-.peas-public-keywords__wordmark {
+.peas-public-keywords__mark {
   --wordmark-ink: color-mix(in srgb, var(--brand-green-dark) 72%, #5e6057);
   color: var(--wordmark-ink);
   font-family: var(--font-display);
@@ -8783,9 +8839,25 @@ button.peas-issue-author-count {
   font-weight: 700;
   letter-spacing: -.04em;
   line-height: 1;
-  pointer-events: none;
+  position: relative;
   user-select: none;
 }
+
+.peas-public-keywords__wordmark { display: block; }
+
+.peas-public-keywords__particles {
+  display: none;
+  height: calc(100% + 80px);
+  left: -40px;
+  max-width: none;
+  pointer-events: none;
+  position: absolute;
+  top: -40px;
+  width: calc(100% + 80px);
+}
+
+.peas-public-keywords__mark[data-particles] .peas-public-keywords__wordmark { visibility: hidden; }
+.peas-public-keywords__mark[data-particles] .peas-public-keywords__particles { display: block; }
 
 @supports (background-clip: text) {
   .peas-public-keywords__wordmark {
@@ -8799,7 +8871,7 @@ button.peas-issue-author-count {
 @media (max-width: 760px) {
   .peas-public-keywords__inner { grid-template-columns: minmax(0, 1fr); }
 
-  .peas-public-keywords__wordmark {
+  .peas-public-keywords__mark {
     font-size: clamp(3.5rem, 14vw, 6rem);
     justify-self: end;
   }
@@ -8807,7 +8879,7 @@ button.peas-issue-author-count {
 
 @media (forced-colors: active) {
   .peas-public-keywords::before,
-  .peas-public-keywords__wordmark { display: none; }
+  .peas-public-keywords__mark { display: none; }
 
   .peas-public-keywords a { border-color: LinkText; }
 }
@@ -9402,6 +9474,7 @@ button.peas-issue-author-count {
 }
 
 .peas-public-results-head h2 {
+  scroll-margin-block-start: 96px;
   color: var(--brand-green-dark);
   font-family: var(--font-display);
   font-size: clamp(1.75rem, 3vw, 2.45rem);
@@ -9433,16 +9506,19 @@ button.peas-issue-author-count {
 }
 
 .peas-public-search-match {
-  background: linear-gradient(
-    177deg,
-    color-mix(in srgb, var(--public-search-yellow) 30%, var(--surface)),
-    color-mix(in srgb, var(--public-search-yellow) 48%, var(--surface))
-  );
-  border-radius: 0.12em 0.07em;
+  background: url("./search-marker.webp") left top no-repeat;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   color: var(--academic-navy);
-  padding-inline: 0.06em;
+  padding-inline: 0.12em;
+}
+
+@media (forced-colors: active) {
+  .peas-public-search-match {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 .peas-public-search-result-card {

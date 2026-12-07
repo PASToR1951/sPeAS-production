@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FileSearch } from "lucide-react";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
 import { PeasErrorState } from "../../components/feedback/PeasStates";
@@ -36,7 +36,9 @@ export function PublicSearchPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
+  const resultsSection = useRef<HTMLElement>(null);
   const resultsTitle = useRef<HTMLHeadingElement>(null);
+  const scrollAfterPagination = useRef(false);
   const keywordName = result?.keywordName ?? (/^\d+$/u.test(submittedQuery) ? "" : submittedQuery);
   const query = draftQuery ?? (queryMode === "keyword" ? keywordName : submittedQuery);
 
@@ -94,6 +96,38 @@ export function PublicSearchPage() {
     loadResults();
     return () => activeRequest.current?.abort();
   }, [loadResults]);
+
+  useLayoutEffect(() => {
+    if (loading || !scrollAfterPagination.current) return;
+    scrollAfterPagination.current = false;
+    const section = resultsSection.current;
+    const title = resultsTitle.current;
+    if (!section || !title) return;
+
+    title.focus({ preventScroll: true });
+    const viewport = document.documentElement;
+    const reservedHeight = parseFloat(section.style.paddingBlockEnd) || 0;
+    const offset = parseFloat(getComputedStyle(title).scrollMarginBlockStart);
+    const maxScroll = viewport.scrollHeight - viewport.clientHeight - reservedHeight;
+    const top = Math.max(0, Math.min(maxScroll, window.scrollY + title.getBoundingClientRect().top - offset));
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reduceMotion || Math.abs(window.scrollY - top) < 1) {
+      section.style.removeProperty("padding-block-end");
+      window.scrollTo({ top, behavior: "instant" });
+      return;
+    }
+
+    const releaseSpace = () => {
+      window.clearTimeout(fallback);
+      document.removeEventListener("scrollend", releaseSpace);
+      if (!scrollAfterPagination.current) section.style.removeProperty("padding-block-end");
+    };
+    const fallback = window.setTimeout(releaseSpace, 1500);
+    document.addEventListener("scrollend", releaseSpace);
+    window.scrollTo({ top, behavior: "smooth" });
+    return releaseSpace;
+  }, [loading]);
 
   useEffect(() => {
     const refreshVisibleCatalog = () => {
@@ -265,7 +299,7 @@ export function PublicSearchPage() {
           </div>
         </section>
 
-        <section className="peas-public-results" aria-labelledby="public-results-title">
+        <section className="peas-public-results" ref={resultsSection} aria-labelledby="public-results-title">
           <div className="peas-public-results-head">
             <div>
               <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
@@ -317,6 +351,7 @@ export function PublicSearchPage() {
                     variant="search"
                     showCategoryBadge={showCategoryBadges}
                     searchQuery={queryMode === "keyword" ? keywordName : result.spellingSuggestion ?? submittedQuery}
+                    matchedKeyword={queryMode === "keyword" ? keywordName : undefined}
                     key={`${document.id}-${document.isCompiled}`}
                   />
                 ))}
@@ -328,8 +363,16 @@ export function PublicSearchPage() {
                 visibleCount={visibleCount}
                 label="Search results pagination"
                 onPageChange={(nextPage) => {
+                  if (nextPage === page) return;
+                  scrollAfterPagination.current = true;
+                  const section = resultsSection.current;
+                  if (section) {
+                    // Preserve the scroll range while the results are replaced.
+                    const previousReserve = parseFloat(section.style.paddingBlockEnd) || 0;
+                    section.style.paddingBlockEnd = `${section.offsetHeight - previousReserve}px`;
+                  }
+                  setLoading(true);
                   setPage(nextPage);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
               />
             </>
