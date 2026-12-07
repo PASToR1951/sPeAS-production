@@ -7,7 +7,7 @@ import { PublicErrorPage, PublicPageShell } from "../../components/public/Public
 import { Button } from "../../components/ui/button";
 import { PeasToaster } from "../../components/ui/toast";
 import type { LooseRecord } from "../../lib/api/account";
-import { fetchPublicDocumentDetail, getPublicDocumentErrorStatus } from "../../lib/api/publicDocument";
+import { fetchPublicDocumentDetail, fetchRelatedResearch, getPublicDocumentErrorStatus, type RelatedResearchItem } from "../../lib/api/publicDocument";
 import type { DocumentRecord, PublicAuthorReference } from "../../lib/api/types";
 import { CompiledPublicationTemplate } from "./CompiledPublicationTemplate";
 import { PublicationActions } from "./PublicationActions";
@@ -115,9 +115,46 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
         <TermSection title="Keywords" values={classification.keywords} parameter="keyword" />
       </div>
       <div className="peas-document-layout">
-        <article><DocumentDownloadPanel id={id} available={item.download_available === true} citation={citation} /></article>
+        <article>
+          <DocumentDownloadPanel id={id} available={item.download_available === true} citation={citation} />
+          <RelatedResearch key={id} id={id} />
+        </article>
       </div>
     </>
+  );
+}
+
+function RelatedResearch({ id }: { id: string }) {
+  const [items, setItems] = useState<RelatedResearchItem[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchRelatedResearch(id, controller.signal)
+      .then((results) => { if (!controller.signal.aborted) setItems(results); })
+      .catch(() => { /* The paper stays available if the optional lookup fails. */ });
+    return () => controller.abort();
+  }, [id]);
+
+  if (!items.length) return null;
+
+  return (
+    <section className="peas-related-research" aria-labelledby="related-research-title">
+      <h2 id="related-research-title">Related research</h2>
+      <ul role="list">
+        {items.map((item) => (
+          <li key={item.publicId}>
+            <a href={`/pages/guest-single.html?id=${encodeURIComponent(item.publicId)}`}>
+              {item.title}
+            </a>
+            {item.authors.length || item.year ? (
+              <div className="peas-related-research__meta">
+                {[item.authors.join(", "), item.year].filter(Boolean).join(" · ")}
+              </div>
+            ) : null}
+            {item.sharedKeyword ? <div className="peas-related-research__meta">Shared keyword: {item.sharedKeyword}</div> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

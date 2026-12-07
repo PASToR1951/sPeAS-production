@@ -14,6 +14,7 @@ import { isAuthenticated, isAdmin, requireCapability } from "../middleware/authM
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { SystemLogsModel } from "../models/systemLogsModel.ts";
 import { canViewDocument } from "../services/contentAuthorizationService.ts";
+import { getRelatedResearch } from "../services/relatedResearchService.ts";
 import { getDocumentClassification } from "../services/documentClassificationService.ts";
 import { abstractTargetResolved, currentTargetStatus } from "../services/abstractWorkflowService.ts";
 import { recordRepositoryActivity } from "../services/operationalReportingService.ts";
@@ -219,6 +220,26 @@ const getDocumentById = async (ctx: RouterContext<any, any, any>) => {
     ctx.response.body = sessionData && !isGuestRequest
         ? responseBody
         : removeDocumentFileFields(responseBody);
+};
+
+const getGuestRelatedResearch = async (ctx: RouterContext<any, any, any>) => {
+    ctx.response.headers.set("Cache-Control", "no-store");
+    const id = Number(ctx.params.id);
+    try {
+        const items = Number.isSafeInteger(id) && id > 0 && id <= 2_147_483_647
+            ? await getRelatedResearch(id)
+            : null;
+        if (items === null) {
+            ctx.response.status = 404;
+            ctx.response.body = { error: "Document not found" };
+            return;
+        }
+        ctx.response.body = { items };
+    } catch (error) {
+        console.error("Could not load related research:", error);
+        ctx.response.status = 500;
+        ctx.response.body = { error: "Could not load related research" };
+    }
 };
 
 // Guest document handler - serves limited document information for guest pages
@@ -1298,6 +1319,7 @@ export const documentRoutes: Route[] = [
     { method: "DELETE", path: "/documents/:id", handler: deleteDocument, middleware: [isAuthenticated, isAdmin] },
     { method: "DELETE", path: "/documents/:id/hard-delete", handler: hardDeleteDocument, middleware: [isAuthenticated, isAdmin] },
     { method: "GET", path: "/guest/documents/:id", handler: getGuestDocumentById },
+    { method: "GET", path: "/guest/documents/:id/related", handler: getGuestRelatedResearch },
     { method: "GET", path: "/guest/documents/:id/authors", handler: getDocumentAuthorsById },
     { method: "GET", path: "/public/documents/:id", handler: getPublicDocumentById },
     { method: "GET", path: "/public/documents/:id/authors", handler: getDocumentAuthorsById },

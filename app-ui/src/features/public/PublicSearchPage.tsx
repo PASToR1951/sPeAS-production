@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, FileSearch, LibraryBig, UsersRound, X } from "lucide-react";
-import { motion } from "motion/react";
+import { FileSearch } from "lucide-react";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
 import { PeasErrorState } from "../../components/feedback/PeasStates";
 import { PublicDocumentResultCard } from "../../components/public/PublicDocumentResultCard";
-import { CategoryIcon } from "../../components/documents/CategoryIcon";
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { PublicSearchCombobox } from "../../components/public/PublicSearchCombobox";
 import { usePublicSession } from "../../components/public/PublicSessionProvider";
@@ -140,6 +138,9 @@ export function PublicSearchPage() {
 
   const totalCount = result?.totalCount ?? 0;
   const visibleCount = result?.documents.length ?? 0;
+  const firstCategory = result?.documents[0]?.category;
+  const showCategoryBadges = category === "All"
+    && (result?.documents.some((document) => document.category !== firstCategory) ?? false);
   const paperCount = result?.paperCount ?? 0;
   const issueCount = result?.issueCount ?? 0;
   const resultBreakdown = [
@@ -177,25 +178,18 @@ export function PublicSearchPage() {
   return (
     <PublicPageShell mainClassName="peas-public-search-shell peas-public-search-page">
         <section className="peas-public-search-hero" aria-labelledby="public-search-title">
-          <motion.div
-            className="peas-public-search-hero__copy"
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, ease: "easeOut" }}
-          >
+          <div className="peas-public-search-hero__copy">
             <h1 id="public-search-title">Search the research archive</h1>
             <p>Find theses, dissertations, journals, and institutional publications by title, author, keyword, or collection.</p>
-          </motion.div>
+          </div>
           <div className="peas-public-search-hero__summary" aria-live="polite">
             <div>
-              <LibraryBig aria-hidden="true" />
               <span>
                 <strong>{loading ? "—" : totalCount}</strong>
-                <small>{hasFilters ? "matching records" : "records available"}</small>
+                <small>{hasFilters ? (totalCount === 1 ? "matching record" : "matching records") : (totalCount === 1 ? "record available" : "records available")}</small>
               </span>
             </div>
             <div>
-              <UsersRound aria-hidden="true" />
               <span>
                 <strong>{authorCount ?? "—"}</strong>
                 <small>{authorCount === 1 ? "author represented" : "authors represented"}</small>
@@ -236,7 +230,6 @@ export function PublicSearchPage() {
             </label>
             <Button type="submit">
               Search
-              <ArrowRight aria-hidden="true" />
             </Button>
           </form>
 
@@ -263,9 +256,6 @@ export function PublicSearchPage() {
                       setCategory(item);
                     }}
                   >
-                    <span className="peas-public-search-chip__icon">
-                      <CategoryIcon category={item} />
-                    </span>
                     <span>{meta.label}</span>
                     {count !== null ? <small>{count}</small> : null}
                   </button>
@@ -278,21 +268,20 @@ export function PublicSearchPage() {
         <section className="peas-public-results" aria-labelledby="public-results-title">
           <div className="peas-public-results-head">
             <div>
-              <span>{loading ? "Searching the archive" : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
               <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
+              <p className="peas-public-results-summary">
+                <span>{loading ? "Searching the archive…" : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
+                {!loading && resultBreakdown ? <><span aria-hidden="true">·</span><span>{resultBreakdown}</span></> : null}
+              </p>
               {!loading && totalCount > 0 && result?.spellingSuggestion ? <p role="status">Showing results for “{result.spellingSuggestion}”.</p> : null}
-              {!loading && resultBreakdown ? <p>{resultBreakdown}</p> : null}
-              <p>{sort === "latest" ? "Newest publications appear first." : "Oldest publications appear first."}</p>
             </div>
             <div className="peas-public-results-actions">
               {hasFilters ? (
                 <Button
                   variant="outline"
-                  size="sm"
                   className="peas-public-results-clear"
                   onClick={clearFilters}
                 >
-                  <X aria-hidden="true" />
                   Clear filters
                 </Button>
               ) : null}
@@ -326,6 +315,7 @@ export function PublicSearchPage() {
                     session={session}
                     showDescription
                     variant="search"
+                    showCategoryBadge={showCategoryBadges}
                     searchQuery={queryMode === "keyword" ? keywordName : result.spellingSuggestion ?? submittedQuery}
                     key={`${document.id}-${document.isCompiled}`}
                   />
@@ -367,7 +357,6 @@ function SearchSkeleton() {
     <div className="peas-public-search-results-list" aria-label="Loading search results">
       {Array.from({ length: 4 }).map((_, index) => (
         <div className="peas-public-search-skeleton" key={index}>
-          <Skeleton className="peas-public-search-skeleton__icon" />
           <div className="peas-public-search-skeleton__copy">
             <Skeleton className="peas-public-search-skeleton__label" />
             <Skeleton className="peas-skeleton-line peas-skeleton-line--wide" />

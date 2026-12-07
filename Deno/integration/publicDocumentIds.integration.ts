@@ -395,5 +395,57 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
       assertEquals(issue?.authors, []);
       assertEquals(issue?.issue_author_names, ["Public issue author fixture"]);
     });
+    await t.step("related research ranks public papers across collections and respects publication holds", async () => {
+      const route = "/api/guest/documents/:id/related";
+      const title = "Café botany orchid pollination";
+      await client.queryObject("UPDATE documents SET title=$1, abstract='Orchid pollination in tropical botany' WHERE id IN (6,7,9,10,11,13,14,15)", [title]);
+      await client.queryObject(`
+        WITH keyword AS (
+          INSERT INTO keywords(term, normalized_term)
+          VALUES ('Orchid Pollination', 'orchid pollination') RETURNING id
+        )
+        INSERT INTO document_keywords(document_id, keyword_id)
+        SELECT paper.id, keyword.id FROM keyword CROSS JOIN (VALUES (6), (11)) AS paper(id)
+      `);
+      const { rows: candidates } = await client.queryObject<{ public_id: string; year: number }>(`
+        INSERT INTO documents(title, abstract, file_path, document_type, publication_date, review_status, is_public)
+        SELECT $1, 'Orchid pollination in tropical botany', '', 'DISSERTATION', make_date(year, 1, 1), 'approved', TRUE
+        FROM generate_series(2020, 2022) AS year
+        RETURNING public_id, EXTRACT(YEAR FROM publication_date)::int AS year
+      `, [title]);
+      await client.queryObject(`
+        INSERT INTO documents(title, file_path, document_type, is_public)
+        SELECT 'Unconnected astronomy ' || n, '', 'THESIS', TRUE FROM generate_series(1, 15) AS n
+      `);
+      await client.queryObject(`
+        WITH topic AS (
+          INSERT INTO topics(name, normalized_name, status)
+          VALUES ('Broad topic fixture', 'broad topic fixture', 'approved') RETURNING id
+        )
+        INSERT INTO document_topics(document_id, topic_id)
+        SELECT paper.id, topic.id FROM topic CROSS JOIN (VALUES (6), (8)) AS paper(id)
+      `);
+      candidates.sort((a, b) => b.year - a.year);
+      const { body, headers } = await request(route, paper(6));
+      assertEquals(headers.get("cache-control"), "no-store");
+      assertEquals(body.items.map((item: { publicId: string }) => item.publicId), [
+        paper(11), candidates[0].public_id, candidates[1].public_id,
+      ]);
+      assertEquals(body.items[0], {
+        publicId: paper(11), title, authors: ["Public issue author fixture"], year: null,
+        sharedKeyword: "Orchid Pollination",
+      });
+      assertEquals((await request(route, 6)).body, body);
+      assertEquals((await request(route, paper(8))).body, { items: [] });
+      for (const id of [7, 9, 10, 13, 14, 15]) {
+        assertEquals((await request(route, paper(id))).status, 404);
+      }
+
+      await client.queryObject("UPDATE compiled_documents SET contents_needs_resolution = TRUE WHERE id = 8");
+      assertEquals((await request(route, paper(11))).status, 404);
+      const afterHold = await request(route, paper(6));
+      assertEquals(afterHold.body.items.map((item: { publicId: string }) => item.publicId),
+        candidates.map((candidate) => candidate.public_id));
+    });
   } finally { await pool.end(); }
 });

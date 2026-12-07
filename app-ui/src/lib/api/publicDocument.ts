@@ -30,6 +30,24 @@ export async function fetchPublicDocumentDetail(id: string, compiled: boolean) {
   return { record, children, authors, compiled: actualCompiled };
 }
 
+export interface RelatedResearchItem {
+  publicId: string;
+  title: string;
+  authors: string[];
+  year: number | null;
+  sharedKeyword: string | null;
+}
+
+export async function fetchRelatedResearch(id: string, signal: AbortSignal): Promise<RelatedResearchItem[]> {
+  const response = await fetch(`/api/guest/documents/${encodeURIComponent(id)}/related`, {
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) return [];
+  const { items } = await response.json();
+  return Array.isArray(items) ? items : [];
+}
+
 async function fetchChildren(id: string, record: LooseRecord): Promise<LooseRecord[]> {
   const embedded = record.children ?? record.child_documents ?? record.contained_documents;
   if (Array.isArray(embedded)) return embedded as LooseRecord[];

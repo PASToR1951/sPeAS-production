@@ -1,5 +1,5 @@
 import { formatPublicationDate, formatYearRange } from "../../lib/formatters/date";
-import { ArrowUpRight, BookOpen, CalendarDays, UserRound } from "lucide-react";
+import { BookOpen, CalendarDays, UserRound } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { useEffect, useId, useRef, useState } from "react";
 import { CategoryIcon } from "../documents/CategoryIcon";
@@ -15,6 +15,7 @@ interface PublicDocumentResultCardProps {
   variant?: "default" | "recent" | "search";
   isNewest?: boolean;
   searchQuery?: string;
+  showCategoryBadge?: boolean;
 }
 
 function IssueAuthorPreview({ names, showIcon }: { names: string[]; showIcon: boolean }) {
@@ -72,6 +73,7 @@ export function PublicDocumentResultCard({
   variant = "default",
   isNewest = false,
   searchQuery,
+  showCategoryBadge = true,
 }: PublicDocumentResultCardProps) {
   const publicationId = useId();
   const category = getCategoryMeta(document.category);
@@ -114,18 +116,17 @@ export function PublicDocumentResultCard({
           aria-label={`${action}: ${title}`}
           aria-describedby={issueMetadata || parentIssue ? publicationId : undefined}
         >
-          <span>{action}</span>
-          <ArrowUpRight aria-hidden="true" />
+          {action}
         </a>
-        <span className="peas-public-search-result-card__icon">
-          <CategoryIcon category={category.value} />
-        </span>
 
         <div className="peas-public-search-result-card__content">
-          <div className="peas-public-search-result-card__labels">
-            <span><PublicSearchMatch text={category.label} query={searchQuery} /> · {document.isCompiled ? "Issue" : "Paper"}</span>
-          </div>
           <h3><PublicSearchMatch text={title} query={searchQuery} /></h3>
+          {showCategoryBadge ? (
+            <p className="peas-public-search-result-card__labels">
+              <strong><PublicSearchMatch text={category.label} query={searchQuery} /></strong>
+              {" · "}{document.isCompiled ? "Issue" : "Paper"}
+            </p>
+          ) : null}
           {issueMetadata ? (
             <p id={publicationId} className="peas-public-search-result-card__publication">{issueMetadata}</p>
           ) : parentIssue ? (

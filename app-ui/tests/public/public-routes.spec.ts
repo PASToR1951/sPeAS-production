@@ -1211,8 +1211,10 @@ test("repository search presents focused filters and scannable results", async (
   const searchInput = searchPanel.getByRole("searchbox", { name: "Search by title, author, keyword, or topic" });
   await expect(searchInput).toBeVisible();
   await expect(searchPanel.getByRole("group", { name: "Browse by collection" }).getByRole("button")).toHaveCount(5);
-  await expect(searchPanel.locator(".peas-public-search-chip__icon svg")).toHaveCount(5);
+  await expect(searchPanel.getByRole("group", { name: "Browse by collection" }).locator("svg")).toHaveCount(0);
+  const resultBadges = page.locator(".peas-public-search-result-card__labels");
   await expect(page.locator(".peas-public-search-result-card")).toHaveCount(2);
+  await expect(resultBadges).toHaveText(["Thesis · Paper", "Confluence · Issue"]);
   await expect(page.getByRole("link", { name: `View document: ${documents[0].title}` })).toHaveAttribute("href", "/pages/guest-single.html?id=201");
   await expect(page.getByText("6 papers", { exact: true })).toBeVisible();
 
@@ -1224,6 +1226,8 @@ test("repository search presents focused filters and scannable results", async (
   await thesisFilter.click();
   await thesisRequest;
   await expect(thesisFilter).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".peas-public-search-result-card")).toHaveCount(2);
+  await expect(resultBadges).toHaveCount(0);
 
   await searchInput.fill("community health");
   const queryRequest = page.waitForRequest((request) => {
@@ -1238,7 +1242,7 @@ test("repository search presents focused filters and scannable results", async (
   const sortResults = page.getByRole("combobox", { name: "Sort search results" });
   await expect(searchPanel.getByRole("combobox", { name: "Sort search results" })).toHaveCount(0);
   await sortResults.selectOption("earliest");
-  await expect(page.getByText("Oldest publications appear first.")).toBeVisible();
+  await expect(sortResults).toHaveValue("earliest");
   const clearFilters = page.getByRole("button", { name: "Clear filters" });
   await expect(clearFilters).toBeVisible();
   const actionOrder = await page.locator(".peas-public-results-actions").evaluate((actions) => Array.from(actions.children).map((child) => child.className));
@@ -1246,8 +1250,8 @@ test("repository search presents focused filters and scannable results", async (
   expect(actionOrder[1]).toContain("peas-public-results-sort");
   await clearFilters.click();
   await expect(sortResults).toHaveValue("latest");
-  await expect(page.getByText("Newest publications appear first.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+  await expect(resultBadges).toHaveCount(2);
 
   const viewportWidth = page.viewportSize()?.width ?? 0;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);
@@ -1292,6 +1296,7 @@ test("repository search highlights literal matches across result fields", async 
   await page.getByRole("button", { name: "Clear filters", exact: true }).click();
   await expect(card).toBeVisible();
   await expect(card.locator("mark")).toHaveCount(0);
+  await expect(card.locator(".peas-public-search-result-card__labels")).toHaveCount(0);
 });
 
 test("repository search reports represented public authors", async ({ page }) => {
