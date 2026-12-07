@@ -14,9 +14,10 @@ interface DocumentCardProps {
   onPreview: (document: DocumentRecord, trigger?: HTMLElement) => void;
   onEdit: (document: DocumentRecord) => void;
   onArchive: (document: DocumentRecord) => void;
+  onEditAbstract?: (document: DocumentRecord, trigger?: HTMLButtonElement) => void;
 }
 
-export function PeasDocumentCard({ document, onPreview, onEdit, onArchive }: DocumentCardProps) {
+export function PeasDocumentCard({ document, onPreview, onEdit, onArchive, onEditAbstract }: DocumentCardProps) {
   const category = getCategoryMeta(document.category);
 
   return (
@@ -50,6 +51,7 @@ export function PeasDocumentCard({ document, onPreview, onEdit, onArchive }: Doc
           label={`Actions for ${document.title}`}
           items={[
             { label: "Edit metadata", icon: <Pencil aria-hidden="true" />, onSelect: () => onEdit(document) },
+            ...publishedAbstractAction(document, onEditAbstract),
             { label: "Archive document", icon: <Archive aria-hidden="true" />, onSelect: () => onArchive(document) },
           ]}
         />
@@ -74,6 +76,7 @@ export function PeasCompiledDocumentCard({
   onPreview,
   onEdit,
   onArchive,
+  onEditAbstract,
 }: CompiledDocumentCardProps) {
   const category = getCategoryMeta(document.category);
   const yearRange = formatYearRange(document.startYear, document.endYear);
@@ -147,7 +150,7 @@ export function PeasCompiledDocumentCard({
                   </Button>
                   <PeasActionMenu
                     label={`Actions for ${child.title}`}
-                    items={[{ label: "Edit metadata", icon: <Pencil aria-hidden="true" />, onSelect: () => onEdit(child) }]}
+                    items={[{ label: "Edit metadata", icon: <Pencil aria-hidden="true" />, onSelect: () => onEdit(child) }, ...publishedAbstractAction(child, onEditAbstract)]}
                   />
                 </div>
               </div>
@@ -160,6 +163,12 @@ export function PeasCompiledDocumentCard({
       ) : null}
     </article>
   );
+}
+
+function publishedAbstractAction(document: DocumentRecord, edit?: DocumentCardProps["onEditAbstract"]) {
+  return edit && document.reviewStatus === "approved" && document.isPublic
+    ? [{ label: "Edit abstract", icon: <Pencil aria-hidden="true" />, onSelect: (trigger?: HTMLButtonElement) => edit(document, trigger) }]
+    : [];
 }
 
 const REVIEW_STATUS_ICONS = {

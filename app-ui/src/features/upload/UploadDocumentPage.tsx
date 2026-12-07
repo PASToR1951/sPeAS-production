@@ -1,3 +1,5 @@
+import { cleanAbstractSpacing } from "../../../../shared/abstractDraftFormatting";
+import { AbstractDraftChecks } from "./AbstractDraftChecks";
 import { DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_MAX_FILES, documentExtension, isSupportedDocument } from "../../../../shared/documentFormats";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
@@ -359,7 +361,7 @@ export function UploadDocumentPage() {
           const next = { ...current };
           for (const item of items) {
             const key = abstractTargetKey(item);
-            if (!(key in next) && item.candidate) next[key] = item.candidate;
+            if (!(key in next) && item.candidate) next[key] = cleanAbstractSpacing(item.candidate);
           }
           return next;
         });
@@ -595,7 +597,7 @@ export function UploadDocumentPage() {
     }
     setAbstractActionKey(key);
     try {
-      const unchangedCandidate = Boolean(item.candidate) && draft === item.candidate?.trim();
+      const unchangedCandidate = Boolean(item.candidate) && draft === cleanAbstractSpacing(item.candidate ?? "");
       const updated = await updateAbstractReview(
         item.targetType === "compiled_foreword" ? "compiled-foreword" : "document",
         item.targetId,
@@ -616,7 +618,7 @@ export function UploadDocumentPage() {
     setManualEntryTargets((current) => ({ ...current, [key]: false }));
     setAbstractDrafts((current) => {
       const next = { ...current };
-      if (currentItem?.candidate) next[key] = currentItem.candidate;
+      if (currentItem?.candidate) next[key] = cleanAbstractSpacing(currentItem.candidate);
       else delete next[key];
       return next;
     });
@@ -1689,6 +1691,7 @@ function AbstractExtractionPanel({
             {manualWhileExtracting || candidateAvailableDuringManual ? <div className="peas-upload-extraction__manual-option is-editor" role="status"><div><strong>{candidateAvailableDuringManual ? "Automatic extraction found an abstract" : "Automatic extraction is still running"}</strong><span>{candidateAvailableDuringManual ? "Your manual draft is preserved. You can review the extracted candidate instead, or submit your own text." : "Opening this editor did not stop the background job. You can close it and keep waiting, or submit your own text now. Submitting manual text will stop the current extraction job and use your entry."}</span></div><Button type="button" size="sm" variant="outline" disabled={working || publishing} onClick={() => onKeepWaiting(key)}>{candidateAvailableDuringManual ? "Review extracted candidate" : "Close editor and keep waiting"}</Button></div> : null}
             <label htmlFor={`upload-abstract-${item.targetType}-${item.targetId}`}>{item.candidate && !manualEntryTargets[key] ? "Extracted abstract" : "Manual abstract"}</label>
             <Textarea id={`upload-abstract-${item.targetType}-${item.targetId}`} value={draft} rows={7} disabled={working || publishing} aria-invalid={characterCount > 10_000 || undefined} onChange={(event) => onDraftChange(key, event.currentTarget.value)} />
+            <AbstractDraftChecks title={item.title} text={draft} onChange={(value) => onDraftChange(key, value)} disabled={working || publishing} />
             <div className="peas-upload-extraction__editor-actions"><span className={characterCount > 10_000 ? "is-invalid" : ""}>{characterCount.toLocaleString()} / 10,000 characters</span><Button type="button" disabled={working || publishing || !draft.trim() || characterCount > 10_000} onClick={() => onConfirm(item)}>{working ? "Saving…" : manualEntryTargets[key] ? "Use this manual abstract" : "Confirm abstract"}</Button></div>
           </div> : null}
           </div></div>

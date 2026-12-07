@@ -1,3 +1,5 @@
+import { cleanAbstractSpacing } from "../../../../shared/abstractDraftFormatting";
+import { AbstractDraftChecks } from "./AbstractDraftChecks";
 import { formatFileSize } from "../../components/forms/PeasFileDropzone";
 import { ReviewNoteFields } from "./UploadFileReview";
 import { IssueRangeEditor } from "./IssueRangeEditor";
@@ -993,7 +995,7 @@ function PaperPreparation({
       RenditionReview["abstractAction"]
     >(item.review.abstractAction),
     [abstractText, setAbstractText] = useState(
-      item.review.abstractText || item.abstractCandidate?.text || "",
+      item.review.abstractText || cleanAbstractSpacing(item.abstractCandidate?.text ?? ""),
     );
   const [moveTarget, setMoveTarget] = useState("");
   const [previewPage,setPreviewPage]=useState(1);
@@ -1570,7 +1572,7 @@ function PaperPreparation({
                       e.target.value as RenditionReview["abstractAction"],
                     );
                     if (e.target.value === "accept_candidate") {setAbstractText(
-                        item.abstractCandidate?.text || "",
+                        cleanAbstractSpacing(item.abstractCandidate?.text ?? ""),
                       );}
                   }}
                 >
@@ -1613,6 +1615,11 @@ function PaperPreparation({
                   </Field>
                 )
                 : null}
+              {abstractAction && abstractAction !== "mark_unavailable" ? <AbstractDraftChecks
+                title={metadata.title}
+                text={abstractText}
+                onChange={(value) => { setAbstractAction("save_manual"); setAbstractText(value); }}
+              /> : null}
               {metadataErrors(metadata).length
                 ? (
                   <ul>

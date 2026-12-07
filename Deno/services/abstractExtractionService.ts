@@ -110,25 +110,35 @@ export function normalizePdfText(value: string): string[] {
 }
 
 function normalizePage(value: string): string {
-  const lines = value
-    .split("\n")
-    .map((line) => line.replace(/[ \t]+$/gu, "").trim())
-    .filter(Boolean);
+  const lines = value.split("\n").map((line) => line.trimEnd());
+  while (lines.length && !lines.at(-1)?.trim()) lines.pop();
   // Scanned manuscripts often place an isolated page number below the abstract.
-  if (lines.length > 1 && /^(?:\d{1,4}|[ivxlcdm]{1,8})$/iu.test(lines.at(-1) ?? "")) lines.pop();
+  if (lines.length > 1 && PAGE_NUMBER_PATTERN.test(lines.at(-1)?.trim() ?? "")) lines.pop();
   const paragraphs: string[] = [];
   let current = "";
+  let paragraphStart = false;
+  let previousIndent = 0;
 
-  for (const line of lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      paragraphStart = true;
+      continue;
+    }
+    const indent = rawLine.length - rawLine.trimStart().length;
+    const startsIndentedParagraph = indent >= previousIndent + 2;
+    previousIndent = indent;
     const previous = current;
+    const startsParagraph = paragraphStart || startsIndentedParagraph;
+    paragraphStart = false;
     if (!previous) {
       current = line;
       continue;
     }
     if (
-      isStructuralHeading(previous) || isStructuralHeading(line) ||
+      startsParagraph || isStructuralHeading(previous) || isStructuralHeading(line) ||
       PAGE_NUMBER_PATTERN.test(previous) || PAGE_NUMBER_PATTERN.test(line) ||
-      /[.!?:;)]$/u.test(previous) || /^[A-Z][A-Za-z .'-]{1,80}:?$/u.test(line)
+      /[.!?:]$/u.test(previous) || /^[A-Z][A-Za-z .'-]{1,80}:?$/u.test(line)
     ) {
       paragraphs.push(current);
       current = line;

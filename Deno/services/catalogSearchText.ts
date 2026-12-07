@@ -35,8 +35,14 @@ export function contextualSearchText(term: string): string {
   return term.replace(/^(?:please )?(?:find(?: me)?|show me|look(?:ing)? for) (?:(?:research|studies|articles|papers)(?: (?:on|about))? )?/u, "").trim();
 }
 
+export function publicSearchDescription(paper: "d" | "child") {
+  return `CASE WHEN ${paper}.use_custom_search_summary
+    OR NULLIF(BTRIM(${paper}.abstract, E' \\t\\r\\n'), '') IS NULL
+    THEN NULLIF(BTRIM(${paper}.description, E' \\t\\r\\n'), '') END`;
+}
+
 export function contextualPaperMatch(paper: "d" | "child", param: number, issueText: string) {
-  const metadata = `CONCAT_WS(' ', ${paper}.title, ${paper}.description, ${paper}.abstract, ${issueText},
+  const metadata = `CONCAT_WS(' ', ${paper}.title, ${publicSearchDescription(paper)}, ${paper}.abstract, ${issueText},
     (SELECT STRING_AGG(a.full_name, ' ') FROM document_authors da JOIN authors a ON a.id = da.author_id WHERE da.document_id = ${paper}.id),
     (SELECT STRING_AGG(ra.name, ' ') FROM document_research_agenda dra JOIN research_agenda ra ON ra.id = dra.research_agenda_id
       WHERE dra.document_id = ${paper}.id AND ra.is_official IS TRUE),

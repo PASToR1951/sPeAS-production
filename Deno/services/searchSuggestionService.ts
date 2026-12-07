@@ -1,6 +1,6 @@
 import { pool } from "../config/db.ts";
 import { getNewsArticlePath } from "../../shared/newsArticlePaths.ts";
-import { foldedSearchColumn, foldSearchText } from "./catalogSearchText.ts";
+import { foldedSearchColumn, foldSearchText, publicSearchDescription } from "./catalogSearchText.ts";
 import { fetchDocuments } from "./documentService.ts";
 
 export type SuggestionType = "work" | "news" | "author" | "topic" | "keyword";
@@ -62,7 +62,7 @@ export async function getSearchSuggestions(query: string, category = "All", limi
         SELECT d.id::TEXT AS id, d.public_id, 'document'::TEXT AS record_type, d.title::TEXT AS title,
           d.document_type::TEXT AS category, d.publication_date::TEXT AS publication_date,
           COALESCE((SELECT string_agg(credited.full_name, ', ' ORDER BY attribution.author_order) FROM document_authors attribution JOIN authors credited ON credited.id=attribution.author_id WHERE attribution.document_id=d.id), '') AS authors,
-          CONCAT_WS(' ', d.title, d.description, d.abstract,
+          CONCAT_WS(' ', d.title, ${publicSearchDescription("d")}, d.abstract,
             (SELECT CONCAT_WS(' ',parent.category,'Vol. '||parent.volume,'No. '||parent.issue_number,'AY '||parent.start_year||'-'||parent.end_year,parent.department) FROM compiled_documents parent WHERE parent.id=d.compiled_parent_id),
             string_agg(DISTINCT a.full_name, ' '),
             string_agg(DISTINCT t.name, ' '), string_agg(DISTINCT k.term, ' ')) AS search_text

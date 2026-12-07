@@ -1,6 +1,6 @@
 import { Router } from "../deps.ts";
 import { isAuthenticated, requireCapability } from "../middleware/authMiddleware.ts";
-import { AbstractWorkerUnavailableError, getAbstractWorkerDiagnostics, applyAbstractReview, listAbstractReviews, retryAbstractReview } from "../services/abstractReviewService.ts";
+import { AbstractWorkerUnavailableError, getAbstractWorkerDiagnostics, applyAbstractReview, listAbstractReviews, PublishedAbstractEditError, retryAbstractReview, revisePublishedAbstract } from "../services/abstractReviewService.ts";
 import { SystemLogsModel } from "../models/systemLogsModel.ts";
 import { client } from "../db/denopost_conn.ts";
 import { resolveStoredPdfPath } from "../services/abstractExtractionService.ts";
@@ -54,17 +54,20 @@ for (const target of ["document", "compiled-foreword"] as const) {
     try {
       const body = await ctx.request.body({ type: "json" }).value;
       const action = body?.action;
-      if (action !== "accept_candidate" && action !== "save_manual" && action !== "mark_unavailable") {
+      if (!(action === "revise_published" && targetType === "document") && action !== "accept_candidate" && action !== "save_manual" && action !== "mark_unavailable") {
         ctx.response.status = 400;
-        ctx.response.body = { error: "Action must be accept_candidate, save_manual, or mark_unavailable" };
+        ctx.response.body = { error: "Invalid abstract review action for this target." };
         return;
       }
-      const item = await applyAbstractReview(targetType, targetId, action, String(ctx.state.user.id), body.abstract);
+      const reviewerId = String(ctx.state.user.id);
+      const item = action === "revise_published"
+        ? await revisePublishedAbstract(targetId, reviewerId, body)
+        : await applyAbstractReview(targetType, targetId, action, reviewerId, body.abstract);
       void SystemLogsModel.createLog({
         log_type: "document",
         user_id: String(ctx.state.user.id),
         username: String(ctx.state.user.id),
-        action: action === "accept_candidate" ? "abstract_candidate_accepted" : action === "save_manual" ? "abstract_manually_confirmed" : "abstract_marked_unavailable",
+        action: action === "revise_published" ? "published_abstract_revised" : action === "accept_candidate" ? "abstract_candidate_accepted" : action === "save_manual" ? "abstract_manually_confirmed" : "abstract_marked_unavailable",
         related_id: String(targetId),
         details: { targetType },
       }).catch(() => undefined);
@@ -72,7 +75,7 @@ for (const target of ["document", "compiled-foreword"] as const) {
       ctx.response.body = item;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to update abstract review";
-      ctx.response.status = /not found/iu.test(message) ? 404 : /changed/iu.test(message) ? 409 : /candidate|nonblank|reviewable|10,000/iu.test(message) ? 422 : 500;
+      ctx.response.status = error instanceof PublishedAbstractEditError ? error.status : /not found/iu.test(message) ? 404 : /changed/iu.test(message) ? 409 : /candidate|nonblank|reviewable|10,000/iu.test(message) ? 422 : 500;
       ctx.response.body = { error: message };
     }
   });

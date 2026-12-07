@@ -16,6 +16,10 @@ VALUES (6, 'Public UUID fixture', 'storage/thesis/public-id.pdf', 'THESIS', 'app
        (14, 'Pending parent UUID fixture', 'storage/thesis/public-id.pdf', 'THESIS', 'approved', TRUE, 9, NULL),
        (15, 'Deleted parent UUID fixture', 'storage/thesis/public-id.pdf', 'THESIS', 'approved', TRUE, 10, NULL);
 
+UPDATE documents SET abstract = 'Before correction', abstract_source = 'pdf_text', description = 'Before correction'
+WHERE id IN (6, 11);
+UPDATE documents SET abstract = 'Full historical abstract', description = 'Distinct historical summary' WHERE id = 8;
+
 INSERT INTO compiled_document_items (compiled_document_id, document_id, position)
 VALUES (8, 11, 1), (8, 12, 2), (8, 13, 3)
 ON CONFLICT (compiled_document_id, document_id) DO UPDATE SET position=EXCLUDED.position;

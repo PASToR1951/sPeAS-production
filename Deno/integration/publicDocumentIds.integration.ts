@@ -6,6 +6,7 @@ import searchRoutes from "../routes/searchRoutes.ts";
 import { authorRoutes } from "../routes/authorRoutes.ts";
 import { DocumentModel } from "../models/documentModel.ts";
 import { fetchDocuments } from "../services/documentService.ts";
+import { listAbstractReviews, PublishedAbstractEditError, revisePublishedAbstract } from "../services/abstractReviewService.ts";
 import { getSearchSuggestions } from "../services/searchSuggestionService.ts";
 import { STORAGE_ROOT } from "../config/storage.ts";
 import { Application, join } from "../deps.ts";
@@ -161,6 +162,39 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         assertEquals((await request(coverRoute, compiled(id), "front")).status, 404);
         assertEquals((await request(zipRoute, compiled(id))).status, 404);
       }
+    });
+
+    await t.step("published corrections refresh paper and search together and retain revision history", async () => {
+      const editor = "abstract-correction-fixture";
+      await client.queryArray("INSERT INTO users (id, email, name, role) VALUES ($1, 'abstract-review@example.invalid', 'Abstract Editor Fixture', 'admin')", [editor]);
+      const [historical] = await listAbstractReviews("document", 8);
+      assertEquals(historical.publishedEdit?.customSummary, "Distinct historical summary");
+      for (const id of [6, 11]) {
+        const [original] = await listAbstractReviews("document", id);
+        assert(original.publishedEdit);
+        assertEquals(original.publishedEdit.customSummary, null);
+        const edit = {
+          version: original.publishedEdit.version, abstract: "Reviewed abstract with an improved phrase.",
+          reason: "Compared the source page", customSummary: id === 11 ? "Intentional short summary" : null,
+        };
+        await assertRejects(() => revisePublishedAbstract(id, "unknown-reviewer-fixture", edit));
+        const [retained] = await listAbstractReviews("document", id);
+        assertEquals(retained.currentAbstract, "Before correction");
+        assertEquals(retained.publishedEdit?.history, []);
+        const changed = await revisePublishedAbstract(id, editor, edit);
+        assertEquals(changed.currentAbstract, edit.abstract);
+        assertEquals(changed.publishedEdit?.history[0].previousAbstract, "Before correction");
+        assertEquals(changed.publishedEdit?.history[0].previousMethod, "pdf_text");
+        assertEquals(changed.publishedEdit?.history[0].reason, edit.reason);
+        assertEquals((await request("/api/guest/documents/:id", paper(id))).body.document.abstract, edit.abstract);
+        const result = await fetchDocuments({ publicOnly: true, search: "improved phrase", limit: 100 });
+        assertEquals(result.documents.find((doc) => doc.id === id && !doc.is_compiled)?.search_excerpt, edit.customSummary ?? edit.abstract);
+        await assertRejects(() => revisePublishedAbstract(id, editor, { ...edit, abstract: "Stale edit" }), PublishedAbstractEditError, "changed");
+        await assertRejects(() => revisePublishedAbstract(id, editor, { ...edit, reason: "" }), PublishedAbstractEditError);
+        assertEquals((await request("/api/guest/documents/:id", paper(id))).body.document.abstract, edit.abstract);
+      }
+      assertEquals((await fetchDocuments({ publicOnly: true, search: "Before correction" })).documents.length, 0);
+      await assertRejects(() => revisePublishedAbstract(7, editor, { version: "1", abstract: "Test", reason: "Test", customSummary: null }), PublishedAbstractEditError, "not found");
     });
 
     await t.step("browse and autocomplete publish UUID references", async () => {

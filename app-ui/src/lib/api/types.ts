@@ -106,6 +106,7 @@ export interface DocumentRecord {
   publicId?: string;
   title: string;
   description: string;
+  searchExcerpt?: string;
   category: DocumentCategory;
   rawCategory: string;
   publicationDate: string | null;

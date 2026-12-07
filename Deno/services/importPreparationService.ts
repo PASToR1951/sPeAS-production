@@ -1,3 +1,4 @@
+import { cleanAbstractSpacing } from "../../shared/abstractDraftFormatting.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import {
   emptyImportMetadata,
@@ -477,11 +478,11 @@ export async function reviewImportItem(
         input.abstractAction ?? "",
       )
     ) throw new ImportError("Resolve the abstract review");
-    let abstractText = input.abstractAction === "accept_candidate"
-      ? r.abstract_candidate?.text
+    const abstractText = cleanAbstractSpacing(input.abstractAction === "accept_candidate"
+      ? r.abstract_candidate?.text ?? ""
       : input.abstractAction === "save_manual"
-      ? input.abstractText?.trim()
-      : "";
+      ? input.abstractText ?? ""
+      : "");
     if (
       input.abstractAction !== "mark_unavailable" &&
       (!abstractText || abstractText.length > 10_000)

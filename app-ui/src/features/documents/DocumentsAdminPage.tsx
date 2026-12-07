@@ -1,3 +1,6 @@
+import { cleanAbstractSpacing } from "../../../../shared/abstractDraftFormatting";
+import { AbstractDraftChecks } from "../upload/AbstractDraftChecks";
+import { PublishedAbstractEditor } from "./PublishedAbstractEditor";
 import { AbstractSourceReview } from "../upload/AbstractSourceReview";
 import { RecordUploadReviewLink } from "../upload/UploadFileReview";
 import { useAdminIdentity } from "../../components/layout/AdminLayout";
@@ -87,6 +90,8 @@ export function DocumentsAdminPage() {
   const [editTarget, setEditTarget] = useState<DocumentRecord | null>(null);
   const [editBusy, setEditBusy] = useState(false);
   const [reviewBusyId, setReviewBusyId] = useState<number | null>(null);
+  const publishedAbstractTrigger = useRef<HTMLButtonElement | undefined>(undefined);
+  const [publishedAbstractTarget, setPublishedAbstractTarget] = useState<DocumentRecord | null>(null);
   const [abstractReviewTarget, setAbstractReviewTarget] = useState<DocumentRecord | null>(null);
   const abstractReviewTrigger = useRef<HTMLButtonElement | null>(null);
   const requestIdRef = useRef(0);
@@ -341,6 +346,7 @@ export function DocumentsAdminPage() {
                       onToggleChildren={handleToggleChildren}
                       onPreview={(record, trigger) => { previewTrigger.current = trigger ?? window.document.activeElement as HTMLElement; setPreviewTarget(record); }}
                       onEdit={handleEdit}
+                      onEditAbstract={(record, trigger) => { publishedAbstractTrigger.current = trigger; setPublishedAbstractTarget(record); }}
                       onArchive={setArchiveTarget}
                     />
                   ) : (
@@ -348,6 +354,7 @@ export function DocumentsAdminPage() {
                       document={document}
                       onPreview={(record, trigger) => { previewTrigger.current = trigger ?? window.document.activeElement as HTMLElement; setPreviewTarget(record); }}
                       onEdit={handleEdit}
+                      onEditAbstract={(record, trigger) => { publishedAbstractTrigger.current = trigger; setPublishedAbstractTarget(record); }}
                       onArchive={setArchiveTarget}
                     />
                   )}
@@ -405,6 +412,14 @@ export function DocumentsAdminPage() {
 
       <PdfPreviewDialog onCloseAutoFocus={(event) => { event.preventDefault(); previewTrigger.current?.focus(); }} document={previewTarget} onOpenChange={(open) => !open && setPreviewTarget(null)} />
 
+      {publishedAbstractTarget ? <PublishedAbstractEditor
+        key={publishedAbstractTarget.id}
+        document={publishedAbstractTarget}
+        onClose={() => setPublishedAbstractTarget(null)}
+        restoreFocus={() => publishedAbstractTrigger.current?.focus()}
+        onSaved={() => setReloadKey((current) => current + 1)}
+      /> : null}
+
       <AbstractReviewDialog
         document={abstractReviewTarget}
         onCloseAutoFocus={(event) => { event.preventDefault(); abstractReviewTrigger.current?.focus(); }}
@@ -442,7 +457,7 @@ function AbstractReviewDialog({
   const item = items.find((entry) => `${entry.targetType}:${entry.targetId}` === selectedKey) ?? items[0];
   const key = item ? `${item.targetType}:${item.targetId}` : "";
   const resolved = item?.status === "accepted" || item?.status === "unavailable";
-  const draft = item ? resolved ? item.currentAbstract ?? "" : drafts[key] ?? item.currentAbstract ?? item.candidate ?? "" : "";
+  const draft = item ? resolved ? item.currentAbstract ?? "" : drafts[key] ?? item.currentAbstract ?? cleanAbstractSpacing(item.candidate ?? "") : "";
   const characterCount = Array.from(draft.replace(/\r\n?/gu, "\n").trim()).length;
   const resolvedCount = items.filter((entry) => entry.status === "accepted" || entry.status === "unavailable").length;
 
@@ -511,7 +526,7 @@ function AbstractReviewDialog({
     try {
       const updated = await updateAbstractReview(item.targetType === "compiled_foreword" ? "compiled-foreword" : "document", item.targetId, {
         action,
-        ...(action === "save_manual" ? { abstract: drafts[key] ?? item.currentAbstract ?? item.candidate ?? "" } : {}),
+        ...(action === "save_manual" ? { abstract: drafts[key] ?? item.currentAbstract ?? cleanAbstractSpacing(item.candidate ?? "") } : {}),
       });
       setItems((current) => current.map((entry) => entry.targetType === item.targetType && entry.targetId === item.targetId ? updated : entry));
       setDrafts((current) => ({ ...current, [key]: updated.currentAbstract ?? "" }));
@@ -562,7 +577,7 @@ function AbstractReviewDialog({
               {item.status !== "unavailable" ? <div className="peas-abstract-review-editor">
                 <div className="peas-abstract-review-editor-heading">
                   <label htmlFor="abstract-review-text">{resolved ? "Confirmed abstract" : "Abstract to confirm"}</label>
-                  {!resolved && item.candidate && draft !== item.candidate ? <Button size="sm" variant="ghost" disabled={Boolean(busyKey)} onClick={() => changeDraft(item.candidate!)}>Use extracted text</Button> : null}
+                  {!resolved && item.candidate && draft !== cleanAbstractSpacing(item.candidate) ? <Button size="sm" variant="ghost" disabled={Boolean(busyKey)} onClick={() => changeDraft(cleanAbstractSpacing(item.candidate!))}>Use extracted text</Button> : null}
                 </div>
                 <AbstractSourceReview item={item}/><p id="abstract-review-text-help">{resolved ? "This review has been saved." : "Check that the text is complete and matches the source PDF."}</p>
                 <Textarea
@@ -576,6 +591,7 @@ function AbstractReviewDialog({
                   placeholder="Enter the complete abstract here…"
                   onChange={(event) => changeDraft(event.currentTarget.value)}
                 />
+                {!resolved ? <AbstractDraftChecks title={item.title} text={draft} onChange={changeDraft} disabled={Boolean(busyKey)} /> : null}
                 <span id="abstract-review-count" className={characterCount > 10000 ? "is-invalid" : undefined}>{characterCount.toLocaleString()} / 10,000 characters{characterCount > 10000 ? " — shorten the text to confirm" : ""}</span>
               </div> : null}
               {item.candidate && !resolved ? <details className="peas-abstract-review-reference"><summary>View original extracted text</summary><p>{item.candidate}</p></details> : null}
@@ -593,7 +609,7 @@ function AbstractReviewDialog({
             <Button variant="outline" disabled={Boolean(busyKey)} onClick={() => void closeReview(false)}>Close</Button>
             {item && !loading && !loadError && !resolved ? <>
               <Button variant="ghost" disabled={Boolean(busyKey)} onClick={() => void act(item, "mark_unavailable")}>Mark unavailable</Button>
-              <Button disabled={Boolean(busyKey) || !draft.trim() || characterCount > 10000} onClick={() => void act(item, item.status === "needs_review" && draft === item.candidate && !item.qualityFlags.includes("candidate_too_long") ? "accept_candidate" : "save_manual")}><CheckCircle2 aria-hidden="true" /> {busyKey ? "Saving…" : "Confirm abstract"}</Button>
+              <Button disabled={Boolean(busyKey) || !draft.trim() || characterCount > 10000} onClick={() => void act(item, item.status === "needs_review" && draft === cleanAbstractSpacing(item.candidate ?? "") && !item.qualityFlags.includes("candidate_too_long") ? "accept_candidate" : "save_manual")}><CheckCircle2 aria-hidden="true" /> {busyKey ? "Saving…" : "Confirm abstract"}</Button>
             </> : null}
           </div>
         </DialogFooter>

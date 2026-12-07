@@ -349,7 +349,7 @@ export async function commitImportItem(
         row.final_sha256,
         r.abstractAction === "mark_unavailable" ? "unavailable" : "accepted",
         abstractSource === "manual" ? "none" : abstractSource,
-        r.abstractText || null,
+        row.abstract_candidate?.text ?? r.abstractText ?? null,
         r.abstractAction,
         owner,
       ],

@@ -2,7 +2,7 @@ import { client, withTransaction } from "../db/denopost_conn.ts";
 import { getDocumentClassification, getDocumentClassifications, type DocumentClassification } from "./documentClassificationService.ts";
 import { publicIssueContext } from "./issueRenditionService.ts";
 import { normalizeClassificationTerm } from "../../shared/classification.ts";
-import { contextualPaperMatch, contextualSearchText, foldedSearchColumn, foldSearchText, spellingPattern } from "./catalogSearchText.ts";
+import { contextualPaperMatch, contextualSearchText, foldedSearchColumn, foldSearchText, publicSearchDescription, spellingPattern } from "./catalogSearchText.ts";
 
 // Define interfaces for our data structures
 export interface DocumentOptions {
@@ -31,6 +31,7 @@ export interface Document {
   public_id?: string;
   title: string;
   description: string;
+  search_excerpt?: string;
   abstract?: string | null;
   abstract_source?: 'none' | 'manual' | 'pdf_text' | 'ocr' | 'legacy';
   publication_date?: Date | null;
@@ -200,7 +201,7 @@ export async function fetchDocuments(
       if (contextualParamIndex !== null) params.push(null);
       searchWhereClause = `AND ($${searchParamIndex}::text IS NULL OR
         ${matchesSearch("d.title")} OR
-        ${matchesSearch("d.description")} OR
+        ${matchesSearch(publicOnly ? publicSearchDescription("d") : "d.description")} OR
         ${matchesSearch("d.abstract")} OR
         ${matchesSearch(parentText)} OR
         EXISTS (
@@ -315,7 +316,7 @@ export async function fetchDocuments(
           AND (child.compiled_parent_id = cd.id OR EXISTS (SELECT 1 FROM compiled_document_items link WHERE link.compiled_document_id = cd.id AND link.document_id = child.id))
           AND (
             ${matchesSearch("child.title")}
-            OR ${matchesSearch("child.description")}
+            OR ${matchesSearch(publicOnly ? publicSearchDescription("child") : "child.description")}
             OR ${matchesSearch("child.abstract")}
             OR ${matchesSearch("child_author.full_name")}
             OR (child_ra.is_official = TRUE AND ${matchesSearch("child_ra.name")})
@@ -435,6 +436,7 @@ export async function fetchDocuments(
           d.id, d.public_id,
             COALESCE(d.title, 'Untitled Document')::TEXT as title,
             COALESCE(d.description, '')::TEXT as description,
+            ${publicOnly ? `LEFT(COALESCE(${publicSearchDescription("d")}, NULLIF(BTRIM(d.abstract, E' \\t\\r\\n'), ''), ''), 1000)` : "NULL::TEXT"} as search_excerpt,
           d.publication_date, d.publication_date_precision, d.publication_date AS catalog_date, d.created_at,
           (d.document_type)::TEXT as document_type,
             COALESCE(d.volume, '')::TEXT as volume,
@@ -488,6 +490,7 @@ export async function fetchDocuments(
           cd.id, cd.public_id,
           ${issueTitle} as title,
           ''::TEXT as description,
+          NULL::TEXT as search_excerpt,
           NULL::date as publication_date, 'legacy'::text AS publication_date_precision,
           CASE WHEN COALESCE(cd.end_year, cd.start_year) BETWEEN 1 AND 9999
             THEN MAKE_DATE(COALESCE(cd.end_year, cd.start_year), 1, 1) END AS catalog_date,
@@ -637,6 +640,9 @@ export async function fetchDocuments(
         public_id: row.public_id,
         title: row.title || 'Untitled Document',
         description: row.description || '',
+        ...(publicOnly && row.doc_source === 'document' ? {
+          search_excerpt: (row.search_excerpt ?? "").trim(),
+        } : {}),
         publication_date: row.publication_date ? new Date(row.publication_date) : null,
         publication_date_precision: row.publication_date_precision ?? "legacy",
         document_type: row.document_type || '',
@@ -709,7 +715,7 @@ export async function fetchDocuments(
         const matchedTerms = new Set<string>();
         if (matchedSearch) {
           if (foldSearchText(doc.title).includes(matchedSearch)) matchedFields.add("title");
-          if (foldSearchText(doc.description).includes(matchedSearch)) matchedFields.add("description");
+          if (foldSearchText(doc.search_excerpt ?? doc.description).includes(matchedSearch)) matchedFields.add("description");
           for (const author of doc.authors) {
             if (foldSearchText(author.full_name ?? "").includes(matchedSearch)) matchedFields.add("author");
           }
@@ -846,6 +852,7 @@ export async function fetchChildDocuments(compiledDocId: number | string): Promi
           d.id, 
           d.title,
           d.description,
+          d.is_public, d.review_status,
           d.publication_date, d.publication_date_precision,
           d.document_type,
           d.volume,
@@ -868,6 +875,7 @@ export async function fetchChildDocuments(compiledDocId: number | string): Promi
           d.id, 
           d.title,
           d.description,
+          d.is_public, d.review_status,
           d.publication_date, d.publication_date_precision,
           d.document_type,
           d.volume,
@@ -891,6 +899,7 @@ export async function fetchChildDocuments(compiledDocId: number | string): Promi
           d.id, 
           d.title,
           d.description,
+          d.is_public, d.review_status,
           d.publication_date, d.publication_date_precision,
           d.document_type,
           d.volume,
@@ -932,6 +941,8 @@ async function processChildDocuments(rows: any[]): Promise<Document[]> {
       id: row.id,
       title: row.title || '',
       description: row.description || '',
+      is_public: row.is_public,
+      review_status: row.review_status,
       publication_date: row.publication_date ? new Date(row.publication_date) : null,
         publication_date_precision: row.publication_date_precision ?? "legacy",
       document_type: row.document_type || '',

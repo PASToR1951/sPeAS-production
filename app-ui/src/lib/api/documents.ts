@@ -145,6 +145,7 @@ function normalizeDocumentRecord(raw: Record<string, unknown>): DocumentRecord {
     parentIssue: raw.parent_issue as DocumentRecord["parentIssue"],
     title: String(raw.title ?? raw.document_title ?? raw.name ?? "Untitled Document"),
     description: String(raw.description ?? raw.abstract ?? ""),
+    searchExcerpt: typeof raw.search_excerpt === "string" ? raw.search_excerpt : undefined,
     category,
     rawCategory,
     publicationDate,
@@ -189,6 +190,12 @@ export interface AbstractReviewItem {
   documentType: "THESIS" | "DISSERTATION" | "CONFLUENCE" | "SYNERGY";
   status: "queued" | "processing" | "needs_review" | "accepted" | "unavailable" | "failed";
   currentAbstract: string | null;
+  publishedEdit?: {
+    version: string;
+    customSummary: string | null;
+    description: string;
+    history: { previousAbstract: string | null; revisedAbstract: string; previousMethod: string | null; previousSummary: string | null; revisedSummary: string | null; reviewerId: string; reason: string; revisedAt: string }[];
+  };
   candidate: string | null;
   method: "manual" | "pdf_text" | "ocr" | "none";
   confidence: number | null;
@@ -211,6 +218,13 @@ export function updateAbstractReview(targetType: "document" | "compiled-foreword
   return apiFetch<AbstractReviewItem>(`/api/admin/abstract-reviews/${targetType}/${targetId}`, {
     method: "PUT",
     json: payload,
+  });
+}
+
+export function revisePublishedAbstract(id: number, edit: { abstract: string; reason: string; version: string; customSummary: string | null }) {
+  return apiFetch<AbstractReviewItem>(`/api/admin/abstract-reviews/document/${id}`, {
+    method: "PUT",
+    json: { action: "revise_published", ...edit },
   });
 }
 

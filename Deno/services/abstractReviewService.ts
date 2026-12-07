@@ -1,3 +1,4 @@
+import { cleanAbstractSpacing } from "../../shared/abstractDraftFormatting.ts";
 import { abstractWorkerDiagnostics, type AbstractWorkerState } from "./abstractWorkerReadiness.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { resolveStoredPdfPath, sha256File } from "./abstractExtractionService.ts";
@@ -5,6 +6,12 @@ import { isAbstractTooLong, normalizeManualAbstract, type AbstractJobStatus, typ
 
 export interface AbstractReviewItem {
   originalExtraction?: { candidate: string | null; method: string | null; confidence: number | null; qualityFlags: string[]; pageStart: number | null; pageEnd: number | null; errorCode: string | null } | null;
+  publishedEdit?: {
+    version: string;
+    customSummary: string | null;
+    description: string;
+    history: { previousAbstract: string | null; revisedAbstract: string; previousMethod: string | null; previousSummary: string | null; revisedSummary: string | null; reviewerId: string; reason: string; revisedAt: string }[];
+  };
   targetType: "document" | "compiled_foreword";
   targetId: number;
   title: string;
@@ -88,7 +95,7 @@ export async function applyAbstractReview(
   reviewerId: string,
   manualText?: unknown,
 ): Promise<AbstractReviewItem> {
-  const text = action === "save_manual" ? normalizeManualAbstract(manualText) : null;
+  const text = action === "save_manual" && typeof manualText === "string" ? normalizeManualAbstract(cleanAbstractSpacing(manualText)) : null;
   if (action === "save_manual" && !text) throw new Error("A nonblank abstract is required.");
   if (action === "save_manual" && isAbstractTooLong(manualText)) throw new Error("Abstract must be 10,000 Unicode characters or fewer.");
 
@@ -110,10 +117,16 @@ export async function applyAbstractReview(
     if (action === "accept_candidate" && selectedJob?.source_sha256) {
       await assertSourceDigest(targetType, targetId, selectedJob.source_sha256);
     }
-    const value = action === "accept_candidate" ? selectedJob?.candidate_text ?? null : text;
+    const value = action === "accept_candidate" ? normalizeManualAbstract(cleanAbstractSpacing(selectedJob?.candidate_text ?? "")) : text;
     const source = action === "accept_candidate" ? selectedJob?.method ?? "pdf_text" : action === "save_manual" ? "manual" : "none";
 
     if (targetType === "document") {
+      const { rows: [document] } = await connection.queryObject<{ published: boolean }>(
+        `SELECT (review_status = 'approved' AND is_public IS TRUE) AS published
+         FROM documents WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+        [targetId],
+      );
+      if (document?.published) throw new PublishedAbstractEditError(409, "Use the published abstract editor for this paper.");
       await connection.queryArray(
         `UPDATE documents SET abstract = $2, abstract_source = $3,
             abstract_reviewed_by = $4, abstract_reviewed_at = CURRENT_TIMESTAMP,
@@ -187,14 +200,76 @@ export async function retryAbstractReview(targetType: "document" | "compiled_for
   });
 }
 
+type ReviewDocumentRow = {
+  id: number;
+  title: string;
+  document_type: string;
+  abstract: string | null;
+  abstract_source: AbstractSource;
+  updated_at: Date | string;
+  description: string | null;
+  use_custom_search_summary: boolean;
+  version: string;
+  published: boolean;
+};
+
+const reviewDocumentQuery = `SELECT id, title, document_type, abstract, abstract_source, updated_at,
+  description, use_custom_search_summary, xmin::text AS version,
+  (review_status = 'approved' AND is_public IS TRUE) AS published
+  FROM documents WHERE id = $1 AND deleted_at IS NULL`;
+
+export async function revisePublishedAbstract(
+  documentId: number,
+  reviewerId: string,
+  input: { abstract?: unknown; reason?: unknown; version?: unknown; customSummary?: unknown },
+): Promise<AbstractReviewItem> {
+  const text = normalizeManualAbstract(input.abstract);
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  const customSummary = typeof input.customSummary === "string" ? input.customSummary.trim() : null;
+  if (typeof input.version !== "string" || !text || isAbstractTooLong(text) ||
+      !reason || reason.length > 1000 ||
+      (input.customSummary !== null && (!customSummary || customSummary.length > 10000))) {
+    throw new PublishedAbstractEditError(422, "Enter an abstract, a reason of at most 1,000 characters, and a nonblank custom summary when enabled.");
+  }
+
+  await withTransaction(async (connection) => {
+    const { rows: [row] } = await connection.queryObject<ReviewDocumentRow>(reviewDocumentQuery + " FOR UPDATE", [documentId]);
+    if (!row?.published) throw new PublishedAbstractEditError(404, "Published paper not found.");
+    if (row.version !== input.version) throw new PublishedAbstractEditError(409, "The published paper has changed. Compare the latest version with your draft.");
+    const previousSummary = row.use_custom_search_summary ? row.description : null;
+    if (text === row.abstract && customSummary === previousSummary) return;
+    await connection.queryArray(
+      `INSERT INTO document_abstract_revisions (document_id, previous_abstract, revised_abstract, previous_method, reviewer_id, reason, previous_summary, revised_summary)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [documentId, row.abstract, text, row.abstract_source, reviewerId, reason, previousSummary, customSummary],
+    );
+    await connection.queryArray(
+      `UPDATE documents SET abstract = $2,
+         abstract_source = CASE WHEN abstract IS DISTINCT FROM $2 THEN 'manual' ELSE abstract_source END,
+         abstract_reviewed_by = CASE WHEN abstract IS DISTINCT FROM $2 THEN $3 ELSE abstract_reviewed_by END,
+         abstract_reviewed_at = CASE WHEN abstract IS DISTINCT FROM $2 THEN CURRENT_TIMESTAMP ELSE abstract_reviewed_at END,
+         use_custom_search_summary = $4::text IS NOT NULL,
+         description = CASE WHEN $4::text IS NOT NULL THEN $4 ELSE description END,
+         updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+      [documentId, text, reviewerId, customSummary],
+    );
+  });
+
+  const item = await getDocumentReview(documentId);
+  if (!item) throw new PublishedAbstractEditError(404, "Published paper not found.");
+  return item;
+}
+
+export class PublishedAbstractEditError extends Error {
+  constructor(readonly status: 404 | 409 | 422, message: string) {
+    super(message);
+  }
+}
+
 async function getDocumentReview(documentId: number): Promise<AbstractReviewItem | null> {
-  const result = await client.queryObject<{ id: number; title: string; document_type: string; abstract: string | null; abstract_source: AbstractSource; updated_at: Date | string }>(
-    `SELECT id, title, document_type, abstract, abstract_source, updated_at
-     FROM documents WHERE id = $1 AND deleted_at IS NULL`, [documentId],
-  );
-  const row = result.rows[0];
+  const { rows: [row] } = await client.queryObject<ReviewDocumentRow>(reviewDocumentQuery, [documentId]);
   if (!row) return null;
-  return await buildReviewItem({
+  const item = await buildReviewItem({
     targetType: "document",
     targetId: Number(row.id),
     title: row.title,
@@ -203,6 +278,22 @@ async function getDocumentReview(documentId: number): Promise<AbstractReviewItem
     source: row.abstract_source,
     updatedAt: row.updated_at,
   });
+  if (row.published) {
+    const { rows: history } = await client.queryObject<NonNullable<AbstractReviewItem["publishedEdit"]>["history"][number]>(
+      `SELECT previous_abstract AS "previousAbstract", revised_abstract AS "revisedAbstract",
+              previous_method AS "previousMethod", previous_summary AS "previousSummary", revised_summary AS "revisedSummary", reviewer_id AS "reviewerId", reason,
+              revised_at AS "revisedAt"
+       FROM document_abstract_revisions WHERE document_id = $1 ORDER BY id DESC LIMIT 10`,
+      [documentId],
+    );
+    item.publishedEdit = {
+      version: row.version,
+      description: row.description ?? "",
+      customSummary: row.use_custom_search_summary ? row.description ?? "" : null,
+      history,
+    };
+  }
+  return item;
 }
 
 async function buildReviewItem(input: {

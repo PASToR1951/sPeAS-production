@@ -98,6 +98,7 @@ test.beforeEach(async ({ page }) => {
       }] : [{
         id: 1,
         title: "Single Thesis Sample",
+        is_public: true,
         document_type: "THESIS",
         authors: [{ full_name: "Cj Anadon" }],
         publication_date: "2000-01-01",
@@ -716,4 +717,45 @@ test("compiled viewer keeps its contents navigator usable on a phone viewport", 
   await contentsToggle.click();
   await expect(contentsToggle).toHaveAttribute("aria-expanded", "true");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
+});
+
+
+test("published abstract corrections preserve the draft on a conflict", async ({ page }) => {
+  let version = "1";
+  let abstract = "Published wording.";
+  let attempts = 0;
+  await page.route("**/api/admin/abstract-reviews?record_type=document&record_id=1", (route) => route.fulfill({
+    json: { items: [{ ...abstractReview, targetId: 1, status: "accepted",
+      currentAbstract: abstract, publishedEdit: { version, description: "", customSummary: null, history: [] } }] },
+  }));
+  await page.route("**/api/admin/abstract-reviews/document/1", (route) => {
+    const payload = route.request().postDataJSON();
+    expect(payload.action).toBe("revise_published");
+    expect(payload.abstract).toBe("Reviewed wording.");
+    if (++attempts === 1) {
+      version = "2";
+      abstract = "A different administrator saved this wording.";
+      return route.fulfill({ status: 409, json: { error: "The published paper has changed." } });
+    }
+    expect(payload.version).toBe("2");
+    expect(payload.reason).toBe("Checked the PDF");
+    return route.fulfill({ json: { currentAbstract: payload.abstract } });
+  });
+  await page.goto("/admin/Components/documents_list.html");
+  await page.getByRole("button", { name: "Actions for Single Thesis Sample" }).click();
+  await page.getByRole("menuitem", { name: "Edit abstract" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit abstract" });
+  const draft = dialog.getByLabel("Revised abstract");
+  await expect(draft).toHaveValue("Published wording.");
+  await draft.fill("Reviewed wording.");
+  await expect(dialog.getByRole("paragraph").filter({ hasText: "Reviewed wording." })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Save correction" })).toBeDisabled();
+  await dialog.getByLabel("Reason for correction").fill("Checked the PDF");
+  await dialog.getByRole("button", { name: "Save correction" }).click();
+  await expect(dialog.getByText("A different administrator saved this wording.")).toBeVisible();
+  await expect(draft).toHaveValue("Reviewed wording.");
+  await dialog.getByRole("button", { name: "Keep draft and use latest version for comparison" }).click();
+  await dialog.getByRole("button", { name: "Save correction" }).click();
+  await expect(dialog).toBeHidden();
+  expect(attempts).toBe(2);
 });

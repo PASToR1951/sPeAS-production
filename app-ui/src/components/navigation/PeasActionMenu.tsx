@@ -1,5 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 
@@ -7,7 +7,7 @@ export interface PeasActionMenuItem {
   label: string;
   icon?: ReactNode;
   destructive?: boolean;
-  onSelect: () => void;
+  onSelect: (trigger?: HTMLButtonElement) => void;
 }
 
 interface PeasActionMenuProps {
@@ -16,10 +16,11 @@ interface PeasActionMenuProps {
 }
 
 export function PeasActionMenu({ label, items }: PeasActionMenuProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button aria-label={label} size="icon" variant="ghost">
+        <Button ref={trigger} aria-label={label} size="icon" variant="ghost">
           <MoreHorizontal aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -28,7 +29,7 @@ export function PeasActionMenu({ label, items }: PeasActionMenuProps) {
           <DropdownMenuItem
             destructive={item.destructive}
             key={item.label}
-            onSelect={item.onSelect}
+            onSelect={() => item.onSelect(trigger.current ?? undefined)}
           >
             {item.icon}
             {item.label}

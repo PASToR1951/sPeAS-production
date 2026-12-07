@@ -113,6 +113,7 @@ export function PublicDocumentResultCard({
       document.childCount > 0 && `${document.childCount} ${document.childCount === 1 ? "paper" : "papers"}`,
     ].filter(Boolean).join(" · ") : "";
     const parentIssue = document.parentIssue;
+    const searchExcerpt = document.searchExcerpt ?? document.description;
     return (
       <article className={`peas-public-search-result-card peas-category-tone-${category.tone}`}>
         <a
@@ -150,7 +151,7 @@ export function PublicDocumentResultCard({
             </p>
           ) : null}
           {issueAuthors && <div className="peas-public-search-result-card__meta">{issueAuthors}</div>}
-          {showDescription && document.description ? <em><PublicSearchMatch text={document.description} query={searchQuery} /></em> : null}
+          {showDescription && searchExcerpt ? <em><PublicSearchMatch text={searchExcerpt} query={searchQuery} /></em> : null}
           {document.isCompiled ? null : (
             <div className="peas-public-search-result-card__meta">
               <span><UserRound aria-hidden="true" /><span><PublicSearchMatch text={document.authorsText} query={searchQuery} /></span></span>

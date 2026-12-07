@@ -660,6 +660,8 @@ export async function getChildDocuments(req: Request): Promise<Response> {
         id: doc.id,
         title: typeof doc.title === 'string' ? doc.title : '',
         description: typeof doc.description === 'string' ? doc.description : '',
+        is_public: doc.is_public,
+        review_status: doc.review_status,
         document_type: typeof doc.document_type === 'string' ? doc.document_type : '',
         volume: typeof doc.volume === 'string' ? doc.volume : '',
         issue: typeof doc.issue === 'string' ? doc.issue : '',
