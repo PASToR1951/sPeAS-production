@@ -117,9 +117,9 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
       <div className="peas-document-layout">
         <article>
           <DocumentDownloadPanel id={id} available={item.download_available === true} citation={citation} />
-          <RelatedResearch key={id} id={id} />
         </article>
       </div>
+      <RelatedResearch key={id} id={id} />
     </>
   );
 }
@@ -137,7 +137,7 @@ function RelatedResearch({ id }: { id: string }) {
   if (!items.length) return null;
 
   return (
-    <section className="peas-related-research" aria-labelledby="related-research-title">
+    <aside className="peas-related-research" aria-labelledby="related-research-title">
       <h2 id="related-research-title">Related research</h2>
       <ul role="list">
         {items.map((item) => (
@@ -154,7 +154,7 @@ function RelatedResearch({ id }: { id: string }) {
           </li>
         ))}
       </ul>
-    </section>
+    </aside>
   );
 }
 

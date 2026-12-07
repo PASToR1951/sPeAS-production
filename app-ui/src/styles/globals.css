@@ -4923,14 +4923,14 @@ body:has(#react-public-root) {
 .peas-paper-issue__publication strong { font-size: 0.9rem; line-height: 1.35; }
 
 .peas-paper-issue__action {
-  background: var(--brand-gold);
-  color: var(--foreground);
+  background: color-mix(in srgb, var(--brand-gold) 64%, black);
+  color: #fff8e6;
   scroll-margin-top: 6rem;
 }
 
 .peas-paper-issue__action:hover,
 .peas-paper-issue__action:focus-visible {
-  background: color-mix(in srgb, var(--brand-gold) 92%, var(--foreground));
+  background: color-mix(in srgb, var(--brand-gold) 58%, black);
 }
 
 .peas-paper-issue__action:focus-visible {
@@ -5000,7 +5000,12 @@ body:has(#react-public-root) {
 .peas-document-access-popup > a:not(.peas-document-primary-action):not(.peas-ui-button) { color: var(--brand-green); font-weight: 700; }
 .peas-document-access-popup > .peas-ui-button { justify-self: start; }
 .peas-document-access-popup.is-authenticated > .peas-document-save-error { justify-self: end; }
-.peas-related-research h2 { margin: 0 0 8px; }
+.peas-related-research {
+  border-top: 1px solid var(--border);
+  margin-top: clamp(40px, 5vw, 64px);
+  padding-top: clamp(20px, 3vw, 28px);
+}
+.peas-related-research h2 { font-size: 1.125rem; margin: 0 0 4px; }
 .peas-related-research ul { list-style: none; margin: 0; padding: 0; }
 .peas-related-research li { overflow-wrap: anywhere; padding: 12px 0; }
 .peas-related-research li + li { border-top: 1px solid var(--border); }
@@ -7294,8 +7299,7 @@ body:has(#react-public-root) {
 }
 
 .peas-public-navlinks a,
-.peas-public-footer nav a,
-.peas-public-keywords a {
+.peas-public-footer nav a {
   color: var(--academic-slate);
   font-size: 0.9rem;
   font-weight: 600;
@@ -7313,8 +7317,7 @@ body:has(#react-public-root) {
 }
 
 .peas-public-navlinks a:hover,
-.peas-public-footer nav a:hover,
-.peas-public-keywords a:hover {
+.peas-public-footer nav a:hover {
   color: var(--brand-green);
 }
 
@@ -8046,7 +8049,7 @@ body:has(#react-public-root) {
 .peas-public-band,
 .peas-public-mission,
 .peas-public-media-section,
-.peas-public-keywords {
+.peas-public-keywords__inner {
   margin: 0 auto;
   max-width: 1180px;
   padding: clamp(46px, 7vw, 78px) clamp(18px, 4vw, 28px);
@@ -8699,19 +8702,114 @@ button.peas-issue-author-count {
   margin: 0;
 }
 
-.peas-public-keywords > div:last-child {
+.peas-public-keywords {
+  background: radial-gradient(ellipse at 78% 68%, #eeeae3, transparent 66%), #faf9f6;
+  isolation: isolate;
+  position: relative;
+}
+
+.peas-public-keywords::before {
+  background:
+    radial-gradient(circle, rgb(69 62 51 / .14) .65px, transparent 1.05px) 0 0 / 6px 6px,
+    radial-gradient(circle, rgb(69 62 51 / .07) .55px, transparent .95px) 3px 3px / 6px 6px;
+  content: "";
+  inset: 0;
+  mask-image: radial-gradient(ellipse at 78% 72%, #000 8%, rgb(0 0 0 / .55) 37%, transparent 76%);
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.peas-public-keywords__inner {
+  align-items: center;
+  display: grid;
+  gap: clamp(24px, 4vw, 56px);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.peas-public-keywords__list {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 22px;
+  gap: 8px;
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+}
+
+.peas-public-keywords__list li {
+  max-width: 100%;
 }
 
 .peas-public-keywords a {
-  background: #E6E6E6;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius);
-  color: var(--brand-green);
-  padding: 10px 12px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid #d6d1c7;
+  border-radius: 999px;
+  color: #302d28;
+  display: flex;
+  font-size: .9rem;
+  font-weight: 600;
+  gap: 7px;
+  line-height: 1.35;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 8px 13px;
+  text-decoration: none;
+  text-underline-offset: .2em;
+}
+
+.peas-public-keywords a svg {
+  color: #625d56;
+  flex: 0 0 15px;
+  height: 15px;
+  width: 15px;
+}
+
+.peas-public-keywords a:is(:hover, :focus-visible) {
+  background: #f1eee8;
+  text-decoration: underline;
+}
+
+.peas-public-keywords a:focus-visible {
+  outline: 2px solid #565047;
+  outline-offset: 2px;
+}
+
+.peas-public-keywords__wordmark {
+  --wordmark-ink: color-mix(in srgb, var(--brand-green-dark) 72%, #5e6057);
+  color: var(--wordmark-ink);
+  font-family: var(--font-display);
+  font-size: clamp(5rem, 9.5vw, 9rem);
+  font-weight: 700;
+  letter-spacing: -.04em;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+}
+
+@supports (background-clip: text) {
+  .peas-public-keywords__wordmark {
+    background: radial-gradient(circle, color-mix(in srgb, var(--wordmark-ink) 78%, transparent) .8px, transparent 1.15px) 0 0 / 3px 3px;
+    background-clip: text;
+    background-color: color-mix(in srgb, var(--wordmark-ink) 10%, transparent);
+    color: transparent;
+  }
+}
+
+@media (max-width: 760px) {
+  .peas-public-keywords__inner { grid-template-columns: minmax(0, 1fr); }
+
+  .peas-public-keywords__wordmark {
+    font-size: clamp(3.5rem, 14vw, 6rem);
+    justify-self: end;
+  }
+}
+
+@media (forced-colors: active) {
+  .peas-public-keywords::before,
+  .peas-public-keywords__wordmark { display: none; }
+
+  .peas-public-keywords a { border-color: LinkText; }
 }
 
 .peas-public-footer {
@@ -10137,7 +10235,7 @@ button.peas-issue-author-count {
   .peas-public-band,
   .peas-public-mission,
   .peas-public-media-section,
-  .peas-public-keywords {
+  .peas-public-keywords__inner {
     padding-left: 18px;
     padding-right: 18px;
   }

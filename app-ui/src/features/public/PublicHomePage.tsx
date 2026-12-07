@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Building2, FileSearch, Pause, Play } from "lucide-react";
+import { ArrowRight, Building2, FileSearch, Pause, Play, Search } from "lucide-react";
 import { motion, useInView } from "motion/react";
 import { DEFAULT_EXPERIENCE_CONTACT_CTA } from "../../../../Deno/shared/experienceConfig";
 import { photoObjectPosition, type PhotoPosition } from "../../../../shared/photoPosition";
@@ -449,15 +449,23 @@ export function PublicHomePage() {
 
       {trendingKeywords.length > 0 ? (
         <section className="peas-public-keywords" aria-labelledby="keywords-title">
-          <div className="peas-public-section-head">
-            <h2 id="keywords-title">Popular search paths</h2>
-          </div>
-          <div>
-            {trendingKeywords.map((keyword) => (
-              <a href={keywordSearchUrl(keyword)} key={keyword}>
-                {keyword}
-              </a>
-            ))}
+          <div className="peas-public-keywords__inner">
+            <div>
+              <div className="peas-public-section-head">
+                <h2 id="keywords-title">Popular search paths</h2>
+              </div>
+              <ul className="peas-public-keywords__list" role="list">
+                {trendingKeywords.map((keyword) => (
+                  <li key={keyword}>
+                    <a href={keywordSearchUrl(keyword)}>
+                      <Search aria-hidden="true" />
+                      <span>{keyword}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <span className="peas-public-keywords__wordmark" aria-hidden="true">PeAS</span>
           </div>
         </section>
       ) : null}
