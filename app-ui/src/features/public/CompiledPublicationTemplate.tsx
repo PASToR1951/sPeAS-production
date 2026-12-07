@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { CalendarDays, ZoomIn } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
+import { Badge } from "../../components/ui/badge";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import type { LooseRecord } from "../../lib/api/account";
 import { formatPublicationDate } from "../../lib/formatters/date";
@@ -138,10 +139,15 @@ function CompiledChildCard({ child, issue, anchorId, selected }: { child: LooseR
   const category = String(child.category || child.document_type || "Research document");
   const downloadAvailable = child.download_available === true;
 
-  return <article className="peas-document-child-card" id={anchorId} data-selected={selected || undefined} aria-labelledby={headingId} tabIndex={-1}>
+  return <article className="peas-document-child-card" id={anchorId} aria-labelledby={headingId} tabIndex={-1}>
     <div className="peas-document-child-card__body">
-      <div className="peas-document-child-card__heading"><div><span className="peas-document-child-card__category">{category}</span><h3 id={headingId}><a href={detailsUrl}>{title}</a></h3></div></div>
-      <span className="peas-document-child-card__section-label">Metadata</span>
+      <div>
+        <div className="peas-document-child-card__labels">
+          <span className="peas-document-child-card__category">{category}</span>
+          {selected ? <Badge className="peas-document-child-card__selection" tone="green">Selected paper</Badge> : null}
+        </div>
+        <h3 id={headingId}><a href={detailsUrl}>{title}</a></h3>
+      </div>
       <dl className="peas-document-child-card__metadata" aria-label={`${title} metadata`}>
         <div><dt>Authors</dt><dd>{authors.length ? <div className="peas-document-child-card__authors" aria-label={`Authors of ${title}`}>{authors.map((author, index) => <AuthorPreviewLink key={String(author.id ?? author.full_name ?? index)} author={author} />)}</div> : "Unknown author"}</dd></div>
         <div><dt>Publication date</dt><dd>{publicationDateOf(child)}</dd></div>

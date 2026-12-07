@@ -5156,9 +5156,9 @@ body:has(#react-public-root) {
 .peas-document-collection-heading > span { color: var(--brand-green); font-size: .78rem; font-weight: 850; white-space: nowrap; }
 .peas-document-children > article { align-items: start; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); padding: 16px; }
 .peas-document-child-card__body { display: grid; gap: 12px; min-width: 0; }
-.peas-document-child-card__heading { align-items: start; display: flex; gap: 12px; justify-content: space-between; }
+.peas-document-child-card__labels { align-items: center; display: flex; flex-wrap: wrap; gap: 6px 10px; }
 .peas-document-child-card__category { color: var(--brand-green); font-size: .7rem; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
-.peas-document-children h3 { font-size: 1.08rem; margin: 3px 0 0; }
+.peas-document-children h3 { font-size: 1.125rem; line-height: 1.35; margin: 6px 0 0; max-inline-size: 72ch; }
 .peas-document-child-card__metadata { display: grid; gap: 8px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 .peas-document-child-card__metadata > div { display: grid; gap: 2px; min-width: 0; }
 .peas-document-child-card__metadata dt,
@@ -5172,9 +5172,16 @@ body:has(#react-public-root) {
 .peas-document-child-card__authors .peas-document-author-chip > img,
 .peas-document-child-card__authors .peas-document-author-chip > .peas-author-initials { background: #cfe6da; color: #12503d; height: 25px; width: 25px; }
 .peas-document-child-card__abstract { border-top: 1px solid var(--border); padding-top: 11px; }
-.peas-document-child-card__abstract p { font-size: .84rem; line-height: 1.65; margin: 5px 0 0; }
+.peas-document-layout .peas-document-child-card__abstract p {
+  color: var(--foreground);
+  font-size: .95rem;
+  line-height: 1.65;
+  margin: 5px 0 0;
+  max-inline-size: 72ch;
+  overflow-wrap: anywhere;
+}
 .peas-document-child-card__abstract p.is-collapsed { -webkit-box-orient: vertical; -webkit-line-clamp: 4; display: -webkit-box; overflow: hidden; }
-.peas-document-child-card__abstract p.is-muted { color: var(--muted-foreground); }
+.peas-document-layout .peas-document-child-card__abstract p.is-muted { color: var(--muted-foreground); }
 .peas-document-child-card__abstract button { background: transparent; border: 0; color: var(--brand-green); cursor: pointer; font-size: .78rem; font-weight: 850; margin-top: 5px; padding: 0; }
 .peas-document-child-card__abstract button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .peas-document-child-card__terms { align-items: start; display: grid; gap: 8px; grid-template-columns: 112px minmax(0, 1fr); }
@@ -11449,7 +11456,13 @@ img.peas-org-person {
 .peas-citation-dialog__status:not(:empty) { margin-top: 12px; }
 .peas-issue-filter { display: grid; gap: 8px; margin-block: 16px; font-weight: 600; }
 .peas-issue-filter input { width: 100%; min-width: 0; min-height: 44px; background: var(--surface-muted); color: inherit; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
-.peas-document-child-card h3 a { color: inherit; overflow-wrap: anywhere; }
+.peas-document-child-card h3 a:not(.peas-ui-button) {
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: .16em;
+}
+.peas-document-child-card h3 a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
 .peas-document-child-card .peas-document-child-card__section-label,
 .peas-document-child-card .peas-document-child-card__metadata dt { color: var(--foreground); }
 .peas-publication-actions :focus-visible, .peas-document-child-card a:focus-visible, .peas-issue-filter input:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
