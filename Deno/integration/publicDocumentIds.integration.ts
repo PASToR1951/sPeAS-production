@@ -370,5 +370,30 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         assertEquals(body.documents[0].parent_issue.id, compiled(8));
       }
     });
+
+    await t.step("browse counts distinct authors on public issue papers only", async () => {
+      await client.queryObject(`
+        WITH inserted AS (
+          INSERT INTO authors(full_name)
+          VALUES ('Standalone author fixture'), ('Public issue author fixture'), ('Private issue author fixture')
+          RETURNING id, full_name
+        )
+        INSERT INTO document_authors(document_id, author_id, author_order)
+        SELECT source.document_id, inserted.id, source.author_order
+        FROM (VALUES
+          (8, 'Standalone author fixture', 1),
+          (11, 'Public issue author fixture', 1),
+          (12, 'Public issue author fixture', 1),
+          (13, 'Private issue author fixture', 1)
+        ) source(document_id, full_name, author_order)
+        JOIN inserted USING (full_name)
+      `);
+      const { body } = await request("/api/documents");
+      const results = body.documents as Awaited<ReturnType<typeof fetchDocuments>>["documents"];
+      assertEquals(results.find((row) => row.public_id === paper(8))?.authors.map((author) => author.full_name), ["Standalone author fixture"]);
+      const issue = results.find((row) => row.public_id === compiled(8));
+      assertEquals(issue?.authors, []);
+      assertEquals(issue?.issue_author_names, ["Public issue author fixture"]);
+    });
   } finally { await pool.end(); }
 });

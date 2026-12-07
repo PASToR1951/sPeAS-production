@@ -210,6 +210,7 @@ test("keyword search shows one paper with a secondary link to its full issue", a
     start_year: 2021,
     end_year: 2022,
     child_count: 5,
+    issue_author_names: ["Erven Noay", "Roel Jumawan"],
   };
   const matchingPaper = {
     id: 1,
@@ -258,6 +259,10 @@ test("keyword search shows one paper with a secondary link to its full issue", a
   await page.goto("/pages/searchResultsPage.html?category=CONFLUENCE");
   await expect(issueResult).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
   await expect(issueResult).toHaveAccessibleDescription("Issue 1 · 2021–2022 · 5 papers");
+  const issueAuthors = page.getByRole("button", { name: "2 authors" });
+  if (testInfo.project.name === "pixel-7") await issueAuthors.tap();
+  else await issueAuthors.hover();
+  await expect(page.getByRole("dialog", { name: "Issue authors" }).getByRole("listitem")).toHaveText(compiled.issue_author_names);
   await expect(page.getByText(/Unknown author|Publication date not specified/)).toHaveCount(0);
 });
 

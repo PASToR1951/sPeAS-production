@@ -8421,7 +8421,7 @@ body:has(#react-public-root) {
 }
 
 .peas-public-latest__browse:focus-visible,
-.peas-public-recent-card:focus-visible {
+.peas-public-recent-card:has(.peas-public-recent-card__action:focus-visible) {
   outline: 3px solid rgba(0, 106, 78, 0.28);
   outline-offset: 4px;
 }
@@ -8569,6 +8569,62 @@ body:has(#react-public-root) {
   justify-content: space-between;
   margin-top: auto;
   padding-top: 17px;
+  text-decoration: none;
+}
+
+.peas-public-recent-card__action::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.peas-issue-author-count {
+  align-items: center;
+  color: var(--brand-green-dark);
+  display: inline-flex;
+  gap: 6px;
+  min-height: 24px;
+}
+
+button.peas-issue-author-count {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  position: relative;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  z-index: 1;
+}
+
+.peas-issue-author-count:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 2px;
+}
+
+.peas-issue-author-preview {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--card-foreground);
+  font-family: inherit;
+  font-size: 0.85rem;
+  max-height: min(16rem, var(--radix-popover-content-available-height));
+  max-width: min(20rem, var(--radix-popover-content-available-width));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 14px;
+  z-index: 60;
+}
+
+.peas-issue-author-preview ul {
+  display: grid;
+  gap: 5px;
+  list-style: none;
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 0;
 }
 
 .peas-public-recent-card__action svg {

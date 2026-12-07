@@ -989,13 +989,20 @@ test("home presents recent research as scannable repository cards", async ({ pag
       authors: [{ full_name: "Maria Santos" }],
     },
     {
-      id: 135,
-      title: "CONFLUENCE Vol. 4 (2025-2026)",
-      document_type: "CONFLUENCE",
-      publication_date: "2026-07-25T08:00:00.000Z",
-      authors: [],
+      id: 133,
+      title: "SYNERGY Vol. 7 (2022-2023)",
+      document_type: "SYNERGY",
+      publication_date: null,
+      authors: [{ full_name: "Juan Dela Cruz" }],
       is_compiled: true,
-      child_count: 8,
+      child_count: 5,
+      issue_author_names: [
+        "Abegail Kyle C. Catacutan",
+        "Elmie Q. Rosario",
+        "John Kenneth Baldonado",
+        "Lovella M. Janguin",
+        "Renzil Jean A. Abrasado",
+      ],
     },
   ];
 
@@ -1080,8 +1087,33 @@ test("home presents recent research as scannable repository cards", async ({ pag
   await expect(section.getByRole("link", { name: "Browse all research" })).toHaveAttribute("href", "/pages/searchResultsPage.html");
   await expect(section.locator(".peas-public-recent-card")).toHaveCount(3);
   await expect(section.getByText("Newest", { exact: true })).toHaveCount(1);
-  await expect(section.getByText("8 works", { exact: true })).toBeVisible();
+  await expect(section.getByText("5 works", { exact: true })).toBeVisible();
   await expect(section.getByRole("link", { name: `View document: ${documents[0].title}` })).toHaveAttribute("href", "/pages/guest-single.html?id=133");
+  const paperLink = page.getByRole("link", { name: `View document: ${documents[0].title}` });
+  await expect(section.getByRole("article").filter({ has: paperLink })).toContainText("Juan Dela Cruz");
+  const issueLink = page.getByRole("link", { name: `View document: ${documents[2].title}` });
+  const issueCard = section.getByRole("article").filter({ has: issueLink });
+  await expect(issueCard).not.toContainText(/Juan Dela Cruz|Unknown author/);
+  const count = issueCard.getByRole("button", { name: "5 authors" });
+  const preview = page.getByRole("dialog", { name: "Issue authors" });
+  await count.scrollIntoViewIfNeeded();
+  if (testInfo.project.name === "pixel-7") {
+    await count.tap();
+  } else {
+    await count.hover();
+  }
+  await expect(preview.getByRole("listitem")).toHaveText(documents[2].issue_author_names!);
+  await page.screenshot({ path: testInfo.outputPath("issue-author-preview.png"), animations: "disabled" });
+  if (testInfo.project.name === "desktop") {
+    await preview.hover();
+    await expect(preview).toBeVisible();
+    await issueLink.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(count).toBeFocused();
+    await expect(preview).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(preview).toHaveCount(0);
+  }
 
   const viewportWidth = page.viewportSize()?.width ?? 0;
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewportWidth);

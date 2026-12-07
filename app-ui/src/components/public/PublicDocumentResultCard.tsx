@@ -1,6 +1,7 @@
 import { formatPublicationDate, formatYearRange } from "../../lib/formatters/date";
 import { ArrowUpRight, BookOpen, CalendarDays, Files, UserRound } from "lucide-react";
-import { useId } from "react";
+import * as Popover from "@radix-ui/react-popover";
+import { useEffect, useId, useRef, useState } from "react";
 import { CategoryIcon } from "../documents/CategoryIcon";
 import { PublicSearchMatch } from "./PublicSearchMatch";
 import type { SessionResponse } from "../../lib/api/auth";
@@ -14,6 +15,53 @@ interface PublicDocumentResultCardProps {
   variant?: "default" | "recent" | "search";
   isNewest?: boolean;
   searchQuery?: string;
+}
+
+function IssueAuthorPreview({ names }: { names: string[] }) {
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  const label = `${names.length} ${names.length === 1 ? "author" : "authors"}`;
+  if (names.length === 0) return <span className="peas-issue-author-count">{label}</span>;
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        className="peas-issue-author-count"
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) setOpen(true);
+        }}
+        onPointerEnter={(event) => {
+          if (event.pointerType !== "mouse") return;
+          clearTimeout(closeTimer.current);
+          setOpen(true);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") closeTimer.current = setTimeout(() => setOpen(false), 180);
+        }}
+      >
+        <UserRound aria-hidden="true" /> {label}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="peas-issue-author-preview"
+          aria-label="Issue authors"
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          onPointerEnter={() => clearTimeout(closeTimer.current)}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setOpen(false);
+          }}
+        >
+          <ul>{names.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 export function PublicDocumentResultCard({
@@ -30,6 +78,11 @@ export function PublicDocumentResultCard({
     ? "/pages/guest-compiled.html"
     : "/pages/guest-single.html";
   const href = `${basePath}?id=${encodeURIComponent(document.publicId || String(document.id))}`;
+
+  const issueAuthors = document.isCompiled && document.issueAuthorNames &&
+    (document.category === "CONFLUENCE" || document.category === "SYNERGY")
+    ? <IssueAuthorPreview names={document.issueAuthorNames} />
+    : null;
 
   if (variant === "search") {
     const action = document.isCompiled ? "Browse issue" : document.parentIssue ? "View paper" : "View document";
@@ -76,6 +129,7 @@ export function PublicDocumentResultCard({
               >Browse full issue</a>
             </p>
           ) : null}
+          {issueAuthors && <div className="peas-public-search-result-card__meta">{issueAuthors}</div>}
           {showDescription && document.description ? <em><PublicSearchMatch text={document.description} query={searchQuery} /></em> : null}
           {document.isCompiled ? null : (
             <div className="peas-public-search-result-card__meta">
@@ -91,11 +145,7 @@ export function PublicDocumentResultCard({
 
   if (variant === "recent") {
     return (
-      <a
-        className={`peas-public-recent-card peas-category-tone-${category.tone}`}
-        href={href}
-        aria-label={`View document: ${document.title}`}
-      >
+      <article className={`peas-public-recent-card peas-category-tone-${category.tone}`}>
         <span className="peas-public-recent-card__topline">
           <span className="peas-public-recent-card__icon">
             <CategoryIcon category={category.value} />
@@ -110,18 +160,19 @@ export function PublicDocumentResultCard({
         </div>
 
         <div className="peas-public-recent-card__meta">
-          <span><UserRound aria-hidden="true" /> {document.authorsText}</span>
+          {issueAuthors}
+          {!document.isCompiled && <span><UserRound aria-hidden="true" /> {document.authorsText}</span>}
           <span><CalendarDays aria-hidden="true" /> {formatPublicationDate(document.publicationDate, document.datePrecision)}</span>
           {document.isCompiled && document.childCount > 0 ? (
             <span><Files aria-hidden="true" /> {document.childCount} {document.childCount === 1 ? "work" : "works"}</span>
           ) : null}
         </div>
 
-        <span className="peas-public-recent-card__action">
+        <a className="peas-public-recent-card__action" href={href} aria-label={`View document: ${document.title}`}>
           View document
           <ArrowUpRight aria-hidden="true" />
-        </span>
-      </a>
+        </a>
+      </article>
     );
   }
 
@@ -133,7 +184,7 @@ export function PublicDocumentResultCard({
       <span className="peas-public-document-card__copy">
         <strong>{document.title}</strong>
         <small>
-          {document.authorsText} · {formatPublicationDate(document.publicationDate, document.datePrecision)}
+          {!document.isCompiled && `${document.authorsText} · `}{formatPublicationDate(document.publicationDate, document.datePrecision)}
         </small>
         {showDescription && document.description ? <em>{document.description}</em> : null}
       </span>

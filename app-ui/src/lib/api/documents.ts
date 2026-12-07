@@ -150,6 +150,9 @@ function normalizeDocumentRecord(raw: Record<string, unknown>): DocumentRecord {
     publicationDate,
     datePrecision: ["year", "month", "day"].includes(String(raw.publication_date_precision)) ? raw.publication_date_precision as "year" | "month" | "day" : "legacy",
     authors,
+    issueAuthorNames: Array.isArray(raw.issue_author_names)
+      ? raw.issue_author_names.filter((name): name is string => typeof name === "string" && Boolean(name.trim()))
+      : undefined,
     authorsText: authors.map((author) => author.full_name ?? author.name).filter(Boolean).join(", ") || "Unknown author",
     topics,
     classification,

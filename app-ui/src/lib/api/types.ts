@@ -112,6 +112,7 @@ export interface DocumentRecord {
   datePrecision?: PublicationDatePrecision;
   authors: ApiAuthor[];
   authorsText: string;
+  issueAuthorNames?: string[];
   topics: ApiTopic[];
   classification?: DocumentClassification;
   isCompiled: boolean;

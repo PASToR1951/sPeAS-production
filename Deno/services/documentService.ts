@@ -39,6 +39,7 @@ export interface Document {
   volume?: string;
   issue?: string;
   authors: Author[];
+  issue_author_names?: string[];
   topics: Topic[];
   classification?: DocumentClassification;
   is_compiled?: boolean;
@@ -600,11 +601,29 @@ export async function fetchDocuments(
     const documents: Document[] = [];
     const rows = queryRows.filter((row) => row.id !== null);
     const includePending = includeReview || normalizedReviewStatus === "pending_review";
-    const [paperClassifications, issueClassifications] = await Promise.all([
+    const issueIds = rows.filter((row) => row.doc_source === "compiled").map((row) => Number(row.id));
+    const [paperClassifications, issueClassifications, issueAuthorRows] = await Promise.all([
       getDocumentClassifications(rows.filter((row) => row.doc_source === "document").map((row) => Number(row.id)), includePending),
-      getDocumentClassifications(rows.filter((row) => row.doc_source === "compiled").map((row) => Number(row.id)), includePending, true),
+      getDocumentClassifications(issueIds, includePending, true),
+      publicOnly && issueIds.length > 0
+        ? client.queryObject<{ issue_id: number; names: string[] }>(`
+          SELECT issue_id, array_agg(full_name ORDER BY full_name, author_id) AS names
+          FROM (
+            SELECT DISTINCT item.compiled_document_id AS issue_id, a.id AS author_id, btrim(a.full_name) AS full_name
+            FROM compiled_document_items item
+            JOIN documents d ON d.id = item.document_id AND d.compiled_parent_id = item.compiled_document_id
+            JOIN document_authors da ON da.document_id = d.id
+            JOIN authors a ON a.id = da.author_id
+            WHERE item.compiled_document_id = ANY($1::int[])
+              AND d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE
+              AND btrim(a.full_name) <> ''
+          ) issue_authors
+          GROUP BY issue_id
+        `, [issueIds])
+        : { rows: [] },
     ]);
-    
+    const namesByIssue = new Map(issueAuthorRows.rows.map(({ issue_id, names }) => [issue_id, names]));
+
     for (const row of rows as any[]) {
       console.log(`[DB] Processing ${row.doc_source} row ID=${row.id}:`, {
         deleted_at: row.deleted_at,
@@ -652,27 +671,29 @@ export async function fetchDocuments(
                 continue;
       }
       
-      // Fetch authors for this document - for ALL document types
-      try {
-                const authorsQuery = `
-          SELECT a.id, a.full_name
-          FROM authors a
-          JOIN document_authors da ON a.id = da.author_id
-          WHERE da.document_id = $1
-        `;
-        const authorsResult = await client.queryObject(authorsQuery, [doc.id]);
-        
-        doc.authors = authorsResult.rows.map((author: any) => ({
-          id: author.id,
-          full_name: author.full_name || '',
-        }));
-        
-        console.log(`[DB] Found ${doc.authors.length} authors for document ${doc.id}:`, 
-          doc.authors.map((author: any) => author.full_name || 'unnamed').join(', '));
-      } catch (error) {
-        doc.authors = [];
+      if (publicOnly && doc.is_compiled) {
+        doc.issue_author_names = namesByIssue.get(doc.id) ?? [];
       }
-      
+
+      // document_authors references papers. An issue can share a paper's numeric ID.
+      if (!doc.is_compiled) {
+        try {
+          const authorsQuery = `
+            SELECT a.id, a.full_name
+            FROM authors a
+            JOIN document_authors da ON a.id = da.author_id
+            WHERE da.document_id = $1
+          `;
+          const authorsResult = await client.queryObject(authorsQuery, [doc.id]);
+          doc.authors = authorsResult.rows.map((author: any) => ({
+            id: author.id,
+            full_name: author.full_name || '',
+          }));
+        } catch (error) {
+          doc.authors = [];
+        }
+      }
+
       // Fetch the three classification namespaces for every record.  The
       // legacy topics array is retained as a topics-only compatibility field.
       try {
