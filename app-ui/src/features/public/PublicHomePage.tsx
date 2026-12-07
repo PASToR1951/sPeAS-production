@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, ArrowUpRight, Building2, FileSearch, Pause, Play } from "lucide-react";
-import { motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Building2, FileSearch, Pause, Play } from "lucide-react";
+import { motion, useInView } from "motion/react";
 import { DEFAULT_EXPERIENCE_CONTACT_CTA } from "../../../../Deno/shared/experienceConfig";
 import { photoObjectPosition, type PhotoPosition } from "../../../../shared/photoPosition";
-import { CategoryIcon } from "../../components/documents/CategoryIcon";
 import { PublicDocumentResultCard } from "../../components/public/PublicDocumentResultCard";
 import { NewsPreviewCard } from "../../components/public/NewsPreviewCard";
 import { OrgChart, type OrgChartRoleContent } from "../../components/public/OrgChart";
@@ -59,6 +58,8 @@ export function PublicHomePage() {
   const [data, setData] = useState<PublicHomeData | null>(null);
   const { session } = usePublicSession();
   const { config, canvasMode, draftPreview } = usePublicExperience("landing");
+  const collectionListRef = useRef<HTMLDivElement>(null);
+  const collectionsInView = useInView(collectionListRef, { amount: 0.25, once: true });
   const [searchSlot, setSearchSlot] = useState<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [latestNews, setLatestNews] = useState<NewsPost[]>([]);
@@ -284,58 +285,36 @@ export function PublicHomePage() {
         )}
       </section>
 
-      <section className="peas-public-band" aria-labelledby="discover-title">
-        <div className="peas-public-section-head">
-          <h2 id="discover-title">Browse the repository by collection</h2>
-          <p>Jump into theses, dissertations, Confluence volumes, and Synergy collections.</p>
+      <section className="peas-public-band peas-public-collections" aria-labelledby="discover-title">
+        <div className="peas-public-collections__summary">
+          <h2 id="discover-title">Browse by collection</h2>
+          <div className="peas-public-stats" role="group" aria-label="Repository summary">
+            <StatItem label="Repository Works" value={loading ? "--" : String(totalWorks)} />
+            <StatItem label="Authors" value={loading ? "--" : String(data?.stats.totalAuthors ?? 0)} />
+          </div>
         </div>
-        <div className="peas-public-stats" aria-label="Repository summary">
-          <StatItem label="Repository Works" value={loading ? "--" : String(totalWorks)} />
-          <StatItem label="Authors" value={loading ? "--" : String(data?.stats.totalAuthors ?? 0)} />
-        </div>
-        <div className="peas-public-category-grid">
-          {CATEGORY_ORDER.filter((item) => item !== "All").map((item, index) => {
+        <div
+          className="peas-public-collections__list"
+          ref={collectionListRef}
+          data-dither-in-view={collectionsInView || undefined}
+        >
+          {CATEGORY_ORDER.filter((item) => item !== "All").map((item) => {
             const meta = getCategoryMeta(item);
             const count = categoryCounts.find((row) => row.name === item)?.count ?? 0;
             const countLabel = `${count} ${count === 1 ? "entry" : "entries"}`;
             return (
-              <motion.a
+              <a
                 aria-label={`Explore ${meta.label} collection, ${countLabel}`}
                 className={`peas-public-category-card peas-category-tone-${meta.tone}`}
                 href={searchResultsUrl("", item)}
                 key={item}
-                initial={{ opacity: 0, y: 14 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -2 }}
-                viewport={{ once: true, amount: 0.4 }}
-                transition={{ delay: index * 0.05 }}
               >
-                <span className="peas-public-category-card__topline">
-                  <span className="peas-public-category-card__icon">
-                    <CategoryIcon category={item} />
-                  </span>
-                  <span className="peas-public-category-card__count">
-                    <motion.strong
-                      key={`${item}-${count}`}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ duration: 0.2 }}
-                    >
-                      {count}
-                    </motion.strong>
-                    <small>{count === 1 ? "entry" : "entries"}</small>
-                  </span>
-                </span>
                 <span className="peas-public-category-card__copy">
                   <strong>{meta.label}</strong>
                   <span>{categoryDescription(item)}</span>
                 </span>
-                <span className="peas-public-category-card__footer">
-                  <span className="peas-public-category-card__action">
-                    Explore <ArrowUpRight aria-hidden="true" />
-                  </span>
-                </span>
-              </motion.a>
+                <span className="peas-public-category-card__count">{countLabel}</span>
+              </a>
             );
           })}
         </div>

@@ -1073,16 +1073,15 @@ test("home presents recent research as scannable repository cards", async ({ pag
   await access.press("Tab");
   await expect(activePanel).toBeFocused();
 
-  const collectionSection = page.locator("section").filter({ has: page.getByRole("heading", { name: "Browse the repository by collection" }) });
+  const collectionSection = page.locator("section").filter({ has: page.getByRole("heading", { name: "Browse by collection" }) });
   const collectionCards = collectionSection.locator(".peas-public-category-card");
   await expect(collectionCards).toHaveCount(4);
   const firstCollectionHref = await collectionCards.first().getAttribute("href");
   expect(new URL(firstCollectionHref ?? "", page.url()).pathname).toBe("/pages/searchResultsPage.html");
   expect(new URL(firstCollectionHref ?? "", page.url()).searchParams.get("category")).toBe("CONFLUENCE");
-  await expect(collectionCards.first().locator(".peas-public-category-card__action")).toContainText("Explore");
-  await expect(collectionCards.locator(".peas-public-category-card__share-fill")).toHaveCount(0);
-  await collectionCards.first().hover();
-  await expect(collectionCards.first().locator(".peas-public-category-card__action")).toBeVisible();
+  await expect(collectionCards.first()).toHaveAccessibleName(/Explore Confluence collection/);
+  await expect(collectionCards.first().getByText("Faculty Research Journal")).toBeVisible();
+  await expect(collectionCards.locator("svg")).toHaveCount(0);
 
   const section = page.locator(".peas-public-latest");
   await expect(section.getByRole("heading", { name: "Recently added research" })).toBeVisible();

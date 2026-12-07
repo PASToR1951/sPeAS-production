@@ -210,12 +210,11 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
       <div className="peas-public-search-overlay__surface">
         <div className="peas-public-search-overlay__header">
           <div>
-            <span className="peas-public-search-overlay__eyebrow">PeAS repository</span>
             <h2 id="peas-global-search-title">Search & Filter Archive</h2>
             <p>Explore theses, dissertations, authors, topics, keywords, and published articles.</p>
           </div>
           <div className="peas-public-search-overlay__header-actions">
-            <Button type="button" variant="outline" size="sm" disabled={!hasSelection} onClick={clearAll}>Clear all</Button>
+            <Button type="button" variant={hasSelection ? "default" : "outline"} size="sm" disabled={!hasSelection} onClick={clearAll}>Clear all</Button>
             <button type="button" className="peas-public-search-overlay__close" aria-label="Close search" onClick={requestClose}><X aria-hidden="true" /></button>
           </div>
         </div>
