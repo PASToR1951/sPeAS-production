@@ -1,3 +1,5 @@
+import type { PdfDateOverride, PdfMetadataSuggestions } from "./pdfMetadata.ts";
+
 /** Shared preparation contract. Source pages are physical, one-based PDF pages. */
 import type { UploadReviewNotes } from "./uploadReview.ts";
 export const IMPORT_LIMITS = {
@@ -78,6 +80,7 @@ export interface PageMapping {
   finalLast: number;
 }
 export interface RenditionReview {
+  publicationDateOverride?: PdfDateOverride;
   extractionSnapshot?: { candidate: ImportItem["abstractCandidate"]; diagnostics: Record<string, unknown> };
   metadataRevision?: number;
   pdfSha256?: string;
@@ -102,6 +105,7 @@ export interface ImportAsset {
   error: string | null;
 }
 export interface ImportItem {
+  metadataSuggestions?: PdfMetadataSuggestions;
   abstractDiagnostics?: { sourceSha256?: string; attemptedAt?: string; errorCode?: string | null; pageCount?: number };
   id: string;
   batchId: string;

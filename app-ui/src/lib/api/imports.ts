@@ -1,3 +1,4 @@
+import type { PdfDateOverrideInput } from "../../../../shared/pdfMetadata";
 import type {
   ImportBatch,
   ImportItem,
@@ -28,7 +29,7 @@ export const updateImportPaper = (
   changes: {
     metadata?: ImportMetadata;
     recipe?: PreparationRecipe;
-    ignored?: boolean;
+    ignored?: boolean; publicationDateOverride?: PdfDateOverrideInput;
   },
 ) =>
   apiFetch<ImportItem>(`${importBase}/${item.batchId}/items/${item.id}`, {

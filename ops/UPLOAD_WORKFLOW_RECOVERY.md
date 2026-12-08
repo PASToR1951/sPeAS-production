@@ -142,3 +142,35 @@ those two versions alone. Compare the actual production migration ledger and
 accepted release artifact before reconciling history. Do not edit historical
 SQL or replace the assertion merely to make CI green. This remains a release
 gate until an operator verifies the deployed history.
+
+## Paper metadata suggestions
+
+Migration `0023_paper_metadata_queue.sql` adds a partial index over pending
+guided metadata work. Apply it through the normal production migration runner
+before activating the matching app and workers. It adds an index and leaves
+existing paper metadata intact.
+
+`PDF_METADATA_SUGGESTIONS_ENABLED` defaults to false. Set it to `true` in the
+staging environment for the web app, abstract worker and import worker. Restart
+those processes together. The abstract worker handles prepared guided PDFs,
+and the import worker shares its per-paper PDF read between metadata and
+abstract extraction. A timeout leaves manual entry available. To disable the
+suggestions, clear the flag and restart the same processes.
+
+### Local benchmark
+
+The metadata worker processed all 40 public paper PDFs listed in the
+7 December PeAS abstract audit, rechecked on 8 December. After tuning on that corpus, it offered
+38 titles and 38 ordered bylines. All 38 titles matched the catalog after
+normalizing punctuation and case. Byline suggestions reflect the printed
+names and omit explicitly marked advisers. Catalog identities still require
+staff confirmation. Twenty-eight papers had nearby dates such as a thesis
+title-page date. The worker offered zero publication dates for this set.
+
+In one serial run on macOS, the 36 embedded-text title results had a
+630 ms 95th-percentile worker time. Across all 40 PDFs, including OCR,
+the median was 308 ms, the 95th percentile was 3.68 s, and the longest
+run took 4.75 s. These timings exclude upload, queue wait, and review.
+Use synthetic explicit dates and source changes to test correctness before a
+staff pilot. During the pilot, track queue wait and compare accepted metadata
+with the retained suggestions to identify fields that regularly need edits.

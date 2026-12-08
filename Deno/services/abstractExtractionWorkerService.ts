@@ -293,7 +293,18 @@ export async function startAbstractWorker(): Promise<() => void> {
       running = false;
     }
   };
-  const tick = () => void run().catch((error) => console.error("[abstract-worker] Poll failed", error));
+  let metadataRunning = false;
+  const tick = () => {
+    void run().catch((error) => console.error("[abstract-worker] Poll failed", error));
+    if (metadataRunning || Deno.env.get("PDF_METADATA_SUGGESTIONS_ENABLED") !== "true") return;
+    metadataRunning = true;
+    void maintenanceRequested("abstract-worker").then(async (paused) => {
+      if (paused) return;
+      const { processNextUploadMetadata } = await import("./uploadReviewService.ts");
+      await processNextUploadMetadata();
+    }).catch(() => console.warn("[abstract-worker] Metadata queue unavailable"))
+      .finally(() => { metadataRunning = false; });
+  };
   tick();
   const timer = setInterval(tick, WORKER_POLL_MS);
   const heartbeat = setInterval(() => void updateAbstractWorkerHeartbeat(workerId).catch(() => undefined), 30_000);

@@ -1,3 +1,5 @@
+import { PDF_METADATA_VERSION } from "../../shared/pdfMetadata.ts";
+import { confirmPdfDateOverride, pdfMetadataEnabled } from "./pdfMetadataReview.ts";
 import { cleanAbstractSpacing } from "../../shared/abstractDraftFormatting.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import {
@@ -12,6 +14,7 @@ import {
   importPathKey,
   itemIsReady,
   metadataErrors,
+  publicationDateValue,
   normalizeImportPath,
   type PreparationRecipe,
   type RenditionReview,
@@ -51,6 +54,7 @@ export function assetDto(r: Row): ImportAsset {
   };
 }
 export function itemDto(r: Row): ImportItem {
+  const { metadata: extractedMetadata, ...abstractDiagnostics } = r.abstract_diagnostics ?? {};
   return {
     id: r.id,
     batchId: r.batch_id,
@@ -66,7 +70,10 @@ export function itemDto(r: Row): ImportItem {
     pageCount: r.page_count,
     pageMapping: r.page_mapping,
     abstractCandidate: r.abstract_candidate,
-    abstractDiagnostics: r.abstract_diagnostics,
+    abstractDiagnostics,
+    metadataSuggestions: pdfMetadataEnabled() && r.final_sha256 &&
+      extractedMetadata?.sourceSha256 === r.final_sha256 && extractedMetadata.version === PDF_METADATA_VERSION
+      ? extractedMetadata : undefined,
     documentId: r.document_id,
     error: r.error,
   };
@@ -307,6 +314,7 @@ export async function updateImportItem(
     metadata?: ImportMetadata;
     recipe?: PreparationRecipe;
     ignored?: boolean;
+    publicationDateOverride?: unknown;
   },
 ): Promise<ImportItem> {
   return withTransaction(async (connection) => {
@@ -362,6 +370,22 @@ export async function updateImportItem(
       rc = JSON.stringify(recipe) !== JSON.stringify(r.recipe);
     const review: RenditionReview = { ...r.review };
     if (mc) delete review.metadataRevision;
+    if (metadata.publicationDate !== r.metadata.publicationDate ||
+        metadata.datePrecision !== r.metadata.datePrecision || rc) delete review.publicationDateOverride;
+    if (input.publicationDateOverride) {
+      let date: string;
+      try {
+        date = publicationDateValue(metadata.publicationDate, metadata.datePrecision);
+      } catch {
+        throw new ImportError("Enter a valid date before applying the date override.");
+      }
+      const confirmed = !rc && confirmPdfDateOverride(
+        input.publicationDateOverride, itemDto(r).metadataSuggestions, r.final_sha256,
+        date, metadata.datePrecision, owner,
+      );
+      if (!confirmed) throw new ImportError("The date override must match the current PDF evidence and include a reason.");
+      review.publicationDateOverride = confirmed;
+    }
     if (rc) {
       delete review.pdfSha256;
       delete review.abstractAction;
@@ -493,6 +517,7 @@ export async function reviewImportItem(
     }
     const review: RenditionReview = {
       metadataRevision: r.metadata_revision,
+      publicationDateOverride: r.review?.publicationDateOverride,
       pdfSha256: r.final_sha256,
       componentHashes: components,
       abstractAction: input.abstractAction,
@@ -596,7 +621,7 @@ export async function moveImportComponents(
       ]] as const
     ) {
       await c.queryArray(
-        "UPDATE import_items SET recipe=$2,recipe_revision=recipe_revision+1,revision=revision+1,final_path=NULL,final_sha256=NULL,page_count=NULL,page_mapping='[]',abstract_candidate=NULL,review=review-'pdfSha256'-'componentHashes'-'abstractAction'-'abstractText',state=$3,error=NULL WHERE id=$1",
+        "UPDATE import_items SET recipe=$2,recipe_revision=recipe_revision+1,revision=revision+1,final_path=NULL,final_sha256=NULL,page_count=NULL,page_mapping='[]',abstract_candidate=NULL,review=review-'pdfSha256'-'componentHashes'-'abstractAction'-'abstractText'-'publicationDateOverride',state=$3,error=NULL WHERE id=$1",
         [row.id, JSON.stringify({ parts }), parts.length ? "draft" : "ignored"],
       );
       await c.queryArray(

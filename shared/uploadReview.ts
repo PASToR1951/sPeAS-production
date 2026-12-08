@@ -1,3 +1,5 @@
+import type { PdfDateOverride, PdfMetadataJob } from "./pdfMetadata.ts";
+
 export type CompletenessStatus = "unchecked" | "complete" | "missing_sections";
 export type UploadIssueKind =
   | "none"
@@ -47,6 +49,8 @@ export interface UploadJob {
     filePath: string;
     metadata: { pageCount: number; abstract: null; sha256?: string };
     uploadJobId: string;
+    metadataExtraction?: PdfMetadataJob;
+    publicationDateOverride?: PdfDateOverride;
   } | null;
 }
 export function publicationHold(review: UploadReviewNotes): string | null {

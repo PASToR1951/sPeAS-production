@@ -248,11 +248,13 @@ export const importRoutes: Route[] = [
     handler: async (ctx) => {
       const params = ctx.request.url.searchParams;
       const query = (params.get("q") || "").trim().slice(0, 100);
+      const names = params.getAll("name").slice(0, 12)
+        .map((name: string) => name.trim().slice(0, 255).toLowerCase()).filter(Boolean);
       const ids = (params.get("ids") || "").split(",").filter((id: string) => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 100);
       const { rows } = await client.queryObject(
         `SELECT id::text,full_name AS "fullName",department FROM authors
-         WHERE id::text=ANY($1::text[]) OR (length($2)>0 AND strpos(lower(full_name),lower($2))>0)
-         ORDER BY (id::text=ANY($1::text[])) DESC, full_name,id LIMIT 100`, [ids, query],
+         WHERE id::text=ANY($1::text[]) OR lower(full_name)=ANY($3::text[]) OR (length($2)>0 AND strpos(lower(full_name),lower($2))>0)
+         ORDER BY (id::text=ANY($1::text[])) DESC, (lower(full_name)=ANY($3::text[])) DESC, full_name,id LIMIT 100`, [ids, query, names],
       );
       ctx.response.headers.set("Cache-Control", "no-store");
       ctx.response.body = rows;

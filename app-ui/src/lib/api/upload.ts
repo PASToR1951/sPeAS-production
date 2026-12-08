@@ -66,7 +66,7 @@ export function uploadDocumentFile(formData: FormData) {
 }
 
 export function fetchUploadCapabilities() {
-  return apiFetch<{ stitching?: boolean; uploadReview?: boolean; nonPdfConversion?: boolean }>("/api/content/upload/capabilities", { cache: "no-store" });
+  return apiFetch<{ stitching?: boolean; uploadReview?: boolean; metadataSuggestions?: boolean; nonPdfConversion?: boolean }>("/api/content/upload/capabilities", { cache: "no-store" });
 }
 
 export const GUIDED_PDF_WORKAROUND = "Non-PDF conversion is unavailable for guided upload. Export the source as a PDF and attach that PDF.";

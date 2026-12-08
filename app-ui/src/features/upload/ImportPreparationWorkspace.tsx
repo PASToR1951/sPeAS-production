@@ -1,3 +1,5 @@
+import type { PdfDateOverrideInput } from "../../../../shared/pdfMetadata";
+import { PdfMetadataSuggestions } from "./PdfMetadataSuggestions";
 import { cleanAbstractSpacing } from "../../../../shared/abstractDraftFormatting";
 import { AbstractDraftChecks } from "./AbstractDraftChecks";
 import { formatFileSize } from "../../components/forms/PeasFileDropzone";
@@ -75,7 +77,7 @@ type Catalog = {
 };
 function recoveredPaperDraft(
   item: ImportItem,
-): { metadata: ImportMetadata; parts: RecipePart[] } | null {
+): { metadata: ImportMetadata; parts: RecipePart[]; publicationDateOverride?: PdfDateOverrideInput } | null {
   if (item.documentId) return null;
   try {
     const saved = JSON.parse(
@@ -961,19 +963,24 @@ function PaperPreparation({
     [authorSearch, setAuthorSearch] = useState("");
   const [limitedAuthors, setLimitedAuthors] = useState<AuthorChoice[]>([]);
   const [authorLookupError, setAuthorLookupError] = useState("");
+  const [dateOverride, setDateOverride] = useState(() => recoveredPaperDraft(item)?.publicationDateOverride);
+  const partsChanged = importValueKey(parts) !== importValueKey(item.recipe.parts);
+  const suggestions = !partsChanged && item.state !== "preparing" ? item.metadataSuggestions : undefined;
+  const suggestedNames = suggestions?.authors?.value.join("\n") ?? "";
   const selectedAuthorIds = metadata.authorIds.join(",");
   useEffect(() => {
     if (!limitedAuthorSearch) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q: authorSearch, ids: selectedAuthorIds });
+      if (suggestedNames) for (const name of suggestedNames.split("\n")) params.append("name", name);
       void apiFetch<AuthorChoice[]>(`/api/staff/author-picker?${params}`, {
         signal: controller.signal, cache: "no-store",
       }).then(matches => { setLimitedAuthors(matches); setAuthorLookupError(""); })
         .catch(() => { if (!controller.signal.aborted) setAuthorLookupError("Author search is unavailable. Try again."); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [limitedAuthorSearch, authorSearch, selectedAuthorIds]);
+  }, [limitedAuthorSearch, authorSearch, selectedAuthorIds, suggestedNames]);
   const authorChoices = limitedAuthorSearch ? limitedAuthors : authors;
   const topicNames = metadata.topicIds.map(id => topics.find(topic => topic.id === id)?.name || "Loading topic…");
   const [preview, setPreview] = useState<
@@ -1001,7 +1008,7 @@ function PaperPreparation({
   const [previewPage,setPreviewPage]=useState(1);
   const readonly = !!item.documentId || batch.status !== "draft";
   const dirty = importValueKey(metadata) !== importValueKey(item.metadata) ||
-    importValueKey(parts) !== importValueKey(item.recipe.parts);
+    partsChanged || !!dateOverride;
   useEffect(() => { onDirtyChange(item.id, dirty); }, [dirty, item.id, onDirtyChange]);
   useEffect(() => {
     if (!dirty) {
@@ -1020,18 +1027,23 @@ function PaperPreparation({
             savedAt: Date.now(),
             metadata,
             parts,
+            publicationDateOverride: dateOverride,
           }),
         );
       } catch { /* Server-saved changes remain recoverable. */ }
     }, 150);
     return () => clearTimeout(timer);
-  }, [dirty, readonly, item.id, item.batchId, item.revision, metadata, parts]);
+  }, [dirty, readonly, item.id, item.batchId, item.revision, metadata, parts, dateOverride]);
   const change = (patch: Partial<ImportMetadata>) => {
     setMetadata((m) => ({ ...m, ...patch }));
+    if (patch.publicationDate !== undefined || patch.datePrecision !== undefined) setDateOverride(undefined);
     setMetadataChecked(false);
   };
   const save = async () => {
-    await updateImportPaper(item, { metadata, recipe: { parts } });
+    await updateImportPaper(item, {
+      metadata, recipe: { parts }, publicationDateOverride: partsChanged ? undefined : dateOverride,
+    });
+    setDateOverride(undefined);
     try {
       localStorage.removeItem(`peas-import-edit:${item.batchId}:${item.id}`);
     } catch { /* optional local recovery */ }
@@ -1053,10 +1065,12 @@ function PaperPreparation({
       next[index],
     ];
     setParts(next);
+    setDateOverride(undefined);
     setLayoutChecked(false);
   };
   const patchPart = (index: number, patch: Partial<RecipePart>) => {
     setParts((ps) => ps.map((p, i) => i === index ? { ...p, ...patch } : p));
+    setDateOverride(undefined);
     setLayoutChecked(false);
   };
   return (
@@ -1080,6 +1094,20 @@ function PaperPreparation({
       {item.error ? <p role="alert">{item.error}</p> : null}
       <fieldset disabled={readonly || busy}>
         <legend>Reviewed metadata</legend>
+        {!readonly && suggestions ? <PdfMetadataSuggestions
+          key={suggestions.sourceSha256} suggestions={suggestions} authors={authorChoices}
+          previewUrl={`${base(batch.id)}/items/${item.id}/preview`}
+          current={{ title: metadata.title, authors: !!metadata.authorIds.length, publicationDate: metadata.publicationDate }}
+          onTitle={(title) => change({ title })}
+          onAuthors={(matches) => change({ authorIds: matches.map((author) => String(author.id)) })}
+          onFindAuthor={setAuthorSearch}
+          onDate={(date, override) => {
+            change({ publicationDate: date.value, datePrecision: date.precision });
+            setDateOverride(override);
+          }} /> : null}
+        {item.review.publicationDateOverride ? <p>
+          Catalog date override · {item.review.publicationDateOverride.evidence.value.label} date on PDF page {item.review.publicationDateOverride.evidence.page}. {item.review.publicationDateOverride.reason}
+        </p> : null}
         <div className="peas-preparation-grid">
           <Field label="Paper title">
             <input

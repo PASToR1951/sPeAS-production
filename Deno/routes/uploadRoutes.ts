@@ -1,3 +1,4 @@
+import { pdfMetadataEnabled } from "../services/pdfMetadataReview.ts";
 // Routes for file uploads
 
 import { Router } from "../deps.ts";
@@ -15,7 +16,7 @@ const requireDocumentUpload = requireCapability("documents:upload");
 // Allow updated clients to reject multi-file submissions to older web processes.
 router.get("/api/content/upload/capabilities", isAuthenticated, requireDocumentUpload, async (ctx) => {
   ctx.response.headers.set("Cache-Control", "no-store");
-  ctx.response.body = { stitching: true, uploadReview: true, nonPdfConversion: await guidedConversionAvailable(), maxFiles: DOCUMENT_MAX_FILES, maxBytes: DOCUMENT_MAX_BYTES };
+  ctx.response.body = { stitching: true, uploadReview: true, metadataSuggestions: pdfMetadataEnabled(), nonPdfConversion: await guidedConversionAvailable(), maxFiles: DOCUMENT_MAX_FILES, maxBytes: DOCUMENT_MAX_BYTES };
 });
 
 const reviewRoute = (fn: (ctx: any) => Promise<unknown>) => async (ctx: any) => {

@@ -46,7 +46,7 @@ test("A05 unmocked multi-file preparation, review, private commit and explicit p
   await page.getByRole("textbox", { name: "Search or add topics" }).fill(
     "Synthetic",
   );
-  await page.getByRole("option", { name: "Synthetic education", exact: true })
+  await page.getByRole("button", { name: "Synthetic education", exact: true })
     .click();
   const recipe = page.getByRole("group", {
     name: "Included components in reading order",

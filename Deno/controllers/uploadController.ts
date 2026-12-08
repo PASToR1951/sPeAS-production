@@ -242,7 +242,7 @@ export async function handleFileUpload(
       const job = await prepareUpload(reviewId, String(ctx.state.user.id), await Promise.all(sources.map(async source => ({
         name: getUploadedFileName(source),
         content: source.content ?? (source.filename ? await Deno.readFile(source.filename) : new Uint8Array()),
-      }))), { documentType, category, storagePath, uploaderHash, reviewContext: data.fields.review_context?.slice(0,200) });
+      }))), { documentType, category, storagePath, uploaderHash, metadataSuggestions: !isForewordUpload && !isCoverUpload, reviewContext: data.fields.review_context?.slice(0,200) });
       ctx.response.status = job.state === "ready" ? 200 : 202;
       ctx.response.headers.set("Cache-Control", "no-store");
       ctx.response.body = job.state === "ready" ? job.result : { uploadJobId: job.id, job };

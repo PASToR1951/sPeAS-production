@@ -1,3 +1,6 @@
+import { PDF_METADATA_VERSION, type PdfMetadataCandidates } from "../../shared/pdfMetadata.ts";
+import { pdfMetadataEnabled } from "./pdfMetadataReview.ts";
+import { extractPdfWithMetadata } from "./abstractPdfService.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { type PreparationRecipe } from "../../shared/imports.ts";
 import { type Row } from "./importPreparationService.ts";
@@ -136,18 +139,25 @@ export async function processImportJob(job: Row): Promise<void> {
       // Unavailable extraction never blocks manual abstract entry or creates a repository document.
       let extractionError: string | null = null;
       const attemptedAt = new Date().toISOString();
-      const extracted = await extractAbstractFromPdfPath(path).catch(error => {
+      const finalHash = await digestFile(path);
+      let metadata: PdfMetadataCandidates | undefined;
+      const extracted = await (pdfMetadataEnabled()
+        ? extractPdfWithMetadata(path, finalHash, "with_abstract", (value) => metadata = value)
+        : extractAbstractFromPdfPath(path)).catch(error => {
         extractionError = sanitizeAbstractError(error instanceof Error ? error.message : "ABSTRACT_PROCESSING_FAILED");
         return { candidate: null };
       });
-      const finalHash = await digestFile(path);
       output = {
         path,
         hash: finalHash,
         pages: assembled.pages,
         mapping: assembled.mapping,
         candidate: extracted.candidate,
-        abstractDiagnostics: { sourceSha256: finalHash, pageCount: assembled.pages, attemptedAt, errorCode: extractionError ?? (extracted.candidate ? null : "ABSTRACT_NOT_FOUND") },
+        abstractDiagnostics: {
+          sourceSha256: finalHash, pageCount: assembled.pages, attemptedAt,
+          errorCode: extractionError ?? (extracted.candidate ? null : "ABSTRACT_NOT_FOUND"),
+          metadata: metadata && { ...metadata, sourceSha256: finalHash, version: PDF_METADATA_VERSION },
+        },
       };
     }
     await withTransaction(async (connection) => {
@@ -158,7 +168,7 @@ export async function processImportJob(job: Row): Promise<void> {
       if (!active) return;
       if (output) {
         await connection.queryArray(
-          "UPDATE import_items SET final_path=$2,final_sha256=$3,page_count=$4,page_mapping=$5,abstract_candidate=$6,abstract_diagnostics=$7,review=review-'pdfSha256'-'abstractAction'-'abstractText'-'extractionSnapshot',state='needs_review',revision=revision+1,error=NULL WHERE id=$1",
+          "UPDATE import_items SET final_path=$2,final_sha256=$3,page_count=$4,page_mapping=$5,abstract_candidate=$6,abstract_diagnostics=$7,review=CASE WHEN final_sha256 IS DISTINCT FROM $3 THEN review-'publicationDateOverride' ELSE review END -'pdfSha256'-'abstractAction'-'abstractText'-'extractionSnapshot',state='needs_review',revision=revision+1,error=NULL WHERE id=$1",
           [
             job.item_id,
             output.path,

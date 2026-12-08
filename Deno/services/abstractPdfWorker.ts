@@ -11,7 +11,7 @@ scope.onmessage = async (event) => {
   try {
     scope.postMessage({
       ok: true,
-      result: await runAbstractPdfRequest(event.data),
+      result: await runAbstractPdfRequest(event.data, (metadata) => scope.postMessage({ metadata })),
     });
   } catch (error) {
     const code = error instanceof Error

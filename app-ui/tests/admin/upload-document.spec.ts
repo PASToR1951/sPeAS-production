@@ -30,6 +30,49 @@ test.describe("guided upload workflow", () => {
     await mockUploadApis(page);
   });
 
+  test("applies metadata field by field and confirms replacing a title", async ({ page }) => {
+    await page.route("**/api/content/upload/capabilities", (route) => route.fulfill({ json: {
+      uploadReview: true, stitching: true, nonPdfConversion: true, metadataSuggestions: true,
+    } }));
+    await page.route("**/api/content/upload/jobs/**", async (route) => {
+      const id = new URL(route.request().url()).pathname.split("/")[5];
+      const job = mockJobs.get(page)?.get(id);
+      if (!job?.result || route.request().method() !== "GET" || route.request().url().includes("/assets/")) {
+        return route.fallback();
+      }
+      const evidence = { page: 1, method: "pdf_text" as const, excerpt: "Printed source evidence" };
+      return route.fulfill({ json: {
+        ...job,
+        result: { ...job.result, metadataExtraction: { status: "ready", suggestions: {
+          version: 1, sourceSha256: "fixture", conflicts: [], nearbyDates: [],
+          title: { ...evidence, value: "Printed Paper Title" },
+          authors: { ...evidence, value: ["Juan Dela Cruz", "Maria Santos"] },
+          publicationDate: { ...evidence, value: { value: "2024", precision: "year" } },
+        } } },
+      } });
+    });
+    await page.goto("/admin/Components/upload_document.html");
+    await waitForWorkspace(page);
+    await startSingleDetails(page);
+    const suggestions = page.getByRole("region", { name: "PDF metadata suggestions" });
+    await expect(suggestions.getByRole("link", { name: "PDF page 1" }).first()).toHaveAttribute("href", /#page=1$/);
+    await expect(page.locator("#single-title")).toHaveValue("");
+    await page.locator("#single-title").fill("Staff-entered title");
+    await suggestions.getByRole("button", { name: "Apply title" }).click();
+    await expect(page.locator("#single-title")).toHaveValue("Staff-entered title");
+    await suggestions.getByRole("button", { name: "Confirm replacement" }).click();
+    await expect(page.locator("#single-title")).toHaveValue("Printed Paper Title");
+    await suggestions.getByRole("button", { name: "Apply matched authors" }).click();
+    const names = page.getByRole("list", { name: "Selected authors" }).getByRole("listitem");
+    await expect(names.nth(0)).toContainText("Juan Dela Cruz");
+    await expect(names.nth(1)).toContainText("Maria Santos");
+    await suggestions.getByRole("button", { name: "Apply 2024" }).click();
+    await expect(page.locator("#single-year")).toHaveValue("2024");
+    await expect(page.getByRole("combobox", { name: "Publication month" })).toContainText("Year only");
+    await page.getByRole("button", { name: "Add classification" }).click();
+    await expect(page.getByRole("heading", { name: "Classification" })).toBeVisible();
+  });
+
   test("single document validates and saves privately with month precision", async ({ page }) => {
     let abstractStatusRequests = 0;
     page.on("request", (request) => {

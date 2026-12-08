@@ -120,7 +120,7 @@ test("native complete issue import preserves front matter and serves independent
       name: "Search or add topics",
       exact: true,
     }).fill("Synthetic");
-    await paper.getByRole("option", {
+    await paper.getByRole("button", {
       name: "Synthetic education",
       exact: true,
     }).click();
@@ -333,21 +333,25 @@ test("native complete issue import preserves front matter and serves independent
   await expect(
     publicPage.getByText("Printed pages 1–3 · 3 PDF pages", { exact: true }),
   ).toBeVisible();
-  const browseIssue = publicPage.getByRole("button", { name: /^Browse issue:/ });
+  const browseIssue = publicPage.getByRole("link", { name: /^Browse issue:/ });
   await browseIssue.click();
   await expect(publicPage).toHaveURL(
     `/pages/guest-compiled.html?id=${metadata.document.parent_issue.id}`,
   );
-  await publicPage.getByRole("button", { name: "Read issue", exact: true }).click();
-  const reader = publicPage.getByRole("region", { name: "Complete issue reader", exact: true });
-  await expect(reader.getByRole("group", { name: "Text on page 1", exact: true })).toContainText("Synthetic covers.pdf page 1");
+  const readIssue = publicPage.getByRole("link", { name: /^Read issue/ });
+  const inlinePath = `/api/public/compiled-documents/${metadata.document.parent_issue.id}/complete/inline`;
+  await expect(readIssue).toHaveAttribute("href", inlinePath);
+  await expect(readIssue).toHaveAttribute("target", "_blank");
+  const inlineIssue = await anonymous.request.get(inlinePath);
+  expect(inlineIssue.status()).toBe(200);
+  expect(inlineIssue.headers()["content-disposition"]).toMatch(/^inline/);
+  expect((await inlineIssue.body()).equals(await issueResponse.body())).toBe(true);
   await expect(publicPage.getByRole("link", { name: "Download Synergy" })).toHaveAttribute("href",
     `/api/public/compiled-documents/${metadata.document.parent_issue.id}/complete/download`);
   await expect(publicPage.getByRole("link", { name: "Download foreword" })).toHaveCount(0);
-  await reader.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(reader.getByRole("group", { name: "Text on page 2", exact: true })).toContainText("Synthetic front.pdf page 1");
-  await reader.getByRole("button", { name: "Next page", exact: true }).click();
-  await expect(reader.getByRole("group", { name: "Text on page 3", exact: true })).toContainText("Synthetic issue-main.pdf page 1");
+  const firstIssuePaperPage = await issuePdf.getPage(3);
+  expect((await firstIssuePaperPage.getTextContent()).items.map((i: any) => i.str).join(" "))
+    .toContain("Synthetic issue-main.pdf page 1");
   const first = await paperPdf.getPage(1);
   const last = await paperPdf.getPage(3);
   expect((await first.getTextContent()).items.map((i: any) => i.str).join(" "))

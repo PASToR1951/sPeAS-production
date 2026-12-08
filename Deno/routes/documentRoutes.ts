@@ -1,3 +1,5 @@
+import { confirmPdfDateOverride } from "../services/pdfMetadataReview.ts";
+import type { PdfDateOverride } from "../../shared/pdfMetadata.ts";
 import { Route } from "./index.ts";
 import { RouterContext } from "../deps.ts";
 import { 
@@ -669,6 +671,12 @@ const createDocument = async (ctx: RouterContext<any, any, any>) => {
     const execute = async () => {
         body.uploaded_by = actorId;
         body.classificationActorRole = actorRole;
+        let publicationDateOverride: PdfDateOverride | undefined;
+        if (body.publication_date_override && !body.upload_job_id) {
+            ctx.response.status = 422;
+            ctx.response.body = { error: "Prepare the source PDF before confirming a date override." };
+            return;
+        }
         if (body.upload_job_id) {
             const job = await getUploadJob(String(body.upload_job_id), actorId);
             if (job.documentId) {
@@ -680,6 +688,19 @@ const createDocument = async (ctx: RouterContext<any, any, any>) => {
                 ctx.response.status = 409;
                 ctx.response.body = { error: "Prepare the current files before saving this record." };
                 return;
+            }
+            if (body.publication_date_override) {
+                const confirmed = confirmPdfDateOverride(
+                    body.publication_date_override, job.result?.metadataExtraction?.suggestions,
+                    job.result?.metadata.sha256, body.publication_date, body.publication_date_precision, actorId,
+                );
+                if (!confirmed) {
+                    ctx.response.status = 422;
+                    ctx.response.body = { error: "The date override must match the current PDF evidence and include a reason." };
+                    return;
+                }
+                publicationDateOverride = confirmed;
+                delete body.publication_date_override;
             }
             body.is_public = false;
             body.review_status = "pending_review";
@@ -719,6 +740,7 @@ const createDocument = async (ctx: RouterContext<any, any, any>) => {
                     actorId,
                     Number(responseBody.id),
                     body.file_path,
+                    publicationDateOverride,
                 );
             }
             await SystemLogsModel.createLog({

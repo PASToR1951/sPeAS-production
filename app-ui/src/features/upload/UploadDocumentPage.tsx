@@ -1,3 +1,5 @@
+import type { PdfDateOverrideInput, PdfPublicationDate } from "../../../../shared/pdfMetadata";
+import { PdfMetadataSuggestions, useUploadMetadata } from "./PdfMetadataSuggestions";
 import { cleanAbstractSpacing } from "../../../../shared/abstractDraftFormatting";
 import { AbstractDraftChecks } from "./AbstractDraftChecks";
 import { DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES, DOCUMENT_MAX_FILES, documentExtension, isSupportedDocument } from "../../../../shared/documentFormats";
@@ -80,6 +82,7 @@ interface SingleFormState {
   authors: DocumentAuthorSelection[];
   pubMonth: string;
   pubYear: string;
+  publicationDateOverride?: PdfDateOverrideInput;
   topicIds: number[];
   topicNames: string[];
   keywords: string[];
@@ -91,6 +94,9 @@ interface SingleFormState {
 
 interface ResearchSection {
   id: string;
+  pubMonth?: string;
+  pubYear?: string;
+  publicationDateOverride?: PdfDateOverrideInput;
   title: string;
   authors: DocumentAuthorSelection[];
   topicIds: number[];
@@ -254,6 +260,7 @@ export function UploadDocumentPage() {
   const restoredDraft = useRef<UploadDraftState | null>(null);
   const saveSourcesImmediately = useRef(false);
   const [authors, setAuthors] = useState<AuthorRecord[]>([]);
+  const [metadataEnabled, setMetadataEnabled] = useState(false);
   const [nonPdfConversion, setNonPdfConversion] = useState<boolean | null>(null);
   const [reuseMetadata,setReuseMetadata]=useState(false);
   const nextSingleForm=()=>reuseMetadata?{...initialSingleForm,category:singleForm.category,pubMonth:singleForm.pubMonth,pubYear:singleForm.pubYear,authors:singleForm.authors,topicIds:singleForm.topicIds,topicNames:singleForm.topicNames,keywords:singleForm.keywords}:initialSingleForm;
@@ -265,7 +272,10 @@ export function UploadDocumentPage() {
     void fetchAuthors().then(setAuthors).catch(() => setAuthors([]));
     let active = true;
     void fetchUploadCapabilities().catch(() => null).then((capabilities) => {
-      if (active) setNonPdfConversion(capabilities?.nonPdfConversion === true);
+      if (active) {
+        setNonPdfConversion(capabilities?.nonPdfConversion === true);
+        setMetadataEnabled(capabilities?.metadataSuggestions === true);
+      }
     });
     return () => { active = false; };
   }, []);
@@ -530,8 +540,8 @@ export function UploadDocumentPage() {
   function continueWorkflow() {
     if (busy || !draftReady) return;
     const nextErrors = mode === "single"
-      ? validateSingleStep(singleForm, step, !isPublisher)
-      : validateCompiledStep(compiledForm, step, !isPublisher);
+      ? validateSingleStep(singleForm, step, !isPublisher, metadataEnabled)
+      : validateCompiledStep(compiledForm, step, !isPublisher, metadataEnabled);
     setErrors(nextErrors);
     setSubmissionError(null);
     if (Object.keys(nextErrors).length > 0) {
@@ -663,7 +673,7 @@ export function UploadDocumentPage() {
 
   async function handleSingleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextErrors = validateSingleAll(singleForm, !isPublisher);
+    const nextErrors = validateSingleAll(singleForm, !isPublisher, metadataEnabled);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       const firstError = Object.keys(nextErrors)[0] ?? null;
@@ -691,7 +701,8 @@ export function UploadDocumentPage() {
         title: singleForm.title.trim(),
         abstract: singleForm.abstractMode === "manual" ? singleForm.abstract.trim() || null : null,
         publication_date: buildPublicationDate(singleForm.pubYear, singleForm.pubMonth),
-        publication_date_precision: "month",
+        publication_date_precision: singleForm.pubMonth ? "month" : "year",
+        publication_date_override: metadataEnabled ? singleForm.publicationDateOverride : undefined,
         file_path: upload.filePath,
         upload_job_id: upload.uploadJobId,
         is_public: false,
@@ -743,11 +754,11 @@ export function UploadDocumentPage() {
 
   async function handleCompiledSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextErrors = validateCompiledAll(compiledForm, !isPublisher);
+    const nextErrors = validateCompiledAll(compiledForm, !isPublisher, metadataEnabled);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       const firstError = Object.keys(nextErrors)[0] ?? null;
-      setStep(stepForCompiledError(firstError));
+      setStep(stepForCompiledError(firstError, metadataEnabled));
       setPendingFocusKey(firstError);
       return;
     }
@@ -815,8 +826,11 @@ export function UploadDocumentPage() {
         const childDocument = await createDocumentRecord({
           title: section.title.trim(),
           abstract: section.abstract.trim() || null,
-          publication_date: `${compiledForm.endYear}-01-01`,
-          publication_date_precision: "year",
+          publication_date: metadataEnabled
+            ? buildPublicationDate(section.pubYear ?? "", section.pubMonth ?? "")
+            : `${compiledForm.endYear}-01-01`,
+          publication_date_precision: metadataEnabled && section.pubMonth ? "month" : "year",
+          publication_date_override: metadataEnabled ? section.publicationDateOverride : undefined,
           document_type: documentType,
           file_path: upload.filePath,
           upload_job_id: upload.uploadJobId,
@@ -866,7 +880,7 @@ export function UploadDocumentPage() {
           const mappedErrors = mapApiFieldsToUploadErrors(fields, "compiled");
           setErrors(mappedErrors);
           const firstError = Object.keys(mappedErrors)[0] ?? null;
-          setStep(stepForCompiledError(firstError));
+          setStep(stepForCompiledError(firstError, metadataEnabled));
           setPendingFocusKey(firstError);
         }
       }
@@ -949,7 +963,7 @@ export function UploadDocumentPage() {
   }
 
   const fileStep = (mode === "single" && step === 1) || (mode === "compiled" && step === 4);
-  const fileStepError = fileStep ? Object.values(mode === "single" ? validateSingleStep(singleForm, step, !isPublisher) : validateCompiledStep(compiledForm, step, !isPublisher))[0] : undefined;
+  const fileStepError = fileStep ? Object.values(mode === "single" ? validateSingleStep(singleForm, step, !isPublisher, metadataEnabled) : validateCompiledStep(compiledForm, step, !isPublisher, metadataEnabled))[0] : undefined;
   const actionHint = step === FINAL_UPLOAD_STEP
     ? "This saves a private record. You can approve publication separately."
     : mode === "compiled" && !Object.values(errors).includes(fileStepError ?? "") ? fileStepError : undefined;
@@ -1025,13 +1039,13 @@ export function UploadDocumentPage() {
                 void (mode === "single" ? handleSingleSubmit(event) : handleCompiledSubmit(event));
               }} noValidate>
                 {mode === "single" ? (
-                  <SingleDocumentForm form={singleForm} step={step} errors={errors} busy={busy || !draftReady} onPreparing={setPreparingPdf} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
+                  <SingleDocumentForm metadataEnabled={metadataEnabled} form={singleForm} step={step} errors={errors} busy={busy || !draftReady} onPreparing={setPreparingPdf} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
                     if (value.file !== singleForm.file || value.additionalFiles !== singleForm.additionalFiles) markSourceChange();
                     prepareUploadDraftFiles(value);
                     setSingleForm(value);
                   }} onError={markError} />
                 ) : (
-                  <CompiledDocumentForm form={compiledForm} step={step} errors={errors} busy={busy || !draftReady} onPreparing={setPreparingPdf} focusKey={pendingFocusKey} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
+                  <CompiledDocumentForm metadataEnabled={metadataEnabled} form={compiledForm} step={step} errors={errors} busy={busy || !draftReady} onPreparing={setPreparingPdf} focusKey={pendingFocusKey} nonPdfConversion={nonPdfConversion} authors={authors} onAuthorCreated={(author) => setAuthors((current) => [...current, author])} onChange={(value) => {
                     if (value.coverFile !== compiledForm.coverFile || value.forewordFile !== compiledForm.forewordFile || value.forewordAdditionalFiles !== compiledForm.forewordAdditionalFiles || value.sections.some((section, index) => section.file !== compiledForm.sections[index]?.file || section.additionalFiles !== compiledForm.sections[index]?.additionalFiles)) markSourceChange();
                     prepareUploadDraftFiles(value);
                     setCompiledForm(value);
@@ -1107,7 +1121,54 @@ function GuidedDocumentPicker({ nonPdfConversion, ...props }: ComponentProps<typ
   />;
 }
 
-function SingleDocumentForm({ form, step, errors, busy, onPreparing, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { form: SingleFormState; step: UploadStep; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: SingleFormState) => void; onError: (key: string, error?: string) => void }) {
+function PublicationDateFields({ prefix, month, year, yearOnly, busy, errors, onChange, onError }: {
+  prefix: string; month: string; year: string; yearOnly: boolean; busy: boolean; errors: FieldErrors;
+  onChange: (month: string, year: string) => void;
+  onError: (key: string, error?: string) => void;
+}) {
+  const monthKey = `${prefix}.pubMonth`;
+  const yearKey = `${prefix}.pubYear`;
+  return <div className="peas-form-grid peas-form-grid--two">
+    <PeasField label="Publication month" fieldKey={monthKey} required={!yearOnly} error={errors[monthKey]}>
+      <Select value={month || (yearOnly ? "year_only" : "")} disabled={busy} onValueChange={(value) => {
+        onChange(value === "year_only" ? "" : value, year); onError(monthKey, undefined);
+      }}>
+        <SelectTrigger aria-label="Publication month"><SelectValue placeholder="Choose month" /></SelectTrigger>
+        <SelectContent>
+          {yearOnly ? <SelectItem value="year_only">Year only</SelectItem> : null}
+          {MONTHS.map(([value, label]) => <SelectItem value={value} key={value}>{label}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </PeasField>
+    <PeasField label="Publication year" htmlFor={`${prefix}-year`} fieldKey={yearKey} required error={errors[yearKey]}>
+      <Input id={`${prefix}-year`} {...fieldA11y(yearKey, errors[yearKey])} type="text" inputMode="numeric" maxLength={4}
+        pattern="[0-9]{4}" value={year} disabled={busy} placeholder="YYYY"
+        onBlur={() => onError(yearKey, validateYear(year, "Enter a four-digit year."))}
+        onChange={(event) => onChange(month, event.currentTarget.value.replace(/\D/gu, "").slice(0, 4))} />
+    </PeasField>
+  </div>;
+}
+
+function GuidedMetadataSuggestions({ jobId, authors, title, hasAuthors, month, year, onTitle, onAuthors, onDate }: {
+  jobId?: string; authors: AuthorRecord[]; title: string; hasAuthors: boolean; month: string; year: string;
+  onTitle: (title: string) => void; onAuthors: (authors: DocumentAuthorSelection[]) => void;
+  onDate: (date: PdfPublicationDate, override?: PdfDateOverrideInput) => void;
+}) {
+  const metadata = useUploadMetadata(jobId);
+  if (!metadata || !jobId) return null;
+  if (metadata.status === "queued" || metadata.status === "processing") {
+    return <p role="status">Finding metadata in the PDF. You can enter details while it runs.</p>;
+  }
+  if (!metadata.suggestions) return <p>PDF metadata suggestions are unavailable. Enter details from the source.</p>;
+  return <PdfMetadataSuggestions key={jobId} suggestions={metadata.suggestions}
+    previewUrl={`/api/content/upload/jobs/${encodeURIComponent(jobId)}/assets/final`}
+    authors={authors} current={{ title, authors: hasAuthors, publicationDate: year && (month ? `${year}-${month}` : year) }}
+    onTitle={onTitle} onAuthors={(matches) => onAuthors(matches.map((author) => ({
+      id: author.id, fullName: author.fullName, source: "existing",
+    })))} onDate={onDate} />;
+}
+
+function SingleDocumentForm({ metadataEnabled, form, step, errors, busy, onPreparing, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { metadataEnabled: boolean; form: SingleFormState; step: UploadStep; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: SingleFormState) => void; onError: (key: string, error?: string) => void }) {
   const field = (key: string) => fieldA11y(key, errors[key]);
   return (
     <div className="peas-upload-section">
@@ -1119,17 +1180,18 @@ function SingleDocumentForm({ form, step, errors, busy, onPreparing, nonPdfConve
           <PeasField label="Authors" htmlFor="single-authors" fieldKey="single.authors" required error={errors["single.authors"]}>
             <DocumentAuthorPicker id="single-authors" authors={authors} value={form.authors} disabled={busy} onAuthorCreated={onAuthorCreated} onChange={(nextAuthors) => { onChange({ ...form, authors: nextAuthors }); onError("single.authors", undefined); }} />
           </PeasField>
-          <div className="peas-form-grid peas-form-grid--two">
-            <PeasField label="Publication month" fieldKey="single.pubMonth" required error={errors["single.pubMonth"]}>
-              <Select value={form.pubMonth} disabled={busy} onValueChange={(value) => onChange({ ...form, pubMonth: value })}>
-                <SelectTrigger aria-label="Publication month"><SelectValue placeholder="Choose month" /></SelectTrigger>
-                <SelectContent>{MONTHS.map(([value, label]) => <SelectItem value={value} key={value}>{label}</SelectItem>)}</SelectContent>
-              </Select>
-            </PeasField>
-            <PeasField label="Publication year" htmlFor="single-year" fieldKey="single.pubYear" required error={errors["single.pubYear"]}>
-              <Input id="single-year" {...field("single.pubYear")} type="text" inputMode="numeric" maxLength={4} pattern="[0-9]{4}" value={form.pubYear} disabled={busy} placeholder="YYYY" onBlur={() => onError("single.pubYear", validateYear(form.pubYear, "Enter a four-digit year."))} onChange={(event) => onChange({ ...form, pubYear: event.currentTarget.value.replace(/\D/gu, "").slice(0, 4) })} />
-            </PeasField>
-          </div>
+          <PublicationDateFields prefix="single" month={form.pubMonth} year={form.pubYear}
+            yearOnly={metadataEnabled} busy={busy} errors={errors} onError={onError}
+            onChange={(pubMonth, pubYear) => onChange({ ...form, pubMonth, pubYear, publicationDateOverride: undefined })} />
+          {metadataEnabled ? <GuidedMetadataSuggestions jobId={form.uploadJobId} authors={authors}
+            title={form.title} hasAuthors={!!form.authors.length} month={form.pubMonth} year={form.pubYear}
+            onTitle={(title) => { onChange({ ...form, title }); onError("single.title", undefined); }}
+            onAuthors={(selected) => { onChange({ ...form, authors: selected }); onError("single.authors", undefined); }}
+            onDate={(value, publicationDateOverride) => {
+              const [pubYear, pubMonth = ""] = value.value.split("-");
+              onChange({ ...form, pubMonth, pubYear, publicationDateOverride });
+              onError("single.pubYear", undefined); onError("single.pubMonth", undefined);
+            }} /> : null}
           <fieldset className="peas-abstract-method" disabled={busy}>
             <legend>Abstract method</legend>
             <div className="peas-abstract-method__options">
@@ -1174,7 +1236,7 @@ function SingleDocumentForm({ form, step, errors, busy, onPreparing, nonPdfConve
       {step === 1 ? (
         <WorkflowPanel title="Choose your files" description="Add the manuscript first, followed by supporting files in the order they should appear in the PDF.">
           <PeasField label="Document category" fieldKey="single.category" required error={errors["single.category"]}><Select value={form.category} disabled={busy} onValueChange={value=>onChange({...form,category:value as SingleCategory,uploadJobId:undefined})}><SelectTrigger aria-label="Document category"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="THESIS">Thesis</SelectItem><SelectItem value="DISSERTATION">Dissertation</SelectItem></SelectContent></Select></PeasField>
-          <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label="Document file" fieldKey="single.file" required file={form.file} additionalFiles={form.additionalFiles} error={errors["single.file"]} disabled={busy} onFilesChange={(files) => { onChange({ ...form, file: files[0] ?? null, additionalFiles: files.slice(1), uploadJobId: undefined }); onError("single.file", validateDocumentFiles(files)); }} />
+          <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label="Document file" fieldKey="single.file" required file={form.file} additionalFiles={form.additionalFiles} error={errors["single.file"]} disabled={busy} onFilesChange={(files) => { onChange({ ...form, file: files[0] ?? null, additionalFiles: files.slice(1), uploadJobId: undefined, publicationDateOverride: undefined }); onError("single.file", validateDocumentFiles(files)); }} />
           <UploadFileReview files={documentFiles(form.file, form.additionalFiles)} nonPdfConversion={nonPdfConversion} category={form.category} jobId={form.uploadJobId} disabled={busy || Boolean(validateDocumentFiles(documentFiles(form.file, form.additionalFiles)))} onPreparing={onPreparing} onPrepared={result=>onChange({...form,uploadJobId:result.uploadJobId})}/>
         </WorkflowPanel>
       ) : null}
@@ -1184,7 +1246,7 @@ function SingleDocumentForm({ form, step, errors, busy, onPreparing, nonPdfConve
   );
 }
 
-function CompiledDocumentForm({ form, step, errors, busy, onPreparing, focusKey, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { form: CompiledFormState; step: UploadStep; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; focusKey: string | null; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: CompiledFormState) => void; onError: (key: string, error?: string) => void }) {
+function CompiledDocumentForm({ metadataEnabled, form, step, errors, busy, onPreparing, focusKey, nonPdfConversion, authors, onAuthorCreated, onChange, onError }: { metadataEnabled: boolean; form: CompiledFormState; step: UploadStep; errors: FieldErrors; busy: boolean; onPreparing: (busy: boolean) => void; focusKey: string | null; nonPdfConversion: boolean | null; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (form: CompiledFormState) => void; onError: (key: string, error?: string) => void }) {
   const synergy = form.category === "SYNERGY";
   const [openStudyId, setOpenStudyId] = useState<string | null>(() => form.sections[0]?.id ?? null);
   const pendingStudyTitleFocusId = useRef<string | null>(null);
@@ -1293,9 +1355,9 @@ function CompiledDocumentForm({ form, step, errors, busy, onPreparing, focusKey,
         <WorkflowPanel title="Study details" description="Add every study contained in this publication. Each study needs a title and at least one author before you can continue.">
           <div className="peas-study-list">
             {form.sections.map((section, index) => {
-              const complete = Boolean(section.title.trim() && section.authors.length);
+              const complete = Boolean(section.title.trim() && section.authors.length && (!metadataEnabled || section.pubYear && section.uploadJobId));
               const sectionError = errors[`compiled.section.${section.id}`];
-              return <StudyDetailsCard key={section.id} section={section} index={index} complete={complete} open={openStudyId === section.id} onToggle={() => setOpenStudyId((current) => current === section.id ? null : section.id)} errors={errors} sectionError={sectionError} busy={busy} authors={authors} onAuthorCreated={onAuthorCreated} onChange={(updates) => updateSection(section.id, updates)} onError={onError} onRemove={() => { if (!section.title.trim() && !section.file || window.confirm(`Remove Study ${index + 1}?`)) onChange({ ...form, sections: form.sections.filter((item) => item.id !== section.id) }); }} />;
+              return <StudyDetailsCard metadataEnabled={metadataEnabled} category={form.category} nonPdfConversion={nonPdfConversion} onPreparing={onPreparing} key={section.id} section={section} index={index} complete={complete} open={openStudyId === section.id} onToggle={() => setOpenStudyId((current) => current === section.id ? null : section.id)} errors={errors} sectionError={sectionError} busy={busy} authors={authors} onAuthorCreated={onAuthorCreated} onChange={(updates) => updateSection(section.id, updates)} onError={onError} onRemove={() => { if (!section.title.trim() && !section.file || window.confirm(`Remove Study ${index + 1}?`)) onChange({ ...form, sections: form.sections.filter((item) => item.id !== section.id) }); }} />;
             })}
           </div>
           {errors["compiled.sections"] ? <p className="peas-upload-inline-error" role="alert">{errors["compiled.sections"]}</p> : null}
@@ -1313,7 +1375,7 @@ function CompiledDocumentForm({ form, step, errors, busy, onPreparing, focusKey,
       ) : null}
 
       {step === 4 ? (
-        <WorkflowPanel title="Issue files" description="Prepare a PDF for the cover and for each study. Add a foreword if you have one.">
+        <WorkflowPanel title="Issue files" description={metadataEnabled ? "Prepare the cover PDF and an optional foreword." : "Prepare a PDF for the cover and for each study. Add a foreword if you have one."}>
           <section className="peas-upload-file-group" aria-label="Issue cover">
           <h3>Cover</h3>
           <PeasFileDropzone label="Front and back cover PDF" fieldKey="compiled.cover" required file={form.coverFile} disabled={busy} description="PDF with at least two pages." error={errors["compiled.cover"]} onFileChange={updateCoverFile} />
@@ -1337,19 +1399,19 @@ function CompiledDocumentForm({ form, step, errors, busy, onPreparing, focusKey,
           <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label="Foreword file" fieldKey="compiled.foreword" file={form.forewordFile} additionalFiles={form.forewordAdditionalFiles} disabled={busy} error={errors["compiled.foreword"]} onFilesChange={(files) => { onChange({ ...form, forewordFile: files[0] ?? null, forewordAdditionalFiles: files.slice(1), forewordUploadJobId: undefined }); onError("compiled.foreword", files.length ? validateDocumentFiles(files) : undefined); }} />
           {form.forewordFile ? <UploadFileReview files={documentFiles(form.forewordFile, form.forewordAdditionalFiles)} nonPdfConversion={nonPdfConversion} category={form.category} role="foreword" label="Prepare foreword PDF" compact disabled={busy || Boolean(validateDocumentFiles(documentFiles(form.forewordFile, form.forewordAdditionalFiles)))} onPreparing={onPreparing} jobId={form.forewordUploadJobId} onPrepared={result=>onChange({...form,forewordUploadJobId:result.uploadJobId})}/> : null}
           </section>
-          <div className="peas-study-list">
+          {!metadataEnabled ? <div className="peas-study-list">
             {form.sections.map((section, index) => <StudyPdfCard nonPdfConversion={nonPdfConversion} category={form.category} key={section.id} section={section} index={index} errors={errors} busy={busy} onPreparing={onPreparing} onChange={(updates) => updateSection(section.id, updates)} onError={onError} />)}
-          </div>
+          </div> : null}
           {errors["compiled.sections"] ? <p className="peas-upload-inline-error" role="alert">{errors["compiled.sections"]}</p> : null}
         </WorkflowPanel>
       ) : null}
 
-      {step === 5 ? <CompiledReview form={form} title={buildCompiledTitle(form)} errors={errors} /> : null}
+      {step === 5 ? <CompiledReview metadataEnabled={metadataEnabled} form={form} title={buildCompiledTitle(form)} errors={errors} /> : null}
     </div>
   );
 }
 
-function StudyDetailsCard({ section, index, complete, open, onToggle, errors, sectionError, busy, authors, onAuthorCreated, onChange, onError, onRemove }: { section: ResearchSection; index: number; complete: boolean; open: boolean; onToggle: () => void; errors: FieldErrors; sectionError?: string; busy: boolean; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (updates: Partial<ResearchSection>) => void; onError: (key: string, error?: string) => void; onRemove: () => void }) {
+function StudyDetailsCard({ metadataEnabled, category, nonPdfConversion, onPreparing, section, index, complete, open, onToggle, errors, sectionError, busy, authors, onAuthorCreated, onChange, onError, onRemove }: { metadataEnabled: boolean; category: string; nonPdfConversion: boolean | null; onPreparing: (busy: boolean) => void; section: ResearchSection; index: number; complete: boolean; open: boolean; onToggle: () => void; errors: FieldErrors; sectionError?: string; busy: boolean; authors: AuthorRecord[]; onAuthorCreated: (author: AuthorRecord) => void; onChange: (updates: Partial<ResearchSection>) => void; onError: (key: string, error?: string) => void; onRemove: () => void }) {
   const titleKey = `compiled.section.${section.id}.title`;
   return (
     <Card className={`peas-study-card${open ? " is-open" : ""}`}>
@@ -1363,6 +1425,22 @@ function StudyDetailsCard({ section, index, complete, open, onToggle, errors, se
         {sectionError ? <p className="peas-upload-inline-error" role="alert">{sectionError}</p> : null}
         <PeasField label="Study title" htmlFor={`study-title-${section.id}`} fieldKey={titleKey} required error={errors[titleKey]}><Input id={`study-title-${section.id}`} {...fieldA11y(titleKey, errors[titleKey])} value={section.title} disabled={busy} placeholder="Enter study title" onBlur={() => onError(titleKey, section.title.trim() ? undefined : "Enter a study title.")} onChange={(event) => onChange({ title: event.currentTarget.value })} /></PeasField>
         <PeasField label="Authors" htmlFor={`study-authors-${section.id}`} fieldKey={`compiled.section.${section.id}.authors`} required error={errors[`compiled.section.${section.id}.authors`]} description="Search the directory or add a new author. Authors are saved in the order selected."><DocumentAuthorPicker id={`study-authors-${section.id}`} authors={authors} value={section.authors} disabled={busy} onAuthorCreated={onAuthorCreated} onChange={(nextAuthors) => { onChange({ authors: nextAuthors }); onError(`compiled.section.${section.id}.authors`, nextAuthors.length ? undefined : "Enter at least one author."); }} /></PeasField>
+        {metadataEnabled ? <>
+          <StudyPdfCard category={category} nonPdfConversion={nonPdfConversion} section={section} index={index}
+            errors={errors} busy={busy} onPreparing={onPreparing} onChange={onChange} onError={onError} />
+          <PublicationDateFields prefix={`compiled.section.${section.id}`} month={section.pubMonth ?? ""} year={section.pubYear ?? ""}
+            yearOnly busy={busy} errors={errors} onError={onError}
+            onChange={(pubMonth, pubYear) => onChange({ pubMonth, pubYear, publicationDateOverride: undefined })} />
+          <GuidedMetadataSuggestions jobId={section.uploadJobId} authors={authors}
+            title={section.title} hasAuthors={!!section.authors.length} month={section.pubMonth ?? ""} year={section.pubYear ?? ""}
+            onTitle={(title) => { onChange({ title }); onError(titleKey, undefined); }}
+            onAuthors={(selected) => { onChange({ authors: selected }); onError(`compiled.section.${section.id}.authors`, undefined); }}
+            onDate={(value, publicationDateOverride) => {
+              const [pubYear, pubMonth = ""] = value.value.split("-");
+              onChange({ pubMonth, pubYear, publicationDateOverride });
+              onError(`compiled.section.${section.id}.pubYear`, undefined);
+            }} />
+        </> : null}
         <PeasField label="Abstract" htmlFor={`study-abstract-${section.id}`} fieldKey={`compiled.section.${section.id}.abstract`} optional><Textarea id={`study-abstract-${section.id}`} value={section.abstract} disabled={busy} rows={4} placeholder="Optional. If blank, PeAS will use extracted PDF metadata when available." onChange={(event) => onChange({ abstract: event.currentTarget.value })} /></PeasField>
         <Button type="button" variant="ghost" className="peas-study-card__remove" disabled={busy} onMouseDown={(event) => event.preventDefault()} onClick={onRemove}><Trash2 aria-hidden="true" /> Remove study</Button>
       </CardContent> : null}
@@ -1394,7 +1472,7 @@ function StudyPdfCard({ section, index, errors, busy, onPreparing, onChange, onE
   return <Card className="peas-study-card peas-study-card--pdf">
     <CardContent className="peas-study-card__content">
       <header className="peas-study-card__heading"><div><h3>Study {index + 1}</h3><p>{section.title || "Untitled study"}</p></div><Badge tone={ready ? "green" : "slate"}>{ready ? "Prepared" : section.file ? "Attached · needs preparation" : "Missing document"}</Badge></header>
-      <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label={`Study ${index + 1} file`} fieldKey={fileKey} required file={section.file} additionalFiles={section.additionalFiles} error={errors[fileKey]} disabled={busy} onFilesChange={(files) => { onChange({ file: files[0] ?? null, additionalFiles: files.slice(1), uploadJobId: undefined }); onError(fileKey, validateDocumentFiles(files)); }} />
+      <GuidedDocumentPicker nonPdfConversion={nonPdfConversion} label={`Study ${index + 1} file`} fieldKey={fileKey} required file={section.file} additionalFiles={section.additionalFiles} error={errors[fileKey]} disabled={busy} onFilesChange={(files) => { onChange({ file: files[0] ?? null, additionalFiles: files.slice(1), uploadJobId: undefined, publicationDateOverride: undefined }); onError(fileKey, validateDocumentFiles(files)); }} />
       <UploadFileReview files={documentFiles(section.file, section.additionalFiles)} nonPdfConversion={nonPdfConversion} category={category} label={`Prepare study ${index + 1} PDF`} compact disabled={busy || Boolean(validateDocumentFiles(documentFiles(section.file, section.additionalFiles)))} onPreparing={onPreparing} jobId={section.uploadJobId} onPrepared={result=>onChange({uploadJobId:result.uploadJobId})}/>
     </CardContent>
   </Card>;
@@ -1437,10 +1515,10 @@ function KeywordBadgeInput({ id, value, disabled, placeholder, onChange }: { id:
   </div>;
 }
 
-function CompiledReview({ form, title, errors }: { form: CompiledFormState; title: string; errors: FieldErrors }) {
+function CompiledReview({ metadataEnabled, form, title, errors }: { metadataEnabled: boolean; form: CompiledFormState; title: string; errors: FieldErrors }) {
   const studyAuthors = form.sections.map((section, index) => ({
     label: `Study ${index + 1} · ${section.title.trim() || "Untitled study"}`,
-    value: formatAuthors(section.authors),
+    value: metadataEnabled ? `${formatAuthors(section.authors)} · ${formatPublicationDate(section.pubMonth ?? "", section.pubYear ?? "")}` : formatAuthors(section.authors),
   }));
   const studyPdfs = form.sections.map((section, index) => ({
     label: `Study ${index + 1} · ${section.title.trim() || "Untitled study"}`,
@@ -1451,7 +1529,7 @@ function CompiledReview({ form, title, errors }: { form: CompiledFormState; titl
     <ReviewRow label="Year range" value={form.startYear || form.endYear ? `${form.startYear || "?"}–${form.endYear || form.startYear || "?"}` : "No year range"} error={errors["compiled.startYear"] || errors["compiled.endYear"]} />
     <ReviewRow label="Volume / issue" value={`${form.volume || "No volume"}${form.category === "CONFLUENCE" && form.issueNumber ? ` · Issue ${form.issueNumber}` : ""}`} error={errors["compiled.volume"]} />
     <ReviewRow label="Studies" value={`${form.sections.filter((section) => section.uploadJobId).length} ${form.sections.filter((section) => section.uploadJobId).length === 1 ? "PDF" : "PDFs"} prepared`} error={errors["compiled.sections"]} />
-    <ReviewRow label="Study authors" value={<ReviewItemList items={studyAuthors} emptyLabel="No authors entered" />} />
+    <ReviewRow label={metadataEnabled ? "Study authors and publication dates" : "Study authors"} value={<ReviewItemList items={studyAuthors} emptyLabel="No authors entered" />} />
     <ReviewRow label="Study classification" value={`${form.sections.filter((section) => section.topicIds.length).length} studies classified`} />
     <ReviewRow label="Cover PDF" value={form.coverFile?.name || "Not selected"} error={errors["compiled.cover"] || errors["compiled.coverPageCount"]} />
     <ReviewRow label="Cover page mapping" value={form.frontCoverPage && form.backCoverPage ? `Front: page ${form.frontCoverPage} · Back: page ${form.backCoverPage}` : "Not selected"} error={errors["compiled.frontCoverPage"] || errors["compiled.backCoverPage"]} />
@@ -1850,7 +1928,7 @@ function UploadProgressDetails({ progress, stages = ["Transfer PDF files", "Vali
   </details>;
 }
 
-function validateSingleStep(form: SingleFormState, step: UploadStep, requireClassification: boolean): FieldErrors {
+function validateSingleStep(form: SingleFormState, step: UploadStep, requireClassification: boolean, metadataEnabled = false): FieldErrors {
   const errors: FieldErrors = {};
   if (step === 2) {
     if (!form.title.trim()) errors["single.title"] = "Enter a title.";
@@ -1859,7 +1937,7 @@ function validateSingleStep(form: SingleFormState, step: UploadStep, requireClas
       const abstractError = validateManualAbstract(form.abstract);
       if (abstractError) errors["single.abstract"] = abstractError;
     }
-    if (!form.pubMonth) errors["single.pubMonth"] = "Choose a publication month.";
+    if (!metadataEnabled && !form.pubMonth) errors["single.pubMonth"] = "Choose a publication month.";
     const yearError = validateYear(form.pubYear, "Enter a four-digit year.");
     if (yearError) errors["single.pubYear"] = yearError;
   }
@@ -1872,15 +1950,15 @@ function validateSingleStep(form: SingleFormState, step: UploadStep, requireClas
   return errors;
 }
 
-function validateSingleAll(form: SingleFormState, requireClassification: boolean): FieldErrors {
+function validateSingleAll(form: SingleFormState, requireClassification: boolean, metadataEnabled: boolean): FieldErrors {
   return mergeErrors(
     validateSingleStep(form, 1, requireClassification),
-    validateSingleStep(form, 2, requireClassification),
+    validateSingleStep(form, 2, requireClassification, metadataEnabled),
     validateSingleStep(form, 4, requireClassification),
   );
 }
 
-function validateCompiledStep(form: CompiledFormState, step: UploadStep, requireClassification: boolean): FieldErrors {
+function validateCompiledStep(form: CompiledFormState, step: UploadStep, requireClassification: boolean, metadataEnabled = false): FieldErrors {
   const errors: FieldErrors = {};
   if (step === 1) {
     Object.assign(errors, validateCompiledYears(form.startYear, form.endYear));
@@ -1895,6 +1973,11 @@ function validateCompiledStep(form: CompiledFormState, step: UploadStep, require
         errors[`compiled.section.${section.id}.title`] = "Enter a study title.";
       }
       if (!section.authors.length) errors[`compiled.section.${section.id}.authors`] = "Enter at least one author.";
+      if (metadataEnabled) {
+        const yearError = validateYear(section.pubYear ?? "", "Enter a four-digit publication year.");
+        if (yearError) errors[`compiled.section.${section.id}.pubYear`] = yearError;
+        if (!section.uploadJobId) errors[`compiled.section.${section.id}.file`] = "Prepare this study PDF.";
+      }
     }
   }
   if (step === 3) {
@@ -1931,10 +2014,10 @@ function validateCompiledStep(form: CompiledFormState, step: UploadStep, require
   return errors;
 }
 
-function validateCompiledAll(form: CompiledFormState, requireClassification: boolean): FieldErrors {
+function validateCompiledAll(form: CompiledFormState, requireClassification: boolean, metadataEnabled: boolean): FieldErrors {
   return mergeErrors(
     validateCompiledStep(form, 1, requireClassification),
-    validateCompiledStep(form, 2, requireClassification),
+    validateCompiledStep(form, 2, requireClassification, metadataEnabled),
     validateCompiledStep(form, 3, requireClassification),
     validateCompiledStep(form, 4, requireClassification),
   );
@@ -1954,7 +2037,7 @@ function findClassificationOverlap(values: string[], classifications: string[]):
 
 function mergeErrors(...errors: FieldErrors[]) { return errors.reduce<FieldErrors>((merged, current) => ({ ...merged, ...current }), {}); }
 function stepForSingleError(key: string | null): UploadStep { if (!key) return FINAL_UPLOAD_STEP; if (key.startsWith("single.topic") || key.startsWith("single.keyword")) return 4; if (key === "single.file" || key === "single.category") return 1; return 2; }
-function stepForCompiledError(key: string | null): UploadStep { if (!key) return FINAL_UPLOAD_STEP; if (key.startsWith("compiled.start") || key.startsWith("compiled.end") || key.startsWith("compiled.category") || key.startsWith("compiled.volume") || key.startsWith("compiled.issue") || key.startsWith("compiled.department")) return 1; if (key === "compiled.sections" || key.endsWith(".title") || key.endsWith(".authors") || key.endsWith(".abstract")) return 2; if (key.includes("topic") || key.includes("keyword")) return 3; return 4; }
+function stepForCompiledError(key: string | null, metadataEnabled: boolean): UploadStep { if (!key) return FINAL_UPLOAD_STEP; if (key.startsWith("compiled.start") || key.startsWith("compiled.end") || key.startsWith("compiled.category") || key.startsWith("compiled.volume") || key.startsWith("compiled.issue") || key.startsWith("compiled.department")) return 1; if (key === "compiled.sections" || metadataEnabled && key.startsWith("compiled.section.") && (key.endsWith(".file") || key.endsWith(".pubYear")) || key.endsWith(".title") || key.endsWith(".authors") || key.endsWith(".abstract")) return 2; if (key.includes("topic") || key.includes("keyword")) return 3; return 4; }
 function mapApiFieldsToUploadErrors(fields: Record<string, string>, mode: UploadMode): FieldErrors {
   const mapped: FieldErrors = {};
   for (const [field, message] of Object.entries(fields)) {
@@ -1992,7 +2075,7 @@ function validatePositiveInteger(value: string, message = "Enter a positive volu
 function createResearchSection(): ResearchSection { return { id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, title: "", authors: [], topicIds: [], topicNames: [], keywords: [], abstract: "", file: null }; }
 function buildCompiledTitle(form: CompiledFormState) { const category = form.category === "CONFLUENCE" ? "Confluence" : "Synergy"; const volume = form.volume ? ` Vol. ${form.volume}` : ""; const range = form.startYear || form.endYear ? ` (${form.startYear || "?"}-${form.endYear || form.startYear || "?"})` : ""; return `${category}${volume}${range}`; }
 function buildPublicationDate(year: string, month: string) { return year.trim() ? `${year.trim()}-${month || "01"}-01` : null; }
-function formatPublicationDate(month: string, year: string) { return year && month ? `${MONTHS.find(([value]) => value === month)?.[1] ?? month} ${year}` : "Not entered"; }
+function formatPublicationDate(month: string, year: string) { return year && month ? `${MONTHS.find(([value]) => value === month)?.[1] ?? month} ${year}` : year || "Not entered"; }
 function formatAuthors(authors: DocumentAuthorSelection[]) { return authors.map((author) => author.fullName).join(", ") || "Not entered"; }
 function safeInt(value: string) { const numberValue = Number.parseInt(value, 10); return Number.isFinite(numberValue) ? numberValue : null; }
 function isDocument(file: File) { return isSupportedDocument(file.name); }

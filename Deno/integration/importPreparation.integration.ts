@@ -1,3 +1,5 @@
+import { processNextUploadMetadata } from "../services/uploadReviewService.ts";
+import { confirmPdfDateOverride } from "../services/pdfMetadataReview.ts";
 import { UserLibraryModel } from "../models/userLibraryModel.ts";
 import { createDocument, updateDocument } from "../controllers/documentController.ts";
 import { startAbstractWorker, failAbstractJob } from "../services/abstractExtractionWorkerService.ts";
@@ -172,6 +174,70 @@ Deno.test({
       topic = (await client.queryObject<{ id: number }>(
         "INSERT INTO topics(name,normalized_name,status) VALUES('Synthetic topic','synthetic topic','approved') RETURNING id",
       )).rows[0].id;
+      await t.step("Metadata follows the prepared PDF and keeps date overrides private", async () => {
+        const priorFlag = Deno.env.get("PDF_METADATA_SUGGESTIONS_ENABLED");
+        Deno.env.set("PDF_METADATA_SUGGESTIONS_ENABLED", "true");
+        try {
+          const pdf = await PDFDocument.create();
+          const font = await pdf.embedFont(StandardFonts.Helvetica);
+          for (const [title, byline] of [
+            ["Teaching Science in Small Schools", "Ana Reyes"],
+            ["Learning Strategies in Large Schools", "Joel Torres"],
+          ]) {
+            const page = pdf.addPage();
+            const lines = [title, "Authors: " + byline, "Defense date: August 2024", "Abstract",
+              "This study describes school practices and presents findings from teachers and students.",
+              "The findings inform research on classroom instruction in the province.", "Keywords: learning"];
+            for (const [index, line] of lines.entries()) {
+              page.drawText(line, { x: 36, y: 780 - index * 24, font, size: 12 });
+            }
+          }
+          const bytes = await pdf.save();
+          const job = await prepareUpload(crypto.randomUUID(), owner, [{ name: "metadata.pdf", content: bytes }], {
+            documentType: "THESIS", storagePath: "storage/thesis", uploaderHash: "metadata", metadataSuggestions: true,
+          });
+          assertEquals(job.result?.metadataExtraction?.status, "queued");
+          await assertRejects(() => getUploadJob(job.id, "another-owner"), Error, "not found");
+          await Promise.all([processNextUploadMetadata(), processNextUploadMetadata()]);
+          const prepared = await getUploadJob(job.id, owner);
+          assertEquals(prepared.result?.metadataExtraction?.status, "ready");
+          assertEquals(prepared.result?.metadataExtraction?.suggestions?.conflicts, ["title", "authors"]);
+
+          const batch = await createImportBatch(owner, "batch", crypto.randomUUID());
+          const asset = await stageImportAsset(batch.id, owner, "metadata.pdf", stream(bytes));
+          let item = await createImportItem(batch.id, owner, "paper-two", {
+            ...emptyImportMetadata(), title: "Manual title", publicationDate: "2024", datePrecision: "year",
+            authorIds: [author], topicIds: [topic],
+          });
+          item = await updateImportItem(batch.id, item.id, owner, {
+            revision: item.revision, recipe: { parts: [{ assetId: asset.id, included: true, role: "complete manuscript", firstPage: 2, lastPage: 2 }] },
+          });
+          item = await prepare(item);
+          assertEquals(item.metadata.title, "Manual title");
+          assertEquals(item.metadataSuggestions?.title?.value, "Learning Strategies in Large Schools");
+          assertEquals(item.metadataSuggestions?.authors?.value, ["Joel Torres"]);
+          assertEquals(item.metadataSuggestions?.publicationDate, undefined);
+          const suggestions = item.metadataSuggestions!;
+          const evidenceInput = { sourceSha256: suggestions.sourceSha256, version: suggestions.version, nearbyDateIndex: 0, reason: "Verified by the Office." };
+          assertEquals(confirmPdfDateOverride(evidenceInput, suggestions, "replacement", "2024-08-01", "month", owner), null);
+          item = await updateImportItem(batch.id, item.id, owner, {
+            revision: item.revision,
+            metadata: { ...item.metadata, publicationDate: "2024-08", datePrecision: "month" },
+            publicationDateOverride: evidenceInput,
+          });
+          assertEquals(item.review.publicationDateOverride?.evidence.value.label, "defense");
+          item = await approve(item);
+          assertEquals(item.review.publicationDateOverride?.confirmedBy, owner);
+          item = await updateImportItem(batch.id, item.id, owner, {
+            revision: item.revision, recipe: { parts: [{ assetId: asset.id, included: true, role: "complete manuscript", firstPage: 1, lastPage: 1 }] },
+          });
+          assertEquals(item.metadataSuggestions, undefined);
+          assertEquals(item.review.publicationDateOverride, undefined);
+        } finally {
+          if (priorFlag === undefined) Deno.env.delete("PDF_METADATA_SUGGESTIONS_ENABLED");
+          else Deno.env.set("PDF_METADATA_SUGGESTIONS_ENABLED", priorFlag);
+        }
+      });
       await t.step("Retained upload reviews enforce ownership, duplicate reuse, manifests and publication holds",async()=>{
         const bytes=await syntheticPdf(2),id=crypto.randomUUID();
         const options={documentType:"THESIS",storagePath:"storage/thesis",uploaderHash:"synthetic"};

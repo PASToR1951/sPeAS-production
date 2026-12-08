@@ -1,3 +1,6 @@
+import { type PdfDateOverride, type PdfMetadataCandidates, PDF_METADATA_VERSION } from "../../shared/pdfMetadata.ts";
+import { pdfMetadataEnabled } from "./pdfMetadataReview.ts";
+import { extractPdfWithMetadata } from "./abstractPdfService.ts";
 import { createHash } from "node:crypto";
 import { join, resolve } from "https://deno.land/std@0.200.0/path/mod.ts";
 import { client } from "../db/denopost_conn.ts";
@@ -39,6 +42,7 @@ const validId = (id: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(id);
 type Options = {
   reviewContext?: string;
+  metadataSuggestions?: boolean;
   documentType: string;
   category?: string;
   storagePath: string;
@@ -55,7 +59,17 @@ function dto(r: Row): UploadJob {
     components: r.components,
     review: r.review,
     error: r.error,
-    result: r.result,
+    result: r.result && {
+      ...r.result,
+      metadataExtraction: pdfMetadataEnabled() && r.result.metadataExtraction
+        ? {
+          status: r.result.metadataExtraction.status,
+          suggestions: r.result.metadataExtraction.suggestions?.version === PDF_METADATA_VERSION &&
+              r.result.metadataExtraction.suggestions.sourceSha256 === r.result.metadata?.sha256
+            ? r.result.metadataExtraction.suggestions : undefined,
+        }
+        : undefined,
+    },
     documentId: r.document_id,
     compiledDocumentId: r.compiled_document_id,
   };
@@ -116,10 +130,11 @@ export async function prepareUpload(
     sha256: hash(s.content),
     state: "queued",
   }));
+  const { metadataSuggestions: _metadataSuggestions, ...sourceOptions } = options;
   const fingerprint = hash(
     JSON.stringify({
       components: components.map((s) => [s.name, s.sha256]),
-      options,
+      options: sourceOptions,
     }),
   );
   const row = (await client.queryObject<Row>(
@@ -132,6 +147,16 @@ export async function prepareUpload(
       JSON.stringify(components),
     ],
   )).rows[0];
+  if (row.state === "ready" && options.metadataSuggestions && pdfMetadataEnabled()) {
+    await client.queryArray(
+      `UPDATE upload_review_jobs SET result=jsonb_set(result,'{metadataExtraction}', '{"status":"queued","attempts":0}')
+       WHERE id=$1 AND state='ready' AND result IS NOT NULL AND document_id IS NULL
+         AND (NOT (result ? 'metadataExtraction') OR
+           (result->'metadataExtraction'->'suggestions'->>'version')::int < $2)`,
+      [row.id, PDF_METADATA_VERSION],
+    );
+    return await getUploadJob(row.id, owner);
+  }
   if (
     row.state === "ready" || row.state === "processing" ||
     (row.state === "staging" && row.id !== id &&
@@ -279,6 +304,9 @@ export async function runUploadJob(id: string): Promise<void> {
       filePath: "/" + saved.path.replace(/\\/gu, "/"),
       metadata: { pageCount: firstPage - 1, abstract: null, sha256: hash(pdf) },
       uploadJobId: id,
+      metadataExtraction: options.metadataSuggestions && pdfMetadataEnabled()
+        ? { status: "queued", attempts: 0 }
+        : undefined,
     };
     let converterVersion = "PDF passthrough";
     if (components.some((c) => !c.name.toLowerCase().endsWith(".pdf"))) {
@@ -410,6 +438,7 @@ export async function bindUploadReview(
   owner: string,
   documentId: number,
   filePath: string,
+  publicationDateOverride?: PdfDateOverride,
 ) {
   const job = await getUploadJob(id, owner);
   if (
@@ -422,8 +451,10 @@ export async function bindUploadReview(
     );
   }
   await client.queryArray(
-    "UPDATE upload_review_jobs SET document_id=$2,updated_at=now() WHERE id=$1 AND (document_id IS NULL OR document_id=$2)",
-    [id, documentId],
+    `UPDATE upload_review_jobs SET document_id=$2,updated_at=now(),
+     result=CASE WHEN $3::jsonb IS NULL THEN result ELSE jsonb_set(result,'{publicationDateOverride}',$3) END
+     WHERE id=$1 AND (document_id IS NULL OR document_id=$2)`,
+    [id, documentId, publicationDateOverride ? JSON.stringify(publicationDateOverride) : null],
   );
 }
 export async function uploadPublicationHold(
@@ -525,4 +556,50 @@ export async function uploadAsset(
       ? job.components[Number(match[1])].name
       : "component.pdf",
   };
+}
+
+/** One private guided job per worker. A lease makes timed-out claims retryable. */
+export async function processNextUploadMetadata(): Promise<void> {
+  if (!pdfMetadataEnabled()) return;
+  await client.queryArray(
+    `UPDATE upload_review_jobs SET result=jsonb_set(result,'{metadataExtraction}','{"status":"unavailable"}')
+     WHERE state='ready' AND result->'metadataExtraction'->>'status'='processing'
+       AND (result->'metadataExtraction'->>'lockedAt')::timestamptz < now()-interval '1 minute'
+       AND (result->'metadataExtraction'->>'attempts')::int >= 3`,
+  );
+  const lease = crypto.randomUUID();
+  const job = (await client.queryObject<{ id: string; sha256: string }>(
+    `WITH next AS (
+       SELECT id FROM upload_review_jobs
+       WHERE state='ready' AND document_id IS NULL
+         AND result->'metadataExtraction'->>'status' IN ('queued','processing')
+         AND (
+           result->'metadataExtraction'->>'status'='queued' OR
+           (result->'metadataExtraction'->>'status'='processing' AND
+            (result->'metadataExtraction'->>'lockedAt')::timestamptz < now()-interval '1 minute')
+         )
+       ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+     )
+     UPDATE upload_review_jobs j SET result=jsonb_set(result,'{metadataExtraction}',
+       jsonb_build_object('status','processing','lease',$1::text,'lockedAt',now(),
+          'attempts',coalesce((result->'metadataExtraction'->>'attempts')::int,0)+1))
+     FROM next WHERE j.id=next.id
+     RETURNING j.id,j.result->'metadata'->>'sha256' AS sha256`, [lease],
+  )).rows[0];
+  if (!job) return;
+  let metadata: PdfMetadataCandidates | undefined;
+  const path = join(UPLOAD_ORIGINALS_ROOT, job.id, "final.pdf");
+  if (job.sha256) {
+    await extractPdfWithMetadata(path, job.sha256, "only", (snapshot) => metadata = snapshot)
+      .then((result) => { metadata = result.metadata ?? metadata; })
+      .catch(() => undefined);
+  }
+  const result = metadata
+    ? { status: "ready", suggestions: { ...metadata, sourceSha256: job.sha256, version: PDF_METADATA_VERSION } }
+    : { status: "unavailable" };
+  await client.queryArray(
+    `UPDATE upload_review_jobs SET result=jsonb_set(result,'{metadataExtraction}',$3::jsonb)
+     WHERE id=$1 AND result->'metadataExtraction'->>'lease'=$2 AND (result->'metadata'->>'sha256') IS NOT DISTINCT FROM $4`,
+    [job.id, lease, JSON.stringify(result), job.sha256],
+  );
 }
