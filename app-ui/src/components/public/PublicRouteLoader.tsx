@@ -48,6 +48,6 @@ function isInternalNavigation(event: MouseEvent) {
   const target = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
   if (!target || target.target === "_blank" || target.hasAttribute("download")) return false;
   const destination = new URL(target.href, window.location.href);
-  if (destination.origin !== window.location.origin) return false;
+  if (destination.origin !== window.location.origin || destination.pathname.startsWith("/api/")) return false;
   return destination.pathname !== window.location.pathname || destination.search !== window.location.search;
 }

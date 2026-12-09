@@ -418,7 +418,7 @@ test("an author profile with one public work uses the singular label", async ({ 
   await expect(page.getByText("Public works", { exact: true })).toHaveCount(0);
 });
 
-test("guest document details expose an immediate public PDF download without a request form", async ({ page }) => {
+test("guest document PDF requests leave the paper page usable", async ({ page }) => {
   const requestedDownloads: string[] = [];
   await page.route("**/api/auth/get-session", (route) => route.fulfill({
     status: 200,
@@ -447,12 +447,8 @@ test("guest document details expose an immediate public PDF download without a r
   }));
   await page.route("**/api/public/documents/132/download", (route) => {
     requestedDownloads.push(new URL(route.request().url()).pathname);
-    return route.fulfill({
-      status: 200,
-      contentType: "application/pdf",
-      headers: { "Content-Disposition": 'attachment; filename="image-only-guest-paper.pdf"' },
-      body: Buffer.from("%PDF-1.4\n%%EOF"),
-    });
+    // Keep this a page-state test. Native downloads can bypass Playwright routing.
+    return route.fulfill({ status: 204 });
   });
 
   await page.goto("/pages/guest-single.html?id=132");
@@ -467,8 +463,10 @@ test("guest document details expose an immediate public PDF download without a r
   await expect(page.locator(".peas-document-request-form, .peas-access-request-form")).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText(/request access/i)).toHaveCount(0);
-  await Promise.all([page.waitForEvent("download"), downloadLink.click()]);
-  expect(requestedDownloads).toEqual(["/api/public/documents/132/download"]);
+  await downloadLink.click();
+  await expect.poll(() => requestedDownloads).toEqual(["/api/public/documents/132/download"]);
+  await expect(page).toHaveURL(/\/pages\/guest-single\.html\?id=132$/);
+  await expect(page.getByRole("status", { name: "Opening page" })).toHaveCount(0);
 });
 
 test("guest document details place the abstract after the title and expose author previews", async ({ page }) => {
