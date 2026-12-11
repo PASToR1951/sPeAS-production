@@ -4984,17 +4984,9 @@ body:has(#react-public-root) {
 .peas-document-reader { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 16px 34px rgba(15, 43, 33, .12); overflow: hidden; }
 .peas-document-layout .peas-document-reader > section { border: 0; border-radius: 0; box-shadow: none; }
 .peas-document-layout .peas-document-reader > .peas-paper-viewer { border-top: 1px solid var(--border); }
-.peas-document-access-popup { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 16px 34px rgba(15, 43, 33, .12); display: grid; gap: 13px; padding: 18px 22px; position: relative; z-index: 1; }
-.peas-document-access-popup > header { align-items: center; display: flex; gap: 18px; justify-content: space-between; }
-.peas-document-access-popup > header > div { align-items: center; display: flex; gap: 10px; }
-.peas-document-access-popup > header > div > svg { color: var(--brand-gold); height: 28px; width: 28px; }
-.peas-document-access-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
-.peas-document-access-actions .peas-document-primary-action { min-height: 40px; padding: 9px 14px; }
-.peas-document-access-popup h2 { margin: 0; }
-.peas-document-access-popup p { color: var(--muted-foreground); line-height: 1.6; margin: 0; }
-.peas-document-access-popup > a:not(.peas-document-primary-action):not(.peas-ui-button) { color: var(--brand-green); font-weight: 700; }
-.peas-document-access-popup > .peas-ui-button { justify-self: start; }
-.peas-document-access-popup.is-authenticated > .peas-document-save-error { justify-self: end; }
+.peas-document-layout .peas-document-access { background: transparent; border: 0; padding: 0; }
+.peas-document-access h2 { font-size: 1.125rem; line-height: 1.25; margin: 0 0 8px; }
+.peas-document-layout .peas-document-access p { color: var(--muted-foreground); margin: 0 0 4px; }
 .peas-related-research {
   background: var(--brand-green-soft);
   border-radius: var(--radius);
@@ -5291,9 +5283,6 @@ body:has(#react-public-root) {
 @media (max-width: 560px) {
   .peas-document-layout .peas-document-collection { padding: 16px; }
   .peas-document-collection-heading { align-items: flex-start; flex-direction: column; }
-  .peas-document-access-popup > header { align-items: stretch; flex-direction: column; }
-  .peas-document-access-actions { justify-content: stretch; }
-  .peas-document-access-actions > * { flex: 1 1 100%; }
   .peas-paper-viewer__heading { align-items: flex-start; flex-direction: column; }
   .peas-paper-viewer__download { width: 100%; justify-content: center; }
   .peas-paper-viewer__reading-tools { justify-content: stretch; }
@@ -11385,6 +11374,36 @@ img.peas-org-person {
   .peas-document-children > article { padding: 12px; }
   .peas-publication-actions > .peas-ui-button { font-size: .8125rem; padding-inline: 8px; }
   .peas-publication-actions > .peas-ui-button > svg { display: none; }
+}
+.peas-document-access .peas-publication-actions > .peas-ui-button {
+  font-size: .875rem;
+  height: auto;
+  line-height: 1.25;
+  padding-block: 8px;
+  white-space: normal;
+}
+.peas-document-access .peas-publication-actions > .peas-ui-button--outline {
+  background: transparent;
+  border-color: transparent;
+  color: var(--brand-green-dark);
+  font-weight: 600;
+  padding-inline: 8px;
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+.peas-document-access .peas-publication-actions > .peas-ui-button--outline:hover {
+  background: var(--brand-green-soft);
+  transform: none;
+}
+.peas-document-access .peas-publication-actions > .peas-ui-button--outline > svg { display: none; }
+@media (max-width: 380px) {
+  .peas-document-access .peas-publication-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, max-content));
+    justify-items: start;
+    row-gap: 0;
+  }
+  .peas-document-access .peas-publication-actions > .peas-ui-button--default { grid-column: 1 / -1; }
 }
 
 .peas-experience-canvas [data-experience-section] {

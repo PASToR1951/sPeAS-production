@@ -503,7 +503,7 @@ test("guest document details place the abstract after the title and expose autho
   }));
   await page.goto("/pages/guest-single.html?id=133");
   await expect(page.getByRole("heading", { name: "Abstract" })).toBeVisible();
-  await expect(page.getByText("The PDF file is currently unavailable. The reviewed repository record remains accessible.")).toBeVisible();
+  await expect(page.getByText("PDF unavailable for this record.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Download PDF" })).toHaveCount(0);
   await expect(page.getByText(/approval|request access/i)).toHaveCount(0);
   const order = await page.evaluate(() => {

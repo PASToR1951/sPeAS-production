@@ -1,10 +1,9 @@
 import { formatPublicationDate } from "../../lib/formatters/date";
 import type { PublicationDatePrecision } from "../../../../shared/imports";
 import { useEffect, useState } from "react";
-import { ArrowRight, BookOpen, CalendarDays, LibraryBig } from "lucide-react";
+import { ArrowRight, CalendarDays, LibraryBig } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
 import { PublicErrorPage, PublicPageShell } from "../../components/public/PublicPageShell";
-import { Button } from "../../components/ui/button";
 import { PeasToaster } from "../../components/ui/toast";
 import type { LooseRecord } from "../../lib/api/account";
 import { keywordSearchUrl } from "../../lib/api/public";
@@ -173,14 +172,14 @@ function TermSection({ title, values, parameter }: { title: string; values: Arra
 function DocumentDownloadPanel({ id, available, citation }: { id: string; available: boolean; citation: ReturnType<typeof citationRecord> }) {
   const pdfUrl = `/api/public/documents/${encodeURIComponent(id)}`;
   return (
-    <section className="peas-document-access-popup" aria-labelledby="document-access-title">
-      <header><div><BookOpen aria-hidden="true" /><h2 id="document-access-title">Full paper</h2></div></header>
+    <section className="peas-document-access" aria-labelledby="document-access-title">
+      <h2 id="document-access-title">Full paper</h2>
+      {available ? null : <p>PDF unavailable for this record.</p>}
       <PublicationActions
         read={available ? { label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true } : undefined}
         download={available ? { label: "Download PDF", href: `${pdfUrl}/download` } : undefined}
         citation={<CitationAction record={citation} />}
       />
-      {available ? null : <p>The PDF file is currently unavailable. The reviewed repository record remains accessible.</p>}
     </section>
   );
 }
