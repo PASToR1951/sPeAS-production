@@ -304,7 +304,7 @@ test("search and paper details distinguish a paper from its parent issue", async
   await page.keyboard.press("Enter");
 
   await expect(page.getByText("Printed pages 1–17", { exact: true })).toBeVisible();
-  await expect(page.getByText("17 PDF pages", { exact: true })).toBeVisible();
+  await expect(page.getByText("17 PDF pages", { exact: true })).toHaveCount(0);
   const browseIssue = page.getByRole("link", { name: `Browse issue: ${issueLabel}` });
   await expect(browseIssue).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
   await expect(page.getByText("Published in", { exact: true })).toBeVisible();

@@ -71,7 +71,6 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
   const parentIssue = item.parent_issue as (NonNullable<DocumentRecord["parentIssue"]> & LooseRecord) | null | undefined;
   const printedRange = printedRangeOf(item);
   const pdfUrl = item.download_available === true ? `/api/public/documents/${encodeURIComponent(id)}` : undefined;
-  const pdfPages = Number(item.pages);
   const citation = citationRecord(parentIssue ? "paper" : "standalone", item, id, authorReferences.map((author) => author.full_name), parentIssue ?? undefined);
   return (
     <>
@@ -108,15 +107,12 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
           {printedRange ? <p>Printed pages {printedRange}</p> : null}
         </div>
         <section className="peas-document-hero__paper-actions" aria-label="Paper actions">
-          {pdfUrl ? null : <p className="peas-document-hero__pdf-meta">PDF unavailable for this record.</p>}
+          {pdfUrl ? null : <p className="peas-document-hero__pdf-status">PDF unavailable for this record.</p>}
           <PublicationActions
             read={pdfUrl ? { label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true } : undefined}
             download={pdfUrl ? { label: "Download PDF", href: `${pdfUrl}/download` } : undefined}
             citation={<CitationAction record={citation} />}
           />
-          {pdfUrl && Number.isInteger(pdfPages) && pdfPages > 0 ? (
-            <p className="peas-document-hero__pdf-meta">{pdfPages} PDF {pdfPages === 1 ? "page" : "pages"}</p>
-          ) : null}
         </section>
       </header>
       <section className="peas-document-abstract">

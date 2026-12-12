@@ -11354,11 +11354,7 @@ img.peas-org-person {
   color: var(--brand-green-dark);
 }
 .peas-document-hero__paper-actions > .peas-publication-actions > button.peas-ui-button--outline:hover { background: var(--brand-green-soft); }
-.peas-document-hero__pdf-meta { color: var(--muted-foreground); font-size: .875rem; margin: 0; }
-@media (max-width: 560px) {
-  .peas-document-hero__paper-actions { gap: 8px; }
-  .peas-document-hero__paper-actions > .peas-publication-actions { display: contents; }
-}
+.peas-document-hero__pdf-status { color: var(--muted-foreground); font-size: .875rem; margin: 0; }
 .peas-citation-dialog { background: var(--card); color: var(--card-foreground); }
 .peas-citation-dialog__field { display: grid; gap: 6px; margin-top: 18px; font-weight: 600; }
 .peas-citation-dialog__format,
