@@ -303,7 +303,8 @@ test("search and paper details distinguish a paper from its parent issue", async
   await paperResult.focus();
   await page.keyboard.press("Enter");
 
-  await expect(page.getByText("Printed pages 1–17 · 17 PDF pages", { exact: true })).toBeVisible();
+  await expect(page.getByText("Printed pages 1–17", { exact: true })).toBeVisible();
+  await expect(page.getByText("17 PDF pages", { exact: true })).toBeVisible();
   const browseIssue = page.getByRole("link", { name: `Browse issue: ${issueLabel}` });
   await expect(browseIssue).toHaveAttribute("href", `/pages/guest-compiled.html?id=${issue}`);
   await expect(page.getByText("Published in", { exact: true })).toBeVisible();
@@ -315,8 +316,8 @@ test("search and paper details distinguish a paper from its parent issue", async
   await expect(download).toHaveAttribute("href", `/api/public/documents/${paper}/download`);
   await expectSingleActionRow(read, download);
   await page.screenshot({ path: testInfo.outputPath("paper-details.png") });
-  await page.getByRole("region", { name: "Full paper" }).screenshot({
-    path: testInfo.outputPath("full-paper.png"),
+  await page.getByRole("region", { name: "Paper actions" }).screenshot({
+    path: testInfo.outputPath("paper-actions.png"),
   });
   const inlineUrl = `/api/public/documents/${paper}/inline`;
   await page.context().route(`**${inlineUrl}`, (route) => route.fulfill({ body: "Paper PDF response" }));

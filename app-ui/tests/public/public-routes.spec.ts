@@ -453,7 +453,11 @@ test("guest document PDF requests leave the paper page usable", async ({ page })
 
   await page.goto("/pages/guest-single.html?id=132");
 
-  const downloadLink = page.getByRole("link", { name: "Download PDF" });
+  const paperHeader = page.locator(".peas-document-hero");
+  const readLink = paperHeader.getByRole("link", { name: /Read paper/ });
+  const downloadLink = paperHeader.getByRole("link", { name: "Download PDF" });
+  await expect(readLink).toHaveAttribute("href", "/api/public/documents/132/inline");
+  await expect(paperHeader.getByRole("button", { name: "Copy citation" })).toBeVisible();
   await expect(downloadLink).toHaveAttribute("href", "/api/public/documents/132/download");
   const downloadColors = await downloadLink.evaluate((element) => {
     const style = getComputedStyle(element);
@@ -503,16 +507,12 @@ test("guest document details place the abstract after the title and expose autho
   }));
   await page.goto("/pages/guest-single.html?id=133");
   await expect(page.getByRole("heading", { name: "Abstract" })).toBeVisible();
-  await expect(page.getByText("PDF unavailable for this record.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Download PDF" })).toHaveCount(0);
+  const paperHeader = page.locator(".peas-document-hero");
+  await expect(paperHeader.getByText("PDF unavailable for this record.")).toBeVisible();
+  await expect(paperHeader.getByRole("button", { name: "Copy citation" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Read paper|Download PDF/ })).toHaveCount(0);
   await expect(page.getByText(/approval|request access/i)).toHaveCount(0);
-  const order = await page.evaluate(() => {
-    const hero = document.querySelector(".peas-document-hero");
-    const abstract = document.querySelector(".peas-document-abstract");
-    const layout = document.querySelector(".peas-document-layout");
-    return Boolean(hero && abstract && layout && hero.compareDocumentPosition(abstract) & Node.DOCUMENT_POSITION_FOLLOWING && abstract.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-  expect(order).toBe(true);
+  await expect(paperHeader.locator("+ .peas-document-abstract").getByRole("heading", { name: "Abstract" })).toBeVisible();
   await expect(page.getByRole("link", { name: "art" })).toHaveAttribute("href", "/pages/searchResultsPage.html?topic=32");
 
   const authorLink = page.getByRole("link", { name: "Dr. Ana Researcher" });

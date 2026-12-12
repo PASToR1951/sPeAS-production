@@ -70,6 +70,8 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
   const classification = classificationOf(item);
   const parentIssue = item.parent_issue as (NonNullable<DocumentRecord["parentIssue"]> & LooseRecord) | null | undefined;
   const printedRange = printedRangeOf(item);
+  const pdfUrl = item.download_available === true ? `/api/public/documents/${encodeURIComponent(id)}` : undefined;
+  const pdfPages = Number(item.pages);
   const citation = citationRecord(parentIssue ? "paper" : "standalone", item, id, authorReferences.map((author) => author.full_name), parentIssue ?? undefined);
   return (
     <>
@@ -89,20 +91,33 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
           </a>
         </div>
       ) : null}
-      <header className="peas-document-hero">
-        <h1>{title}</h1>
-        <div className="peas-document-hero__meta">
-          <div className="peas-document-authors" aria-label="Authors">
-            {authorReferences.map((author, index) => <AuthorPreviewLink key={String(author.id ?? author.full_name ?? index)} author={author} />)}
+      <header className="peas-document-hero peas-document-hero--paper">
+        <div className="peas-document-hero__identity">
+          <h1>{title}</h1>
+          <div className="peas-document-hero__meta">
+            <div className="peas-document-authors" aria-label="Authors">
+              {authorReferences.map((author, index) => <AuthorPreviewLink key={String(author.id ?? author.full_name ?? index)} author={author} />)}
+            </div>
+            {item.publication_date || item.year || item.start_year ? (
+              <span className="peas-document-hero__date">
+                <CalendarDays aria-hidden="true" />
+                {item.publication_date ? formatPublicationDate(String(item.publication_date), item.publication_date_precision as PublicationDatePrecision) : String(item.year || item.start_year)}
+              </span>
+            ) : null}
           </div>
-          {item.publication_date || item.year || item.start_year ? (
-            <span className="peas-document-hero__date">
-              <CalendarDays aria-hidden="true" />
-              {item.publication_date ? formatPublicationDate(String(item.publication_date), item.publication_date_precision as PublicationDatePrecision) : String(item.year || item.start_year)}
-            </span>
-          ) : null}
+          {printedRange ? <p>Printed pages {printedRange}</p> : null}
         </div>
-        {printedRange ? <p>Printed pages {printedRange}{item.pages ? ` · ${String(item.pages)} PDF pages` : ""}</p> : null}
+        <section className="peas-document-hero__paper-actions" aria-label="Paper actions">
+          {pdfUrl ? null : <p className="peas-document-hero__pdf-meta">PDF unavailable for this record.</p>}
+          <PublicationActions
+            read={pdfUrl ? { label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true } : undefined}
+            download={pdfUrl ? { label: "Download PDF", href: `${pdfUrl}/download` } : undefined}
+            citation={<CitationAction record={citation} />}
+          />
+          {pdfUrl && Number.isInteger(pdfPages) && pdfPages > 0 ? (
+            <p className="peas-document-hero__pdf-meta">{pdfPages} PDF {pdfPages === 1 ? "page" : "pages"}</p>
+          ) : null}
+        </section>
       </header>
       <section className="peas-document-abstract">
         <h2>Abstract</h2>
@@ -111,11 +126,6 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
       <div className="peas-document-classification">
         <TermSection title="Topics" values={classification.topics} parameter="topic" />
         <TermSection title="Keywords" values={classification.keywords} parameter="keyword" />
-      </div>
-      <div className="peas-document-layout">
-        <article>
-          <DocumentDownloadPanel id={id} available={item.download_available === true} citation={citation} />
-        </article>
       </div>
       <RelatedResearch key={id} id={id} />
     </>
@@ -167,21 +177,6 @@ function RelatedResearch({ id }: { id: string }) {
 function TermSection({ title, values, parameter }: { title: string; values: Array<{ id?: number; name: string }>; parameter: "topic" | "keyword" }) {
   if (!values.length) return null;
   return <section className="peas-document-topics"><h2>{title}</h2><div className="peas-document-tags">{values.map((value) => <a key={`${parameter}-${value.id ?? value.name}`} href={`/pages/searchResultsPage.html?${parameter}=${encodeURIComponent(String(value.id || value.name))}`}>{value.name}</a>)}</div></section>;
-}
-
-function DocumentDownloadPanel({ id, available, citation }: { id: string; available: boolean; citation: ReturnType<typeof citationRecord> }) {
-  const pdfUrl = `/api/public/documents/${encodeURIComponent(id)}`;
-  return (
-    <section className="peas-document-access" aria-labelledby="document-access-title">
-      <h2 id="document-access-title">Full paper</h2>
-      {available ? null : <p>PDF unavailable for this record.</p>}
-      <PublicationActions
-        read={available ? { label: "Read paper", href: `${pdfUrl}/inline`, opensInNewTab: true } : undefined}
-        download={available ? { label: "Download PDF", href: `${pdfUrl}/download` } : undefined}
-        citation={<CitationAction record={citation} />}
-      />
-    </section>
-  );
 }
 
 function titleOf(item: LooseRecord) { return String(item.title || item.document_title || `${item.category || "Document"}${item.volume ? ` Volume ${item.volume}` : ""}`); }

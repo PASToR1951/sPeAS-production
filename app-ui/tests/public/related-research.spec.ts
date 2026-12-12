@@ -26,7 +26,7 @@ for (const paperType of ["thesis", "issue paper"]) {
     const relatedResponse = page.waitForResponse((response) => response.url().endsWith("/related"));
     await page.goto(paperPath);
     try {
-      await expect(page.getByRole("heading", { name: "Full paper" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Paper actions" })).toBeVisible();
       await expect(page.getByRole("link", { name: /^Read paper/ })).toBeVisible();
       await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();
       await expect(page.getByRole("button", { name: /Copy .*citation/i })).toBeVisible();
