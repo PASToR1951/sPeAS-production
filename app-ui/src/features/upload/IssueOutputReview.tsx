@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api/http";
+import { InlineSkeleton, LoadingRows } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
 import { SimplePdfReader } from "../../components/documents/SimplePdfReader";
 import { getErrorMessage } from "../../lib/api/http";
@@ -118,8 +119,9 @@ export function IssueOutputReview(
             } finally { setPending(""); }
           }, output || lookupFailed ? "Loading issue output…" : "Preparing complete issue…")}
       >
-        {pending || (loading ? "Loading saved issue output…" : lookupFailed ? "Retry loading saved issue output" : output ? "Reload current issue output" : "Prepare complete issue")}
+        {pending || (loading ? <InlineSkeleton label="Loading saved issue output…" width="10em" /> : lookupFailed ? "Retry loading saved issue output" : output ? "Reload current issue output" : "Prepare complete issue")}
       </Button>
+      {loading && !output ? <LoadingRows label="Loading issue preview…" rows={2} /> : null}
       {!loading && !output && !error ? <p role="status">No complete issue has been prepared for the current papers and order. Select Prepare complete issue when you are ready.</p> : null}
       {error && !output ? <p role="alert">{error}</p> : null}
       {output

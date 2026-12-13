@@ -418,6 +418,28 @@ test("an author profile with one public work uses the singular label", async ({ 
   await expect(page.getByText("Public works", { exact: true })).toHaveCount(0);
 });
 
+test("navigation shows only the centered logo over the current page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/**", (route) => route.fulfill({ json: {} }));
+  await page.goto("/faq.html");
+  const home = page.locator(".peas-public-navbar .peas-public-brand");
+  // Keep the current document available after the navigation listener runs.
+  await home.evaluate((link) => link.addEventListener("click", (event) => event.preventDefault(), { once: true }));
+  await home.click();
+  const overlay = page.getByRole("status", { name: "Opening page" });
+  const logo = overlay.locator(":scope > img:only-child");
+  await expect(logo).toBeVisible();
+  await expect(overlay).toHaveText("");
+  await expect(logo).toHaveCSS("animation-name", "none");
+  const offset = await logo.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return Math.hypot(box.x + box.width / 2 - innerWidth / 2, box.y + box.height / 2 - innerHeight / 2);
+  });
+  expect(offset).toBeLessThan(1);
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await expect(overlay).toHaveCount(0);
+});
+
 test("guest document PDF requests leave the paper page usable", async ({ page }) => {
   const requestedDownloads: string[] = [];
   await page.route("**/api/auth/get-session", (route) => route.fulfill({

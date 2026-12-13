@@ -4,6 +4,7 @@ import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { PeasEmptyState, PeasErrorState } from "../../components/feedback/PeasStates";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
+import { ReportLoadingPanel } from "../../components/data-display/ReportLoadingPanel";
 import { PeasChart } from "../../components/data-display/PeasChart";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { PeasToaster, toast } from "../../components/ui/toast";
@@ -107,7 +108,19 @@ export function OperationalReportsPage() {
 }
 
 function ReportSectionTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) { return <header className="peas-report-section-heading"><span>{eyebrow}</span><h2>{title}</h2><p>{description}</p></header>; }
-function ReportKpi({ icon, label, value, help }: { icon?: React.ReactNode; label: string; value?: number; help?: string }) { return <article className="peas-report-kpi">{icon ? <span aria-hidden="true">{icon}</span> : null}<div><small>{label}</small>{value === undefined ? <Skeleton className="peas-report-kpi__skeleton" /> : <strong>{value.toLocaleString()}</strong>}<p>{help ?? "Loading metric definition…"}</p></div></article>; }
+function ReportKpi({ icon, label, value, help }: { icon?: React.ReactNode; label: string; value?: number; help?: string }) {
+  return <article className="peas-report-kpi">
+    {icon ? <span aria-hidden="true">{icon}</span> : null}
+    <div>
+      <small>{label}</small>
+      {value === undefined ? <>
+        <Skeleton className="peas-report-kpi__skeleton" aria-hidden="true" />
+        <Skeleton className="peas-skeleton-line peas-skeleton-line--wide" aria-hidden="true" />
+      </> : <strong>{value.toLocaleString()}</strong>}
+      {help ? <p>{help}</p> : null}
+    </div>
+  </article>;
+}
 function SeriesPanel({ title, rows, primaryLabel, secondaryLabel, meta }: {
   title: string;
   rows: Array<{ bucket: string; primary: number; secondary?: number }>;
@@ -137,6 +150,18 @@ function RankingPanel({ title, rows }: { title: string; rows: Array<{ label: str
 function CategoryPanel({ rows }: { rows: Array<{ label: string; count: number }> }) { return <article className="peas-report-panel"><header><div><span>Current inventory</span><h2>Entries by document type</h2></div></header>{rows.length ? <dl className="peas-report-definition-list">{rows.map((row) => <div key={row.label}><dt>{row.label}</dt><dd>{row.count.toLocaleString()}</dd></div>)}</dl> : <PeasEmptyState title="No category data" description="Category totals will appear after entries are added." />}</article>; }
 function ReaderSummary({ stats }: { stats: ReportStats }) { const summary = stats.registeredReaderSummary; return <article className="peas-report-panel"><header><h2>Registered-reader activity</h2></header><dl className="peas-report-definition-list"><div><dt>Active readers</dt><dd>{summary.activeUsers.toLocaleString()}</dd></div><div><dt>Views</dt><dd>{summary.views.toLocaleString()}</dd></div><div><dt>Downloads</dt><dd>{summary.downloads.toLocaleString()}</dd></div><div><dt>Avg. interactions / reader</dt><dd>{summary.averageInteractionsPerActiveUser.toLocaleString()}</dd></div></dl></article>; }
 function CoverageNotice({ coverage }: { coverage?: ReportStats["meta"]["coverage"] }) { const warnings = coverage ? [["Repository", coverage.repository?.warning], ["Page views", coverage.pageViews?.warning], ["Visits", coverage.siteVisits?.warning], ["Authors", coverage.authors?.warning]].filter((item): item is [string, string] => Boolean(item[1])) : []; return warnings.length ? <aside className="peas-report-coverage-warning" role="status"><strong>Historical coverage note</strong>{warnings.map(([label, warning]) => <span key={label}><b>{label}:</b> {warning}</span>)}</aside> : null; }
-function LoadingReport() { return <section className="peas-report-kpis"><ReportKpi label="Catalog entries" /><ReportKpi label="Stored documents" /><ReportKpi label="Activity" /><ReportKpi label="Readers" /></section>; }
+function LoadingReport() {
+  return <>
+    <span className="sr-only" role="status">Loading operational report…</span>
+    <section className="peas-report-kpis">
+      <ReportKpi label="Catalog entries" /><ReportKpi label="Stored documents" />
+      <ReportKpi label="Activity" /><ReportKpi label="Readers" />
+    </section>
+    <div className="peas-reports-grid">
+      <ReportLoadingPanel chart /><ReportLoadingPanel chart />
+      <ReportLoadingPanel /><ReportLoadingPanel />
+    </div>
+  </>;
+}
 function readRange(): ReportRange { const value = new URLSearchParams(window.location.search).get("range"); return ["24h", "7d", "30d", "90d", "1y", "all"].includes(value ?? "") ? value as ReportRange : "30d"; }
 function formatUpdated(value: string) { return new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" }).format(new Date(value)); }

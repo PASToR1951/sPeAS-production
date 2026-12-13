@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { LoaderCircle, Search, UserRound, X } from "lucide-react";
+import { Search, UserRound, X } from "lucide-react";
+import { LoadingRows } from "../ui/skeleton";
 import { getErrorMessage } from "../../lib/api/http";
 import {
   type NewsAuthorReference,
@@ -72,7 +73,7 @@ export function InlineAuthorMentionPicker({
       </label>
       <div className="peas-inline-mention-picker__results" aria-live="polite">
         {loading ? (
-          <p><LoaderCircle className="is-spinning" aria-hidden="true" /> Finding authors…</p>
+          <LoadingRows label="Finding authors…" rows={2} />
         ) : error ? <p className="is-error">{error}</p>
         : authors.length ? authors.map((author) => (
           <button type="button" key={author.id} onClick={() => onSelect(author)}>

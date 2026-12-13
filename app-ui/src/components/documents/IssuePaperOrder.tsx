@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, CheckCircle2 } from "lucide-react";
 import type { PublicVolumeContents } from "../../../../shared/imports";
 import { apiFetch, getErrorMessage } from "../../lib/api/http";
 import { Button } from "../ui/button";
+import { LoadingRows } from "../ui/skeleton";
 import { notifyIssueOutputChanged } from "../../lib/useIssueOutput";
 
 export function IssuePaperOrder({ id, onSaved, onDirtyChange, onBusyChange, refreshKey = 0 }: { id: string; onSaved?: () => void; onDirtyChange?: (dirty: boolean) => void; onBusyChange?: (busy: boolean) => void; refreshKey?: number }) {
@@ -68,7 +69,7 @@ export function IssuePaperOrder({ id, onSaved, onDirtyChange, onBusyChange, refr
     {!saved && (error ? <div className="peas-issue-order__load-error">
       <p role="alert">{error}</p>
       <Button variant="outline" onClick={() => setRetry(value => value + 1)}>Retry paper order</Button>
-    </div> : <p role="status">Loading paper order…</p>)}
+    </div> : <LoadingRows label="Loading paper order…" />)}
     {saved && papers.length === 0 ? <p>No papers are available to reorder.</p> : null}
     {papers.length > 0 ? <>
       <ol className="peas-issue-order-list" role="list">

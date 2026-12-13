@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, CalendarDays, LibraryBig } from "lucide-react";
 import { AuthorPreviewLink } from "../../components/public/AuthorPreviewLink";
 import { PublicErrorPage, PublicPageShell } from "../../components/public/PublicPageShell";
+import { LoadingRows, Skeleton } from "../../components/ui/skeleton";
 import { PeasToaster } from "../../components/ui/toast";
 import type { LooseRecord } from "../../lib/api/account";
 import { keywordSearchUrl } from "../../lib/api/public";
@@ -49,10 +50,31 @@ export function PublicDocumentDetailPage() {
   return (
     <>
       <PublicPageShell mainClassName="peas-document-detail-page">
-        {detail ? <DocumentContent id={String(detail.record.public_id || id)} detail={detail} /> : <p>Loading document details…</p>}
+        {detail ? <DocumentContent id={String(detail.record.public_id || id)} detail={detail} /> : <DocumentLoading />}
       </PublicPageShell>
       <PeasToaster />
     </>
+  );
+}
+
+function DocumentLoading() {
+  return (
+    <div className="peas-document-loading">
+      <div className="peas-document-hero">
+        <div className="sr-only" role="status">Loading document details…</div>
+        <div className="peas-document-loading__identity" aria-hidden="true">
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </div>
+      </div>
+      <div className="peas-document-abstract peas-document-loading__summary" aria-hidden="true">
+        <Skeleton />
+        <Skeleton />
+        <Skeleton />
+        <Skeleton />
+      </div>
+    </div>
   );
 }
 
@@ -129,15 +151,16 @@ function DocumentContent({ id, detail }: { id: string; detail: { record: LooseRe
 }
 
 function RelatedResearch({ id }: { id: string }) {
-  const [items, setItems] = useState<RelatedResearchItem[]>([]);
+  const [items, setItems] = useState<RelatedResearchItem[] | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     fetchRelatedResearch(id, controller.signal)
       .then((results) => { if (!controller.signal.aborted) setItems(results); })
-      .catch(() => { /* The paper stays available if the optional lookup fails. */ });
+      .catch(() => { if (!controller.signal.aborted) setItems([]); });
     return () => controller.abort();
   }, [id]);
 
+  if (!items) return <div className="peas-related-research"><LoadingRows label="Loading related research…" rows={2} /></div>;
   if (!items.length) return null;
 
   return (

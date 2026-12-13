@@ -6,6 +6,7 @@ import type {
 import { apiFetch, getErrorMessage } from "../../lib/api/http";
 import { SimplePdfReader } from "./SimplePdfReader";
 import { IssuePaperOrder } from "./IssuePaperOrder";
+import { LoadingRows } from "../ui/skeleton";
 import "../../styles/document-preparation.css";
 
 export function VolumeContentsReader(
@@ -238,7 +239,7 @@ export function VolumeContentsReader(
         : null}
       {notice ? <p role="status">{notice}</p> : null}
       {!contents && !error
-        ? <p role="status">Loading collection contents…</p>
+        ? <LoadingRows label="Loading collection contents…" />
         : null}
       {contents && !contents.papers.length
         ? <p>No published papers are available in this collection.</p>
@@ -246,7 +247,7 @@ export function VolumeContentsReader(
       {resolutionOnly ? null : editingOrder ? <IssuePaperOrder id={id} onDirtyChange={setOrderDirty} onBusyChange={setOrderBusy} onSaved={() => setRefresh(value => value + 1)} /> : <div
         className={`peas-volume-reader__layout${open ? "" : " is-collapsed"}`}
       >
-        {open
+        {open && contents
           ? (
             <nav
               id={`volume-contents-${id}`}

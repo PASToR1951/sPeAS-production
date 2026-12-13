@@ -14,7 +14,7 @@ import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { PeasEmptyState, PeasErrorState } from "../../components/feedback/PeasStates";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
 import { Button } from "../../components/ui/button";
-import { Skeleton } from "../../components/ui/skeleton";
+import { InlineSkeleton, Skeleton } from "../../components/ui/skeleton";
 import {
   fetchSystemLogs,
   fetchSystemLogsSummary,
@@ -204,7 +204,7 @@ export function SystemLogsPage() {
             <span>Audit trail</span>
             <h2 id="system-log-results-title">Newest events first</h2>
           </div>
-          <small aria-live="polite">{refreshing ? "Refreshing results…" : resultSummary(logsResult, page)}</small>
+          <small aria-live="polite">{initialLoading || refreshing ? <InlineSkeleton width="10em" label={refreshing ? "Refreshing results…" : "Loading events…"} /> : logsResult && resultSummary(logsResult, page)}</small>
         </header>
 
         {initialLoading && !logsResult ? <LogsSkeleton /> : error && !logsResult ? (
@@ -276,8 +276,7 @@ function LogsSkeleton() {
   return <div className="peas-system-logs-skeleton" aria-label="Loading system logs">{Array.from({ length: 5 }, (_, index) => <div key={index}><Skeleton /><Skeleton /><Skeleton /><Skeleton /></div>)}</div>;
 }
 
-function resultSummary(result: SystemLogsResult | null, page: number) {
-  if (!result) return "Loading events…";
+function resultSummary(result: SystemLogsResult, page: number) {
   if (!result.total) return "No matching events";
   const start = (page - 1) * PAGE_SIZE + 1;
   const end = start + result.logs.length - 1;

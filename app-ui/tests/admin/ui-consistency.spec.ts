@@ -41,6 +41,51 @@ test("retired newsletter workspace is absent from administrator navigation", asy
   await expect(page.getByRole("link", { name: "Newsletter" })).toHaveCount(0);
 });
 
+test("notifications reserve the list until a successful empty response", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/admin/notifications", async (route) => {
+    await pending;
+    await route.fulfill({ json: { notifications: [], summary: { total: 0, unread: 0, urgent: 0 } } });
+  });
+  await page.goto("/admin/dashboard.html");
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  try {
+    await expect(panel.locator(".peas-ui-skeleton").first()).toBeVisible();
+    await expect(panel.getByText("You’re all caught up.")).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(panel.getByText("You’re all caught up.")).toBeVisible();
+  await expect(panel.locator(".peas-ui-skeleton")).toHaveCount(0);
+});
+
+for (const [path, endpoint] of [["documents_list", "categories"], ["archive-documents", "archives"]]) {
+  test(`${path} waits for category counts before reporting zero entries`, async ({ page }) => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const categories = [{ name: "THESIS", count: 1 }];
+    await page.route(`**/api/${endpoint}*`, async (route) => {
+      await pending;
+      await route.fulfill({ json: endpoint === "categories" ? categories : {
+        documents: [{ id: 1, title: "Archived thesis", document_type: "THESIS" }], category_counts: categories, totalCount: 1,
+      } });
+    });
+    await page.goto(`/admin/Components/${path}.html`);
+    const group = page.getByRole("group", { name: "Document categories" });
+    try {
+      await expect(group.locator("button .peas-ui-skeleton").first()).toBeVisible();
+      await expect(group).not.toContainText("0 entries");
+      if (endpoint === "archives") await expect(page.getByText("0 catalog entries")).toHaveCount(0);
+    } finally {
+      release();
+    }
+    await expect(group.getByRole("button", { name: "All, 1 entry" })).toBeVisible();
+    await expect(group.locator(".peas-ui-skeleton")).toHaveCount(0);
+  });
+}
+
 test("admin notification bell exposes urgent author action", async ({ page }) => {
   await page.goto("/admin/dashboard.html");
   const bell = page.getByRole("button", { name: /Notifications, 1 unread/ });
@@ -304,7 +349,12 @@ test("contact inquiry drawer has animated open and close states", async ({ page 
     firstReadAt: "2026-08-03T13:01:00.000Z",
   };
   await page.route("**/api/admin/contact-inquiries?*", (route) => route.fulfill({ json: { inquiries: [inquiry], totalCount: 1, totalPages: 1 } }));
-  await page.route(`**/api/admin/contact-inquiries/${referenceCode}/notes`, (route) => route.fulfill({ json: { notes: [] } }));
+  let releaseNotes!: () => void;
+  const notesReady = new Promise<void>((resolve) => { releaseNotes = resolve; });
+  await page.route(`**/api/admin/contact-inquiries/${referenceCode}/notes`, async (route) => {
+    await notesReady;
+    await route.fulfill({ json: { notes: [] } });
+  });
   await page.route(`**/api/admin/contact-inquiries/${referenceCode}`, (route) => route.fulfill({ json: inquiry }));
 
   await page.goto("/admin/Components/contact-inquiries.html");
@@ -314,6 +364,14 @@ test("contact inquiry drawer has animated open and close states", async ({ page 
   await expect(detail).toBeVisible();
   await expect(detail.getByRole("heading", { name: "Message" })).toBeVisible();
   await expect(detail.getByRole("heading", { name: "Private notes" })).toBeVisible();
+  try {
+    await expect(detail.locator(".peas-contact-notes .peas-ui-skeleton").first()).toBeVisible();
+    await expect(detail.getByText("No private notes yet.")).toHaveCount(0);
+    await expect(detail.getByText("0 notes")).toHaveCount(0);
+  } finally {
+    releaseNotes();
+  }
+  await expect(detail.getByText("No private notes yet.")).toBeVisible();
   await expect(detail).toHaveCSS("animation-name", "peas-contact-detail-in");
   await expect(detail).toHaveCSS("animation-timing-function", "ease-out");
 

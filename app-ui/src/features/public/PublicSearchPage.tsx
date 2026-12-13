@@ -6,7 +6,7 @@ import { PublicDocumentResultCard } from "../../components/public/PublicDocument
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { PublicSearchCombobox } from "../../components/public/PublicSearchCombobox";
 import { usePublicSession } from "../../components/public/PublicSessionProvider";
-import { Skeleton } from "../../components/ui/skeleton";
+import { InlineSkeleton, Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
 import { fetchAvailablePublicationYears, fetchCategories, fetchDocuments } from "../../lib/api/documents";
 import { getErrorMessage } from "../../lib/api/http";
@@ -28,9 +28,9 @@ export function PublicSearchPage() {
   const [category, setCategory] = useState<DocumentCategory>(initial.category);
   const [sort, setSort] = useState<"latest" | "earliest">(initial.sort);
   const [page, setPage] = useState(initial.page);
-  const [categories, setCategories] = useState<CategoryCount[] | null>(null);
-  const [authorCount, setAuthorCount] = useState<number | null>(null);
-  const [publicationYears, setPublicationYears] = useState<string[]>([]);
+  const [categories, setCategories] = useState<CategoryCount[] | null>();
+  const [authorCount, setAuthorCount] = useState<number | null>();
+  const [publicationYears, setPublicationYears] = useState<string[] | null>(null);
   const [topicName, setTopicName] = useState("");
   const [result, setResult] = useState<DocumentsPageResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,13 +79,13 @@ export function PublicSearchPage() {
     let mounted = true;
     void fetchCategories().then((payload) => {
       if (mounted) setCategories(payload);
-    }).catch(() => undefined);
+    }).catch(() => { if (mounted) setCategories(null); });
     void fetchAvailablePublicationYears().then((years) => {
       if (mounted) setPublicationYears(years);
-    }).catch(() => undefined);
+    }).catch(() => { if (mounted) setPublicationYears([]); });
     void fetchPublicStats().then((stats) => {
       if (mounted) setAuthorCount(stats.totalAuthors);
-    }).catch(() => undefined);
+    }).catch(() => { if (mounted) setAuthorCount(null); });
 
     return () => {
       mounted = false;
@@ -219,13 +219,13 @@ export function PublicSearchPage() {
           <div className="peas-public-search-hero__summary" aria-live="polite">
             <div>
               <span>
-                <strong>{loading ? "—" : totalCount}</strong>
+                <strong>{loading ? <InlineSkeleton width="2.2em" label="Loading record count…" /> : result ? totalCount : "—"}</strong>
                 <small>{hasFilters ? (totalCount === 1 ? "matching record" : "matching records") : (totalCount === 1 ? "record available" : "records available")}</small>
               </span>
             </div>
             <div>
               <span>
-                <strong>{authorCount ?? "—"}</strong>
+                <strong>{authorCount === undefined ? <InlineSkeleton width="2em" label="Loading author count…" /> : authorCount ?? "—"}</strong>
                 <small>{authorCount === 1 ? "author represented" : "authors represented"}</small>
               </span>
             </div>
@@ -257,10 +257,10 @@ export function PublicSearchPage() {
             </label>
             <label>
               <span>Publication year</span>
-              <select aria-label="Filter by publication year" value={yearFilter} onChange={(event) => { setPage(1); setYearFilter(event.currentTarget.value); }}>
+              {publicationYears === null ? <Skeleton className="peas-year-loading" role="status" aria-label="Loading publication years…" /> : <select aria-label="Filter by publication year" value={yearFilter} onChange={(event) => { setPage(1); setYearFilter(event.currentTarget.value); }}>
                 <option value="">Any publication year</option>
                 {publicationYears.map((year) => <option value={year} key={year}>{year}</option>)}
-              </select>
+              </select>}
             </label>
             <Button type="submit">
               Search
@@ -270,12 +270,12 @@ export function PublicSearchPage() {
           <div className="peas-public-search-collections">
             <div>
               <span id="collection-filter-label">Browse by collection</span>
-              {categories !== null ? <small>Counts show the full archive totals for each collection.</small> : null}
+              {categories ? <small>Counts show the full archive totals for each collection.</small> : null}
             </div>
             <div className="peas-public-search-categories" role="group" aria-labelledby="collection-filter-label">
               {CATEGORY_ORDER.map((item) => {
                 const meta = getCategoryMeta(item);
-                const count = categories === null ? null : item === "All"
+                const count = !categories ? null : item === "All"
                   ? categories.reduce((sum, row) => sum + row.count, 0)
                   : categories.find((row) => row.name === item)?.count ?? 0;
                 return (
@@ -291,7 +291,7 @@ export function PublicSearchPage() {
                     }}
                   >
                     <span>{meta.label}</span>
-                    {count !== null ? <small>{count}</small> : null}
+                    {categories === undefined ? <InlineSkeleton width="1.5em" /> : count !== null ? <small>{count}</small> : null}
                   </button>
                 );
               })}
@@ -304,7 +304,7 @@ export function PublicSearchPage() {
             <div>
               <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
               <p className="peas-public-results-summary">
-                <span>{loading ? "Searching the archive…" : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
+                <span>{loading ? <InlineSkeleton label="Searching the archive…" width="9em" /> : error ? null : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
                 {!loading && resultBreakdown ? <><span aria-hidden="true">·</span><span>{resultBreakdown}</span></> : null}
               </p>
               {!loading && totalCount > 0 && result?.spellingSuggestion ? <p role="status">Showing results for “{result.spellingSuggestion}”.</p> : null}

@@ -1,3 +1,4 @@
+import { LoadingRows } from "../ui/skeleton";
 import { ADMIN_COMPACT_VIEWPORT } from "../../../../shared/adminViewport";
 import { isStaffRole, ROLE_LABELS, STAFF_ROLES, STAFF_WORKSPACE, type WorkspaceRole } from "../../../../shared/staffRoles";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
@@ -103,7 +104,9 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
   const sidebarToggle = useRef<HTMLButtonElement>(null);
   const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia(ADMIN_COMPACT_VIEWPORT).matches);
   const [contactNewCount, setContactNewCount] = useState(0);
-  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [notifications, setNotifications] = useState<AdminNotification[] | null>(null);
+  const [notificationError, setNotificationError] = useState(false);
+  const notificationRequest = useRef(0);
   const [notificationSummary, setNotificationSummary] = useState<AdminNotificationSummary>({ total: 0, unread: 0, urgent: 0 });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationsToggle = useRef<HTMLButtonElement>(null);
@@ -163,12 +166,15 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
 
   const refreshNotifications = useCallback(async () => {
     if (workspaceRole !== "admin") return;
+    const request = ++notificationRequest.current;
     try {
+      setNotificationError(false);
       const result = await fetchAdminNotifications();
+      if (request !== notificationRequest.current) return;
       setNotifications(result.notifications);
       setNotificationSummary(result.summary);
     } catch {
-      // The admin shell should remain usable when notifications are unavailable.
+      if (request === notificationRequest.current) setNotificationError(true);
     }
   }, [workspaceRole]);
 
@@ -222,11 +228,21 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
   }, []);
 
   if (!sessionLoaded || !session || session.user?.passwordSetupRequired) {
-    return <WorkspaceGate message="Checking your workspace access…" />;
+    return (
+      <main className="peas-workspace-loader" role="status" aria-label="Checking your workspace access…">
+        <img src="/admin/Components/img/logo_2.png" alt="" />
+      </main>
+    );
   }
 
   if (!workspaceRole || !allowedRoles.includes(workspaceRole)) {
-    return <WorkspaceGate message="You do not have access to this workspace. Redirecting…" />;
+    return (
+      <main className="peas-admin-gate" role="status">
+        <img src="/admin/Components/img/logo_2.png" alt="" />
+        <h1>PeAS Workspace</h1>
+        <p>You do not have access to this workspace. Redirecting…</p>
+      </main>
+    );
   }
 
   return (
@@ -285,7 +301,7 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
               <Bell aria-hidden="true" />
               {notificationSummary.unread ? <span className="peas-admin-notification-badge" aria-hidden="true">{notificationSummary.unread > 99 ? "99+" : notificationSummary.unread}</span> : null}
             </button>
-            {notificationsOpen ? <AdminNotificationPanel notifications={notifications} onClear={async () => { await clearAdminNotifications(); setNotifications([]); setNotificationSummary({ total: 0, unread: 0, urgent: 0 }); }} onClose={closeNotifications} onOpen={async (notification) => { if (!notification.isRead) { await markAdminNotificationRead(notification.id).catch(() => undefined); } closeNotifications(); if (notification.actionPath) window.location.assign(notification.actionPath); }} /> : null}
+            {notificationsOpen ? <AdminNotificationPanel notifications={notifications} unavailable={notificationError} onClear={async () => { await clearAdminNotifications(); notificationRequest.current++; setNotificationError(false); setNotifications([]); setNotificationSummary({ total: 0, unread: 0, urgent: 0 }); }} onClose={closeNotifications} onOpen={async (notification) => { if (!notification.isRead) { await markAdminNotificationRead(notification.id).catch(() => undefined); } closeNotifications(); if (notification.actionPath) window.location.assign(notification.actionPath); }} /> : null}
             </div> : null}
             <div className="peas-admin-user">
               <Avatar aria-hidden="true">
@@ -309,11 +325,13 @@ export function AdminLayout({ children, allowedRoles = ADMIN_ONLY_ROLES, pathnam
   );
 }
 
-function AdminNotificationPanel({ notifications, onClear, onClose, onOpen }: { notifications: AdminNotification[]; onClear: () => Promise<void>; onClose: () => void; onOpen: (notification: AdminNotification) => void }) {
+function AdminNotificationPanel({ notifications, unavailable, onClear, onClose, onOpen }: { notifications: AdminNotification[] | null; unavailable: boolean; onClear: () => Promise<void>; onClose: () => void; onOpen: (notification: AdminNotification) => void }) {
   const [clearing, setClearing] = useState(false);
   return <div className="peas-admin-notification-panel" role="dialog" aria-label="Notifications">
-    <header><div><strong>Notifications</strong><small>Items requiring administrator attention</small></div><div className="peas-admin-notification-panel__actions">{notifications.length ? <button type="button" className="peas-admin-notification-clear" disabled={clearing} onClick={() => { setClearing(true); void onClear().finally(() => setClearing(false)); }}>{clearing ? "Clearing…" : "Clear notifications"}</button> : null}<button type="button" aria-label="Close notifications" onClick={onClose}>×</button></div></header>
-    {notifications.length ? <div className="peas-admin-notification-list">{notifications.map((notification) => <button type="button" className={`peas-admin-notification${notification.isRead ? " is-read" : ""}`} key={notification.id} onClick={() => void onOpen(notification)}><span className={`peas-admin-notification__icon is-${notification.severity}`}><AlertTriangle aria-hidden="true" /></span><span><strong>{notification.title}</strong><small>{notification.message}</small><em>{notificationActionLabel(notification.type)} <ArrowRight aria-hidden="true" /></em></span></button>)}</div> : <p className="peas-admin-notification-empty">You’re all caught up.</p>}
+    <header><div><strong>Notifications</strong><small>Items requiring administrator attention</small></div><div className="peas-admin-notification-panel__actions">{notifications?.length ? <button type="button" className="peas-admin-notification-clear" disabled={clearing} onClick={() => { setClearing(true); void onClear().finally(() => setClearing(false)); }}>{clearing ? "Clearing…" : "Clear notifications"}</button> : null}<button type="button" aria-label="Close notifications" onClick={onClose}>×</button></div></header>
+    {!notifications && !unavailable ? <LoadingRows label="Loading notifications…" />
+      : unavailable && !notifications?.length ? <p role="status" className="peas-admin-notification-empty">Notifications are unavailable.</p>
+      : notifications?.length ? <div className="peas-admin-notification-list">{notifications.map((notification) => <button type="button" className={`peas-admin-notification${notification.isRead ? " is-read" : ""}`} key={notification.id} onClick={() => void onOpen(notification)}><span className={`peas-admin-notification__icon is-${notification.severity}`}><AlertTriangle aria-hidden="true" /></span><span><strong>{notification.title}</strong><small>{notification.message}</small><em>{notificationActionLabel(notification.type)} <ArrowRight aria-hidden="true" /></em></span></button>)}</div> : <p className="peas-admin-notification-empty">You’re all caught up.</p>}
   </div>;
 }
 
@@ -467,16 +485,6 @@ function SidebarTooltip({ enabled, label, children }: { enabled: boolean; label:
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent side="right" sideOffset={10} collisionPadding={12}>{label}</TooltipContent>
     </Tooltip>
-  );
-}
-
-function WorkspaceGate({ message }: { message: string }) {
-  return (
-    <main className="peas-admin-gate" role="status">
-      <img src="/admin/Components/img/logo_2.png" alt="" />
-      <h1>PeAS Workspace</h1>
-      <p>{message}</p>
-    </main>
   );
 }
 

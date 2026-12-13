@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Textarea } from "../../components/ui/textarea";
+import { LoadingRows } from "../../components/ui/skeleton";
 import { fetchAbstractReviews, revisePublishedAbstract, type AbstractReviewItem } from "../../lib/api/documents";
 import { ApiError, getErrorMessage } from "../../lib/api/http";
 import type { DocumentRecord } from "../../lib/api/types";
@@ -144,7 +145,7 @@ export function PublishedAbstractEditor({ document, onClose, onSaved, restoreFoc
               </p>
             </section>
           </div>
-        </div> : !error ? <p role="status">Loading published abstract…</p> : null}
+        </div> : !error ? <LoadingRows label="Loading published abstract…" rows={2} /> : null}
       </div>
       <DialogFooter className="peas-abstract-review-footer">
         <div>

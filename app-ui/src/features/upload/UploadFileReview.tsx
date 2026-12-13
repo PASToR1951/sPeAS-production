@@ -16,6 +16,7 @@ import {
 import { SimplePdfReader } from "../../components/documents/SimplePdfReader";
 import { PdfReviewThumbnails } from "./PdfReviewThumbnails";
 import { Button, buttonVariants } from "../../components/ui/button";
+import { LoadingRows } from "../../components/ui/skeleton";
 import { Textarea } from "../../components/ui/textarea";
 
 const base = "/api/content/upload/jobs";
@@ -372,7 +373,7 @@ export function SavedUploadReview({ jobId, linkToSavedReview = false }: { jobId:
               : null}
           </>
         )
-        : <p>Loading saved conversion…</p>}
+        : !error ? <LoadingRows label="Loading saved conversion…" rows={2} /> : null}
     </section>
   );
 }
@@ -600,7 +601,7 @@ export function UploadReviewQueue({
             </Button>
           </div>
           {loadError ? <p role="alert">Couldn’t load the saved PDFs. {loadError}</p> : null}
-          {!jobs && !loadError ? <p role="status">Loading saved PDFs…</p> : null}
+          {!jobs && !loadError ? <LoadingRows label="Loading saved PDFs…" rows={2} /> : null}
           {drafts?.length ? <ul role="list">{drafts.map(renderJob)}</ul> : null}
           {drafts?.length === 0 ? <p>No prepared PDF drafts waiting to be continued.</p> : null}
         </section>

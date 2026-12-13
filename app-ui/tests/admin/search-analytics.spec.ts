@@ -17,10 +17,13 @@ test("@reporting search analytics supports filters and selection", async ({ page
   await page.route("**/api/user/profile", (route) => route.fulfill({ json: { id: "admin-1", first_name: "Admin", last_name: "User" } }));
   await page.route("**/api/admin/contact-inquiries/summary", (route) => route.fulfill({ json: { byStatus: {}, failedNotifications: 0, recipientConfigured: true } }));
   await page.route("**/api/admin/notifications**", (route) => route.fulfill({ json: { notifications: [], summary: { total: 0, unread: 0, urgent: 0 } } }));
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
   let firstRequest = true;
-  await page.route("**/api/admin/reports/search-analytics?*", (route) => {
+  await page.route("**/api/admin/reports/search-analytics?*", async (route) => {
     if (firstRequest) {
       firstRequest = false;
+      await pending;
       return route.fulfill({ status: 503, json: { message: "Search Analytics reporting is disabled." } });
     }
     const params = new URL(route.request().url()).searchParams;
@@ -45,9 +48,17 @@ test("@reporting search analytics supports filters and selection", async ({ page
   });
   await page.goto("/admin/Components/search-analytics.html?range=30d");
   await expect(page.getByRole("heading", { name: "Search Analytics", exact: true })).toBeVisible();
+  try {
+    await expect(page.locator(".peas-report-kpi__skeleton")).toHaveCount(5);
+    await expect(page.locator(".peas-report-chart-skeleton")).toBeVisible();
+    await expect(page.locator(".peas-report-loading-row .peas-ui-skeleton").first()).toBeVisible();
+  } finally {
+    release();
+  }
   const csv = page.getByRole("button", { name: "CSV" });
   await expect(page.getByRole("alert")).toContainText("Search Analytics reporting is disabled.");
   await expect(csv).toBeDisabled();
+  await expect(page.locator(".peas-report-loading-panel")).toHaveCount(0);
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByText("Sustainability", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "thesis" }).click();

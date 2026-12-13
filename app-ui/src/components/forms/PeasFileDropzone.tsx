@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, FileText, UploadCloud, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { PeasIconButton } from "../ui/peas-button";
 
@@ -12,7 +12,7 @@ interface PeasFileDropzoneProps {
   onFilesChange?: (files: File[]) => void;
   required?: boolean;
   error?: string;
-  description?: string;
+  description?: ReactNode;
   disabled?: boolean;
   accept?: string;
   selectionError?: (file: File) => string | undefined;

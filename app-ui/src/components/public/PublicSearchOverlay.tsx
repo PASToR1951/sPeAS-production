@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ComponentType } f
 import { createPortal } from "react-dom";
 import { ArrowRight, FileText, Flame, LoaderCircle, Newspaper, Search, Sparkles, Tag, Users, X } from "lucide-react";
 import { Button } from "../ui/button";
+import { LoadingChips, LoadingRows, Skeleton } from "../ui/skeleton";
 import { PublicSearchMatch } from "./PublicSearchMatch";
 import { fetchPublicTopics, fetchTrendingKeywords, searchResultsUrl, type PublicTopic } from "../../lib/api/public";
 import { CATEGORY_ORDER, getCategoryMeta, type DocumentCategory } from "../../lib/constants/categories";
@@ -65,9 +66,9 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
   const [sort, setSort] = useState<"latest" | "earliest">("latest");
   const [topicQuery, setTopicQuery] = useState("");
   const [topic, setTopic] = useState("");
-  const [topics, setTopics] = useState<PublicTopic[]>([]);
-  const [years, setYears] = useState<string[]>([]);
-  const [trending, setTrending] = useState<string[]>([]);
+  const [topics, setTopics] = useState<PublicTopic[] | null>([]);
+  const [years, setYears] = useState<string[] | null>(null);
+  const [trending, setTrending] = useState<string[] | null>(null);
   const [scope, setScope] = useState<SearchScope>("trending");
   const [suggestions, setSuggestions] = useState<Record<SearchSuggestionType, SearchSuggestion[]>>(emptySuggestions);
   const [spellingSuggestion, setSpellingSuggestion] = useState<string>();
@@ -93,13 +94,8 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
     const previousOverflow = page.style.overflow;
     page.style.overflow = "hidden";
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 0);
-    void Promise.all([
-      fetchTrendingKeywords().catch(() => []),
-      fetchAvailablePublicationYears().catch(() => []),
-    ]).then(([nextTrending, nextYears]) => {
-      setTrending(nextTrending);
-      setYears(nextYears);
-    });
+    void fetchTrendingKeywords().then(setTrending).catch(() => setTrending([]));
+    void fetchAvailablePublicationYears().then(setYears).catch(() => setYears([]));
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -129,8 +125,14 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
   useEffect(() => {
     const normalized = topicQuery.trim().replace(/[\s]+/gu, " ");
     if (normalized.length < 2 || topic) { setTopics([]); return; }
-    const timer = window.setTimeout(() => { void fetchPublicTopics(normalized).then(setTopics).catch(() => setTopics([])); }, 220);
-    return () => window.clearTimeout(timer);
+    let current = true;
+    setTopics(null);
+    const timer = window.setTimeout(() => {
+      void fetchPublicTopics(normalized)
+        .then((items) => { if (current) setTopics(items); })
+        .catch(() => { if (current) setTopics([]); });
+    }, 220);
+    return () => { current = false; window.clearTimeout(timer); };
   }, [topic, topicQuery]);
 
   useEffect(() => {
@@ -243,8 +245,10 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
 
           <div className="peas-public-search-overlay__filters" aria-label="Repository filters">
             <label><span>Category</span><select value={category} aria-label="Filter by category" onChange={(event) => setCategory(event.currentTarget.value as DocumentCategory)}>{CATEGORY_ORDER.map((item) => <option value={item} key={item}>{getCategoryMeta(item).label}</option>)}</select></label>
-            <label className="peas-public-search-overlay__topic"><span>Topic</span><input value={topicQuery} aria-label="Filter by topic" placeholder="Type a topic" onChange={(event) => { setTopicQuery(event.currentTarget.value); setTopic(""); }} />{topics.length ? <div className="peas-public-search-overlay__topic-options" role="listbox">{topics.slice(0, 6).map((item) => <button type="button" role="option" key={item.id} onClick={() => { setTopic(String(item.id)); setTopicQuery(item.name); setTopics([]); }}>{item.name}</button>)}</div> : null}</label>
-            <label><span>Publication year</span><select value={year} aria-label="Filter by publication year" onChange={(event) => setYear(event.currentTarget.value)}><option value="">Any year</option>{years.map((item) => <option value={item} key={item}>{item}</option>)}</select></label>
+            <label className="peas-public-search-overlay__topic"><span>Topic</span><input value={topicQuery} aria-label="Filter by topic" placeholder="Type a topic" onChange={(event) => { setTopicQuery(event.currentTarget.value); setTopic(""); }} />{topics === null ? (
+              <div className="peas-public-search-overlay__topic-options"><LoadingRows label="Searching topics…" rows={1} /></div>
+            ) : topics.length ? <div className="peas-public-search-overlay__topic-options" role="listbox">{topics.slice(0, 6).map((item) => <button type="button" role="option" key={item.id} onClick={() => { setTopic(String(item.id)); setTopicQuery(item.name); setTopics([]); }}>{item.name}</button>)}</div> : null}</label>
+            <label><span>Publication year</span>{years === null ? <Skeleton className="peas-year-loading" role="status" aria-label="Loading publication years…" /> : <select value={year} aria-label="Filter by publication year" onChange={(event) => setYear(event.currentTarget.value)}><option value="">Any year</option>{years.map((item) => <option value={item} key={item}>{item}</option>)}</select>}</label>
             <label><span>Sort</span><select value={sort} aria-label="Sort search results" onChange={(event) => setSort(event.currentTarget.value as "latest" | "earliest")}><option value="latest">Newest first</option><option value="earliest">Oldest first</option></select></label>
           </div>
         </form>
@@ -284,7 +288,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
                   </div>
                 </div>
                 <div className="peas-public-search-overlay__chips">
-                  {trending.map((term) => (
+                  {!trending ? <LoadingChips label="Loading popular queries…" /> : trending.map((term) => (
                     <button type="button" key={term} onClick={() => { setQuery(term); inputRef.current?.focus(); }}>
                       {term}
                     </button>
@@ -303,7 +307,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
                   </div>
                 </div>
                 <div className="peas-public-search-overlay__chips">
-                  {trending.slice(0, 8).map((term) => (
+                  {!trending ? <LoadingChips label="Loading popular queries…" /> : trending.slice(0, 8).map((term) => (
                     <button type="button" key={term} onClick={() => { setQuery(term); inputRef.current?.focus(); }}>
                       {term}
                     </button>
@@ -311,11 +315,7 @@ export function PublicSearchOverlay({ onClose, draft }: Props) {
                 </div>
               </div>
             ) : suggestionLoading ? (
-              <div className="peas-public-search-overlay__message" role="status">
-                <LoaderCircle aria-hidden="true" />
-                <strong>Searching the repository…</strong>
-                <span>Checking works, news, authors, and topics.</span>
-              </div>
+              <LoadingRows label="Searching the repository…" />
             ) : suggestionError ? (
               <div className="peas-public-search-overlay__message is-error" role="status">
                 <strong>Suggestions could not be loaded.</strong>

@@ -15,7 +15,7 @@ import { PrismDiagram } from "../../components/public/PrismDiagram";
 import Grainient from "../../components/Grainient";
 import SpecularButton from "../../components/SpecularButton/SpecularButton";
 import { Button } from "../../components/ui/button";
-import { Skeleton } from "../../components/ui/skeleton";
+import { LoadingChips, LoadingRows, Skeleton } from "../../components/ui/skeleton";
 import { fetchPublicHomeData, fetchPublicResearchAgendas, keywordSearchUrl, searchResultsUrl, type PublicHomeData, type PublicResearchAgenda } from "../../lib/api/public";
 import { fetchPublishedNews, type NewsPost } from "../../lib/api/news";
 import { CATEGORY_ORDER, getCategoryMeta, type DocumentCategory } from "../../lib/constants/categories";
@@ -65,7 +65,7 @@ export function PublicHomePage() {
   const [loading, setLoading] = useState(true);
   const [latestNews, setLatestNews] = useState<NewsPost[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
-  const [researchAgendas, setResearchAgendas] = useState<PublicResearchAgenda[]>([]);
+  const [researchAgendas, setResearchAgendas] = useState<PublicResearchAgenda[] | null>(null);
   const [researchAgendaError, setResearchAgendaError] = useState<string | null>(null);
   const [shuffledHeroImages, setShuffledHeroImages] = useState<HeroImage[]>([]);
   const [activeHeroImage, setActiveHeroImage] = useState(0);
@@ -89,11 +89,11 @@ export function PublicHomePage() {
   }, []);
 
   const loadResearchAgendas = useCallback(() => {
+    setResearchAgendas(null);
     setResearchAgendaError(null);
     void fetchPublicResearchAgendas()
       .then(setResearchAgendas)
       .catch(() => {
-        setResearchAgendas([]);
         setResearchAgendaError("Research agendas are temporarily unavailable.");
       });
   }, []);
@@ -290,8 +290,9 @@ export function PublicHomePage() {
         <div className="peas-public-collections__summary">
           <h2 id="discover-title">Browse by collection</h2>
           <div className="peas-public-stats" role="group" aria-label="Repository summary">
-            <StatItem label="Repository Works" value={loading ? "--" : String(totalWorks)} />
-            <StatItem label="Authors" value={loading ? "--" : String(data?.stats.totalAuthors ?? 0)} />
+            {loading ? <span className="sr-only" role="status">Loading repository counts…</span> : null}
+            <StatItem label="Repository Works" value={loading ? undefined : String(totalWorks)} />
+            <StatItem label="Authors" value={loading ? undefined : String(data?.stats.totalAuthors ?? 0)} />
           </div>
         </div>
         <div
@@ -305,7 +306,7 @@ export function PublicHomePage() {
             const countLabel = `${count} ${count === 1 ? "entry" : "entries"}`;
             return (
               <a
-                aria-label={`Explore ${meta.label} collection, ${countLabel}`}
+                aria-label={loading ? `Explore ${meta.label} collection` : `Explore ${meta.label} collection, ${countLabel}`}
                 className={`peas-public-category-card peas-category-tone-${meta.tone}`}
                 href={searchResultsUrl("", item)}
                 key={item}
@@ -314,7 +315,7 @@ export function PublicHomePage() {
                   <strong>{meta.label}</strong>
                   <span>{categoryDescription(item)}</span>
                 </span>
-                <span className="peas-public-category-card__count">{countLabel}</span>
+                {loading ? <Skeleton className="peas-public-collection-count-skeleton" aria-hidden="true" /> : <span className="peas-public-category-card__count">{countLabel}</span>}
               </a>
             );
           })}
@@ -431,7 +432,7 @@ export function PublicHomePage() {
           <h2 id="agenda-title"><ExperienceCanvasText enabled={canvasMode} block="ResearchAgendaBlock" field="title" label="Research agenda title" value={String(agenda.title || "Research Agenda")} /></h2>
           <p><ExperienceCanvasText enabled={canvasMode} block="ResearchAgendaBlock" field="body" label="Research agenda introduction" value={String(agenda.body || "Twenty priority areas guide faculty and student research across identity, education, technology, wellness, sustainability, and partnerships.")} multiline /></p>
         </div>
-        {researchAgendaError ? <div className="peas-public-empty" role="alert"><FileSearch aria-hidden="true" /><div><strong>{researchAgendaError}</strong><p>The official list is managed in the database. Try again to reload it.</p><Button variant="outline" onClick={loadResearchAgendas}>Retry</Button></div></div> : researchAgendas.length === 0 ? <div className="peas-public-empty"><FileSearch aria-hidden="true" /><div><strong>No active research agendas</strong><p>Administrators have not published an active official list yet.</p></div></div> : <div className="peas-public-agenda">
+        {researchAgendaError ? <div className="peas-public-empty" role="alert"><FileSearch aria-hidden="true" /><div><strong>{researchAgendaError}</strong><p>The official list is managed in the database. Try again to reload it.</p><Button variant="outline" onClick={loadResearchAgendas}>Retry</Button></div></div> : !researchAgendas ? <LoadingRows label="Loading research agendas…" /> : researchAgendas.length === 0 ? <div className="peas-public-empty"><FileSearch aria-hidden="true" /><div><strong>No active research agendas</strong><p>Administrators have not published an active official list yet.</p></div></div> : <div className="peas-public-agenda">
           {researchAgendas.map((item, index) => (
             <motion.div
               className="peas-public-agenda-item"
@@ -448,14 +449,14 @@ export function PublicHomePage() {
         </div>}
       </section>
 
-      {trendingKeywords.length > 0 ? (
+      {loading || trendingKeywords.length > 0 ? (
         <section className="peas-public-keywords" aria-labelledby="keywords-title">
           <div className="peas-public-keywords__inner">
             <div>
               <div className="peas-public-section-head">
                 <h2 id="keywords-title">Popular search paths</h2>
               </div>
-              <ul className="peas-public-keywords__list" role="list">
+              {loading ? <LoadingChips label="Loading popular search paths…" /> : <ul className="peas-public-keywords__list" role="list">
                 {trendingKeywords.map((keyword) => (
                   <li key={keyword}>
                     <a href={keywordSearchUrl(keyword)}>
@@ -464,7 +465,7 @@ export function PublicHomePage() {
                     </a>
                   </li>
                 ))}
-              </ul>
+              </ul>}
             </div>
             <SearchPathsWordmark />
           </div>
@@ -499,10 +500,10 @@ function categoryDescription(category: DocumentCategory) {
   }
 }
 
-function StatItem({ label, value }: { label: string; value: string }) {
+function StatItem({ label, value }: { label: string; value?: string }) {
   return (
     <div>
-      <strong>{value}</strong>
+      {value === undefined ? <Skeleton className="peas-public-stat-skeleton" aria-hidden="true" /> : <strong>{value}</strong>}
       <span>{label}</span>
     </div>
   );

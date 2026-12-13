@@ -6,6 +6,7 @@ import { photoObjectPosition, type PhotoPosition } from "../../../../shared/phot
 import { frameProfilePhoto, usePhotoPreview } from "../../lib/profilePhoto";
 import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { PeasEmptyState, PeasErrorState, PeasLoadingState } from "../../components/feedback/PeasStates";
+import { InlineSkeleton, LoadingRows } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -357,7 +358,7 @@ function AuthorMergeDialog({ initialSource, suggestedProfiles, onClose, onMerged
             <PeasSearchInput disabled={busy} value={search} placeholder={showingMatches ? "Search other authors" : "Search authors"} aria-label="Search merge target" onChange={(event) => updateSearch(event.currentTarget.value)} onClear={() => updateSearch("")} />
             {error ? <p role="alert">{error}</p> : null}
             <div className="peas-author-merge-candidates" role="listbox" aria-label="Author profiles available to keep">
-              {(!showingMatches && loading) ? <p role="status">Loading authors…</p> : choices.length ? choices.map((candidate) => (
+              {(!showingMatches && loading) ? <LoadingRows label="Loading authors…" rows={2} /> : choices.length ? choices.map((candidate) => (
                 <button type="button" role="option" aria-selected={String(target?.id) === String(candidate.id)} className={String(target?.id) === String(candidate.id) ? "is-selected" : ""} disabled={busy} key={String(candidate.id)} onClick={() => setTarget(candidate)}>
                   <AuthorImage src={candidate.profilePicture} name={candidate.fullName} alt="" />
                   <span><strong>{candidate.fullName}</strong><small>{[candidate.department, candidate.affiliation].filter(Boolean).join(" · ") || "No department or affiliation"}</small></span>
@@ -397,7 +398,7 @@ function mergeCopiedFieldLabels(source: AuthorRecord, target: AuthorRecord) {
 }
 
 function AuthorWorks({ rows, loading }: { rows?: AuthorWorkRecord[]; loading: boolean }) {
-  if (loading) return <p className="peas-author-works-loading" role="status">Loading linked works…</p>;
+  if (loading) return <LoadingRows label="Loading linked works…" rows={2} />;
   if (!rows) return <p role="alert">Couldn’t load public works. Close and reopen Works to retry.</p>;
   if (!rows.length) return <PeasEmptyState title="No public works" description="No published works are available to open from this profile." />;
   return <div className="peas-author-admin-works">{rows.map((work) => <a href={work.href} key={work.id}><BookOpenText aria-hidden="true" /><span><strong>{work.title}</strong><small>{[work.category, formatWorkDate(work.publicationDate)].filter(Boolean).join(" · ")}</small></span></a>)}</div>;
@@ -618,13 +619,12 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
 
               <section className="peas-author-edit-section" aria-labelledby="author-edit-directory-heading">
                 <div className="peas-author-edit-section__heading"><div><h2 id="author-edit-directory-heading">Institutional and contact details</h2><p>These details help keep the directory record discoverable and complete.</p></div></div>
-                {referenceLoading ? <div className="peas-author-edit-reference-loading" role="status" aria-live="polite">Loading managed departments and affiliations…</div> : null}
                 {referenceError ? <div className="peas-author-edit-reference-error" role="alert"><strong>Reference choices unavailable.</strong><span>{referenceError}</span><Button type="button" variant="outline" size="sm" onClick={onRetryReferences}>Retry</Button></div> : null}
                 <div className="peas-author-edit-grid">
                   <label className="peas-author-edit-field">
                     <span className="peas-author-edit-field__label">Department <small>Optional</small></span>
                     <Select value={form.department || NONE} onValueChange={(value) => updateField("department", value === NONE ? "" : value)} disabled={referenceLoading || Boolean(referenceError)}>
-                      <SelectTrigger aria-label="Department"><SelectValue placeholder="No department" /></SelectTrigger>
+                      <SelectTrigger aria-label="Department">{referenceLoading ? <InlineSkeleton label="Loading departments…" /> : <SelectValue placeholder="No department" />}</SelectTrigger>
                       <SelectContent><SelectItem value={NONE}>No department</SelectItem>{references?.departments.map((department) => <SelectItem value={department.name} key={department.id}>{department.name}</SelectItem>)}</SelectContent>
                     </Select>
                     <small>Recommended for a complete profile.</small>
@@ -632,7 +632,7 @@ function AuthorEditDialog({ author, references, referenceError, referenceLoading
                   <label className="peas-author-edit-field">
                     <span className="peas-author-edit-field__label">Affiliation <small>Optional</small></span>
                     <Select value={form.affiliation || NONE} onValueChange={(value) => updateField("affiliation", value === NONE ? "" : value)} disabled={referenceLoading || Boolean(referenceError)}>
-                      <SelectTrigger aria-label="Affiliation"><SelectValue placeholder="No affiliation" /></SelectTrigger>
+                      <SelectTrigger aria-label="Affiliation">{referenceLoading ? <InlineSkeleton label="Loading affiliations…" /> : <SelectValue placeholder="No affiliation" />}</SelectTrigger>
                       <SelectContent><SelectItem value={NONE}>No affiliation</SelectItem>{references?.affiliations.map((affiliation) => <SelectItem value={affiliation.name} key={affiliation.id}>{affiliation.name}</SelectItem>)}</SelectContent>
                     </Select>
                     <small>Recommended for a complete profile.</small>

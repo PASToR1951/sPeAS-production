@@ -1,19 +1,25 @@
+import { InlineSkeleton } from "../../components/ui/skeleton";
 import { CATEGORY_ORDER, getCategoryMeta, type DocumentCategory } from "../../lib/constants/categories";
 import type { CategoryCount } from "../../lib/api/types";
 import { CategoryIcon } from "../../components/documents/CategoryIcon";
 
 interface CategoryFilterBarProps {
-  categories: CategoryCount[];
+  categories: CategoryCount[] | null | undefined;
   selectedCategory: DocumentCategory;
   onSelectCategory: (category: DocumentCategory) => void;
 }
 
 export function CategoryFilterBar({ categories, selectedCategory, onSelectCategory }: CategoryFilterBarProps) {
-  const countByCategory = new Map(categories.map((category) => [category.name, category.count]));
-  const allCount = categories.reduce((sum, category) => sum + category.count, 0);
+  const countLabel = (category: DocumentCategory) => {
+    if (!categories) return null;
+    const count = category === "All"
+      ? categories.reduce((sum, item) => sum + item.count, 0)
+      : categories.find((item) => item.name === category)?.count ?? 0;
+    return `${count} ${count === 1 ? "entry" : "entries"}`;
+  };
 
   return (
-    <div className="peas-category-filter-bar" role="group" aria-label="Document categories">
+    <div className="peas-category-filter-bar" role="group" aria-label="Document categories" aria-busy={categories === undefined}>
       <label className="peas-category-filter-select-wrap">
         <span className="sr-only">Document category</span>
         <select
@@ -24,14 +30,15 @@ export function CategoryFilterBar({ categories, selectedCategory, onSelectCatego
         >
           {CATEGORY_ORDER.map((categoryValue) => {
             const category = getCategoryMeta(categoryValue);
-            const count = categoryValue === "All" ? allCount : countByCategory.get(categoryValue) ?? 0;
-            return <option value={category.value} key={category.value}>{category.label} ({count} {count === 1 ? "entry" : "entries"})</option>;
+            const count = countLabel(categoryValue);
+            return <option value={category.value} key={category.value}>{category.label}{count ? " (" + count + ")" : ""}</option>;
           })}
         </select>
+        {categories === undefined ? <InlineSkeleton width="3.5em" /> : null}
       </label>
       {CATEGORY_ORDER.map((categoryValue) => {
         const category = getCategoryMeta(categoryValue);
-        const count = categoryValue === "All" ? allCount : countByCategory.get(categoryValue) ?? 0;
+        const count = countLabel(categoryValue);
         const active = selectedCategory === categoryValue;
 
         return (
@@ -40,7 +47,7 @@ export function CategoryFilterBar({ categories, selectedCategory, onSelectCatego
             type="button"
             key={category.value}
             aria-pressed={active}
-            aria-label={`${category.label}, ${count} ${count === 1 ? "entry" : "entries"}`}
+            aria-label={count ? category.label + ", " + count : category.label}
             onClick={() => onSelectCategory(category.value)}
           >
             <span className="peas-category-filter__icon">
@@ -48,7 +55,7 @@ export function CategoryFilterBar({ categories, selectedCategory, onSelectCatego
             </span>
             <span className="peas-category-filter__copy">
               <span>{category.label}</span>
-              <span>{count} {count === 1 ? "entry" : "entries"}</span>
+              {categories === undefined ? <InlineSkeleton width="4.5em" /> : count && <span>{count}</span>}
             </span>
           </button>
         );

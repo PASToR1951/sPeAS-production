@@ -22,7 +22,8 @@ import type { DocumentCategory } from "../../lib/constants/categories";
 import { getCategoryMeta } from "../../lib/constants/categories";
 import { formatDate, formatYearRange } from "../../lib/formatters/date";
 import { CategoryIcon } from "../../components/documents/CategoryIcon";
-import { PeasEmptyState, PeasErrorState, PeasInlineSpinner, PeasLoadingState } from "../../components/feedback/PeasStates";
+import { PeasEmptyState, PeasErrorState, PeasLoadingState } from "../../components/feedback/PeasStates";
+import { LoadingRows } from "../../components/ui/skeleton";
 import { Reveal } from "../../components/motion/Reveal";
 import { PeasIconButton } from "../../components/ui/peas-button";
 import { PeasToaster, toast } from "../../components/ui/toast";
@@ -52,7 +53,7 @@ export function ArchiveDocumentsPage() {
     search: "",
   });
   const debouncedSearch = useDebouncedValue(filter.search, 250);
-  const [categories, setCategories] = useState<CategoryCount[]>([]);
+  const [categories, setCategories] = useState<CategoryCount[] | null>();
   const [documents, setDocuments] = useState<ArchivedDocumentRecord[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -86,6 +87,7 @@ export function ArchiveDocumentsPage() {
       setTotalPages(result.totalPages);
     } catch (caughtError) {
       setDocuments([]);
+      setCategories(null);
       setTotalCount(0);
       setTotalPages(0);
       setError(getErrorMessage(caughtError));
@@ -174,7 +176,8 @@ export function ArchiveDocumentsPage() {
       <DocumentToolbar
         filter={filter}
         categories={categories}
-        totalCount={totalCount}
+        totalCount={error ? undefined : totalCount}
+        loading={loading}
         showStatusFilter={false}
         onClearFilters={() => setFilter((current) => ({ ...current, page: 1, category: "All", sort: "latest", search: "" }))}
         onSearchChange={(search) => updateFilter({ search })}
@@ -318,7 +321,7 @@ function ArchivedDocumentCard({
       {expanded ? (
         <div className="peas-child-documents">
           {loadingChildren ? (
-            <PeasInlineSpinner label="Loading archived children" />
+            <LoadingRows label="Loading archived children…" rows={2} />
           ) : childrenDocuments.length > 0 ? (
             childrenDocuments.map((child) => (
               <div className="peas-child-document" key={child.id}>

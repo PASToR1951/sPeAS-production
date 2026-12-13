@@ -1,3 +1,4 @@
+import { InlineSkeleton } from "../../components/ui/skeleton";
 import { PeasSearchInput } from "../../components/forms/PeasSearchInput";
 import { Button } from "../../components/ui/button";
 import {
@@ -14,7 +15,7 @@ import type { DocumentCategory } from "../../lib/constants/categories";
 
 interface DocumentToolbarProps {
   filter: DocumentFilterState;
-  categories: CategoryCount[];
+  categories: CategoryCount[] | null | undefined;
   totalCount?: number;
   loading?: boolean;
   onClearFilters?: () => void;
@@ -87,7 +88,7 @@ export function DocumentToolbar({
 
       <div className="peas-documents-toolbar__footer">
         <span className="peas-documents-toolbar__result-count" role="status" aria-live="polite">
-          {loading ? "Updating results…" : `${(totalCount ?? 0).toLocaleString()} ${(totalCount ?? 0) === 1 ? "catalog entry" : "catalog entries"}`}
+          {loading ? <InlineSkeleton label="Updating results…" width="9em" /> : totalCount === undefined ? null : `${totalCount.toLocaleString()} ${(totalCount ?? 0) === 1 ? "catalog entry" : "catalog entries"}`}
         </span>
         {hasActiveFilters && onClearFilters ? (
           <Button type="button" variant="ghost" size="sm" onClick={onClearFilters}>

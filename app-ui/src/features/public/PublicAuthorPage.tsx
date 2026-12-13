@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, BookOpen, CalendarDays, Layers3, UserRound, UsersRound } from "lucide-react";
 import { AuthorImage } from "../../components/authors/AuthorImage";
 import { PublicErrorPage, PublicPageShell } from "../../components/public/PublicPageShell";
+import { Skeleton } from "../../components/ui/skeleton";
 import { ApiError } from "../../lib/api/http";
 import { fetchPublicAuthorProfile, type PublicAuthorProfile } from "../../lib/api/authors";
 import { getCategoryMeta } from "../../lib/constants/categories";
@@ -43,7 +44,7 @@ export function PublicAuthorPage() {
   }, [id]);
 
   if (errorStatus) return <PublicErrorPage status={errorStatus} />;
-  return <PublicPageShell mainClassName="peas-author-page">{loading ? <AuthorProfileSkeleton /> : profile ? <AuthorProfileContent profile={profile} /> : <p>Loading author profile…</p>}</PublicPageShell>;
+  return <PublicPageShell mainClassName="peas-author-page">{loading || !profile ? <AuthorProfileSkeleton /> : <AuthorProfileContent profile={profile} />}</PublicPageShell>;
 }
 
 function AuthorProfileContent({ profile }: { profile: PublicAuthorProfile }) {
@@ -146,7 +147,14 @@ function AuthorStat({ icon, label, value }: { icon: React.ReactNode; label: stri
 }
 
 function AuthorProfileSkeleton() {
-  return <div className="peas-author-profile-skeleton" aria-busy="true" aria-label="Loading author profile"><span className="peas-author-profile-skeleton__hero" /><div className="peas-author-profile-skeleton__stats"><span /><span /><span /><span /></div><span className="peas-author-profile-skeleton__body" /><span className="peas-author-profile-skeleton__body" /></div>;
+  return <div className="peas-author-profile-skeleton" role="status">
+    <span className="sr-only">Loading author profile…</span>
+    <Skeleton className="peas-author-profile-skeleton__hero" aria-hidden="true" />
+    <div className="peas-author-profile-skeleton__stats" aria-hidden="true">
+      <Skeleton /><Skeleton /><Skeleton /><Skeleton />
+    </div>
+    <Skeleton className="peas-author-profile-skeleton__body" aria-hidden="true" />
+  </div>;
 }
 
 function ChartEmptyState({ text }: { text: string }) {

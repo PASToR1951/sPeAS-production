@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Skeleton } from "../../components/ui/skeleton";
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -55,7 +56,14 @@ export function PdfReviewThumbnails(
               />
             ),
           )
-          : <p>Loading thumbnails…</p>}
+          : !error ? (
+            <>
+              <span className="sr-only" role="status">Loading thumbnails…</span>
+              <Skeleton className="peas-pdf-thumbnails__skeleton" aria-hidden="true" />
+              <Skeleton className="peas-pdf-thumbnails__skeleton" aria-hidden="true" />
+              <Skeleton className="peas-pdf-thumbnails__skeleton" aria-hidden="true" />
+            </>
+          ) : null}
       </div>
       {pdf && pdf.numPages > 20
         ? (

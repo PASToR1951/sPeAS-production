@@ -3,6 +3,7 @@ import { LoaderCircle, Search, X } from "lucide-react";
 import { fetchSearchSuggestions, markPendingSearch, recordSearchEvent, type SearchSuggestion, type SearchSuggestionType } from "../../lib/api/search";
 import type { DocumentCategory } from "../../lib/constants/categories";
 import { PublicSearchMatch } from "./PublicSearchMatch";
+import { LoadingRows } from "../ui/skeleton";
 
 const GROUPS: Array<{ type: SearchSuggestionType; label: string }> = [
   { type: "work", label: "Works" },
@@ -157,7 +158,7 @@ export function PublicSearchCombobox({ value, category, source, onChange, onSubm
     {loading ? <LoaderCircle className="peas-public-search-combobox__status" aria-label="Loading suggestions" /> : value ? <button type="button" className="peas-public-search-combobox__clear" aria-label="Clear search" onClick={() => { onChange(""); inputRef.current?.focus(); }}><X aria-hidden="true" /></button> : null}
     <div className="peas-public-search-combobox__popup" role="listbox" id={listId} aria-label="Search suggestions" hidden={!open}>
       {error ? <p className="peas-public-search-combobox__message" role="status">{error}</p> : null}
-      {!error && loading ? <p className="peas-public-search-combobox__message" role="status">Searching…</p> : null}
+      {!error && loading ? <LoadingRows label="Searching…" rows={2} /> : null}
       {!error && !loading && !flattened.length ? <p className="peas-public-search-combobox__message" role="status">No suggestions found. Press Enter to search.</p> : null}
       {!loading && spellingSuggestion ? <p className="peas-public-search-combobox__message" role="status">Showing matches for “{spellingSuggestion}”.</p> : null}
       {!loading ? GROUPS.map((group) => suggestions[group.type].length ? (

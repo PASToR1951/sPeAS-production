@@ -5,6 +5,7 @@ import { AbstractDraftChecks } from "./AbstractDraftChecks";
 import { formatFileSize } from "../../components/forms/PeasFileDropzone";
 import { ReviewNoteFields } from "./UploadFileReview";
 import { IssueRangeEditor } from "./IssueRangeEditor";
+import { InlineSkeleton, LoadingRows } from "../../components/ui/skeleton";
 import { IssueOutputReview } from "./IssueOutputReview";
 import { PaperBoundaryReview } from "./PaperBoundaryReview";
 import { PdfReviewThumbnails } from "./PdfReviewThumbnails";
@@ -163,8 +164,8 @@ export function ImportPreparationWorkspace(
   const [outputRefreshKey, setOutputRefreshKey] = useState(0);
   const [diagnostic, setDiagnostic] = useState("");
   const [wordConversionReady, setWordConversionReady] = useState<boolean | null>(null);
-  const [authors, setAuthors] = useState<AuthorChoice[]>([]);
-  const [topics, setTopics] = useState<Array<{ id: number; name: string }>>([]);
+  const [authors, setAuthors] = useState<AuthorChoice[] | null>(null);
+  const [topics, setTopics] = useState<Array<{ id: number; name: string }> | null>(null);
   const [dirtyPapers, setDirtyPapers] = useState<Record<string, boolean>>({});
   const [collectionDirty, setCollectionDirty] = useState(false);
   const onPaperDirty = useCallback((id: string, dirty: boolean) => setDirtyPapers(current => current[id] === dirty ? current : { ...current, [id]: dirty }), []);
@@ -175,16 +176,19 @@ export function ImportPreparationWorkspace(
   const unsavedChanges = !!unsavedPaperChanges || collectionDirty;
   const [arrangement, setArrangement] = useState<"complete_issue" | "separate_papers">("complete_issue");
   const completeSource = mode === "compiled" && (batch?.collection?.sourceArrangement ?? (batch?.items.length ? "separate_papers" : arrangement)) === "complete_issue";
+  const [savedBatchId] = useState(() => initialBatchId === undefined ? new URLSearchParams(location.search).get("import_batch") : initialBatchId);
+  const [restoringBatch, setRestoringBatch] = useState(Boolean(savedBatchId));
   useEffect(() => {
-    const id = initialBatchId === undefined ? new URLSearchParams(location.search).get("import_batch") : initialBatchId;
-    if (id) void fetchImport(id).then((current) => { setBatch(current); setMode(current.mode); }).catch((cause) => setError(getErrorMessage(cause)));
-  }, []);
+    if (!savedBatchId) return;
+    void fetchImport(savedBatchId)
+      .then((current) => { setBatch(current); setMode(current.mode); })
+      .catch((cause) => setError(getErrorMessage(cause)))
+      .finally(() => setRestoringBatch(false));
+  }, [savedBatchId]);
   useEffect(() => {
     if (batch) onBatchIdChange?.(batch.id);
   }, [batch?.id]);
-  const [recent, setRecent] = useState<
-      ImportBatchSummary[]
-    >([]),
+  const [recent, setRecent] = useState<ImportBatchSummary[] | null>(null),
     [archive, setArchive] = useState(""),
     [publishConfirmed, setPublishConfirmed] = useState(false),
     [newKey, setNewKey] = useState("");
@@ -217,11 +221,11 @@ export function ImportPreparationWorkspace(
     return null;
   };
   useEffect(() => {
-    if (!staff) void fetchAuthors().then(setAuthors).catch(() => undefined);
+    if (!staff) void fetchAuthors().then(setAuthors).catch(() => setAuthors([]));
     const approvedTopics = staff
       ? apiFetch<Array<{ id: number; name: string }>>("/api/staff/topics")
       : fetchAdminTopics();
-    void approvedTopics.then(setTopics).catch(() => undefined);
+    void approvedTopics.then(setTopics).catch(() => setTopics([]));
     void apiFetch<{ workerAvailable: boolean; wordConversionReady: boolean; message: string }>(
       `${importBase}/diagnostics`,
     ).then((d) => {
@@ -232,9 +236,10 @@ export function ImportPreparationWorkspace(
           : "The preparation worker is offline. Staging and metadata review remain available.",
       );
     }).catch(() => setWordConversionReady(false));
-    void apiFetch<typeof recent>(importBase).then(setRecent).catch((e) =>
-      setError(getErrorMessage(e))
-    );
+    void apiFetch<ImportBatchSummary[]>(importBase).then(setRecent).catch((e) => {
+      setRecent([]);
+      setError(getErrorMessage(e));
+    });
   }, [staff]);
   useEffect(() => {
     if (!batch?.items.some((i) => i.state === "preparing")) return;
@@ -501,12 +506,13 @@ export function ImportPreparationWorkspace(
     });
     setArchive(`${base(batch!.id)}/exports/${result.id}`);
   };
+  if (restoringBatch) return <LoadingRows label="Restoring preparation workspace…" />;
   const sourceFormatHelp = (
     <p>
       {wordConversionReady === true
         ? "PDF, DOC and DOCX are available for paper files. Review the layout after Word conversion."
         : wordConversionReady === null
-          ? "PDF is available. Checking Word conversion…"
+          ? <>PDF is available. <InlineSkeleton label="Checking Word conversion…" width="9em" /></>
           : "PDF is available. Word conversion is unavailable. Export your Word files as PDFs before selecting them."}
       {" "}An optional XLSX catalog can guide grouping (10 MB limit). Up to 500 files and 1 GB per workspace,
       100 MB per source PDF or Word file, and 20 files or 100 MB combined per paper group.
@@ -591,7 +597,7 @@ export function ImportPreparationWorkspace(
                   setSources([]);
                   setSelectedId("");
                   setArchive("");
-                  void apiFetch<typeof recent>(importBase).then(setRecent);
+                  void apiFetch<ImportBatchSummary[]>(importBase).then(setRecent);
                 }}
               >
                 Start another workspace
@@ -614,7 +620,7 @@ export function ImportPreparationWorkspace(
           <SourceSection className="peas-preparation-surface">
             {stageInDisclosure ? <summary>Manage staged files</summary> : <h3>{completeSource ? adminUpload ? "Select the issue PDF" : "1. Select the issue PDF" : "Select source files"}</h3>}
             {completeSource ? <p>Choose the complete issue PDF and any separate cover or foreword PDFs.</p> : mode !== "single" ? <p>Group a manuscript and its appendices together. Use a separate group for each paper.</p> : <p>Choose the manuscript and its supporting files.</p>}
-            {completeSource ? <p id={sourceFormatsId}>Up to 100 MB per PDF.</p> : adminUpload ? <p id={sourceFormatsId}>{wordConversionReady ? "PDF or Word. Optional XLSX catalog." : wordConversionReady === null ? "PDF. Checking Word support…" : "PDF only. Export Word files to PDF first."}</p> : <div id={sourceFormatsId}>{sourceFormatHelp}</div>}
+            {completeSource ? <p id={sourceFormatsId}>Up to 100 MB per PDF.</p> : adminUpload ? <p id={sourceFormatsId}>{wordConversionReady ? "PDF or Word. Optional XLSX catalog." : wordConversionReady === null ? <>PDF. <InlineSkeleton label="Checking Word support…" width="8em" /></> : "PDF only. Export Word files to PDF first."}</p> : <div id={sourceFormatsId}>{sourceFormatHelp}</div>}
             <div className="peas-preparation-grid">
               {!completeSource ? folderPicker : null}
               <Field label={completeSource ? "Issue, cover or foreword files" : "Choose multiple files"}>
@@ -735,7 +741,8 @@ export function ImportPreparationWorkspace(
         <Button type="button" variant="outline" disabled={busy || sources.length > 0} onClick={() => setMode(mode === "single" ? "compiled" : "single")}>{mode === "single" ? "Upload a journal issue" : "Upload a paper"}</Button>
         {sources.length ? <p>Stage the current files before switching tasks.</p> : null}
       </details> : null}
-      {!batch && (recent.length || recoverable) ? <details className="peas-preparation-surface" open={showSavedWorkspaces || undefined}>
+      {!batch && recent === null ? <LoadingRows label="Loading saved workspaces…" rows={1} /> : null}
+      {!batch && (recent?.length || recoverable) ? <details className="peas-preparation-surface" open={showSavedWorkspaces || undefined}>
         <summary>Saved preparation workspaces</summary>
         {recoverable ? <Button disabled={busy || sources.length > 0} variant="outline" onClick={() => void action(async () => {
           await refresh(recoverable.batchId);
@@ -743,7 +750,7 @@ export function ImportPreparationWorkspace(
           setRecoverable(null);
           setMessage("Workspace recovered. Staged files are ready to use.");
         })}>Resume last preparation workspace</Button> : null}
-        {recent.length ? <Field label="Resume a workspace">
+        {recent?.length ? <Field label="Resume a workspace">
           <select defaultValue="" disabled={busy || sources.length > 0} onChange={(event) => {
             const id = event.currentTarget.value;
             void action(async () => { await refresh(id); });
@@ -806,7 +813,7 @@ export function ImportPreparationWorkspace(
                   authors={authors}
                   limitedAuthorSearch={staff}
                   topics={topics}
-                  onTopicLabels={(labels) => setTopics(current => [...current.filter(topic => !labels.some(label => label.id === topic.id)), ...labels])}
+                  onTopicLabels={(labels) => setTopics(current => [...(current ?? []).filter(topic => !labels.some(label => label.id === topic.id)), ...labels])}
                   busy={busy}
                   adminUpload={adminUpload}
                   run={action}
@@ -949,9 +956,9 @@ function PaperPreparation({
   onChanged: () => Promise<void>;
   onExport: () => Promise<void>;
   onDirtyChange: (id: string, dirty: boolean) => void;
-  authors: AuthorChoice[];
+  authors: AuthorChoice[] | null;
   limitedAuthorSearch: boolean;
-  topics: Array<{ id: number; name: string }>;
+  topics: Array<{ id: number; name: string }> | null;
   onTopicLabels: (labels: Array<{ id: number; name: string }>) => void;
 }) {
   const [metadata, setMetadata] = useState(() =>
@@ -962,6 +969,7 @@ function PaperPreparation({
     ),
     [authorSearch, setAuthorSearch] = useState("");
   const [limitedAuthors, setLimitedAuthors] = useState<AuthorChoice[]>([]);
+  const [searchingAuthors, setSearchingAuthors] = useState(limitedAuthorSearch);
   const [authorLookupError, setAuthorLookupError] = useState("");
   const [dateOverride, setDateOverride] = useState(() => recoveredPaperDraft(item)?.publicationDateOverride);
   const partsChanged = importValueKey(parts) !== importValueKey(item.recipe.parts);
@@ -970,6 +978,7 @@ function PaperPreparation({
   const selectedAuthorIds = metadata.authorIds.join(",");
   useEffect(() => {
     if (!limitedAuthorSearch) return;
+    setSearchingAuthors(true);
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q: authorSearch, ids: selectedAuthorIds });
@@ -977,12 +986,14 @@ function PaperPreparation({
       void apiFetch<AuthorChoice[]>(`/api/staff/author-picker?${params}`, {
         signal: controller.signal, cache: "no-store",
       }).then(matches => { setLimitedAuthors(matches); setAuthorLookupError(""); })
-        .catch(() => { if (!controller.signal.aborted) setAuthorLookupError("Author search is unavailable. Try again."); });
+        .catch(() => { if (!controller.signal.aborted) setAuthorLookupError("Author search is unavailable. Try again."); })
+        .finally(() => { if (!controller.signal.aborted) setSearchingAuthors(false); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [limitedAuthorSearch, authorSearch, selectedAuthorIds, suggestedNames]);
-  const authorChoices = limitedAuthorSearch ? limitedAuthors : authors;
-  const topicNames = metadata.topicIds.map(id => topics.find(topic => topic.id === id)?.name || "Loading topic…");
+  const authorChoices = limitedAuthorSearch ? limitedAuthors : authors ?? [];
+  const authorLoading = limitedAuthorSearch ? searchingAuthors : authors === null;
+  const topicNames = metadata.topicIds.map(id => topics?.find(topic => topic.id === id)?.name || "Topic unavailable");
   const [preview, setPreview] = useState<
       { url: string; title: string; asset?: ImportAsset } | null
     >(null),
@@ -1175,7 +1186,7 @@ function PaperPreparation({
           <ol>
             {metadata.authorIds.map((id, index) => (
               <li key={id}>
-                {authorChoices.find((a) => String(a.id) === id)?.fullName || "Loading author…"}{" "}
+                {authorChoices.find((a) => String(a.id) === id)?.fullName || (authorLoading ? <InlineSkeleton label="Loading author…" width="10em" /> : "Author unavailable")}{" "}
                 <button
                   type="button"
                   disabled={index === 0}
@@ -1207,7 +1218,7 @@ function PaperPreparation({
             />
           </Field>
           {authorLookupError ? <p role="alert">{authorLookupError}</p> : null}
-          {authorSearch
+          {authorSearch && authorLoading ? <LoadingRows label="Searching authors…" rows={1} /> : authorSearch
             ? (
               <ul className="peas-preparation-matches">
                 {authorChoices.filter((a) =>
@@ -1238,7 +1249,7 @@ function PaperPreparation({
             selecting them here.
           </p>
         </fieldset>
-        <DocumentClassificationEditor
+        {topics === null && metadata.topicIds.length ? <LoadingRows label="Loading topics…" rows={2} /> : <DocumentClassificationEditor
           allowCreateTopic={!limitedAuthorSearch}
           value={{
             topicIds: metadata.topicIds,
@@ -1251,7 +1262,7 @@ function PaperPreparation({
           }}
           disabled={readonly || busy}
           idPrefix={`import-${item.id}`}
-        />
+        />}
         <details>
           <summary>Source metadata and conflicts</summary>
           <p>

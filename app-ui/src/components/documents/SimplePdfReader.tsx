@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, MoreHorizontal, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { Skeleton } from "../ui/skeleton";
 import { getDocument, TextLayer, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
 
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -8,6 +9,13 @@ import "pdfjs-dist/web/pdf_viewer.css";
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export type PdfReaderError = "not-found" | "invalid" | "auth-expired" | "unknown";
+
+export function PdfPageLoading() {
+  return <>
+    <span className="sr-only" role="status">Loading PDF…</span>
+    <Skeleton className="peas-simple-pdf-reader__skeleton" aria-hidden="true" />
+  </>;
+}
 
 export function SimplePdfReader({ url, title, initialPage = 1, page: controlledPage, onPageChange, onLoaded, onError, preferenceKey }: { url: string; title: string; initialPage?: number; page?: number; onPageChange?: (page: number) => void; onLoaded: () => void; onError: (kind: PdfReaderError) => void; preferenceKey?: string }) {
   const readerRef = useRef<HTMLDivElement>(null);
@@ -164,8 +172,9 @@ export function SimplePdfReader({ url, title, initialPage = 1, page: controlledP
       <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label="More PDF options"><MoreHorizontal aria-hidden="true" /></button></DropdownMenuTrigger><DropdownMenuContent align="end" container={fullscreen ? readerRef.current : undefined}><DropdownMenuItem onSelect={() => fit("page")}>Fit page</DropdownMenuItem><DropdownMenuItem onSelect={() => fit("width")}>Fit width</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
       </div>
     </div>
-    {!pdf ? <p role="status">Loading PDF…</p> : null}
     {!hasText && pdf ? <p className="peas-reader-scan-note">This page is scanned. Selectable text is unavailable.</p> : null}
-    <div ref={stageRef} className="peas-simple-pdf-reader__stage" role="region" aria-label={`PDF page ${page}`} tabIndex={0}><div className="peas-pdf-page" style={{ position: "relative" }}><canvas ref={canvasRef} aria-hidden="true" /><div className="textLayer" ref={textRef} role="group" aria-label={`Text on page ${page}`} /></div></div>
+    <div ref={stageRef} className="peas-simple-pdf-reader__stage" role="region" aria-label={`PDF page ${page}`} tabIndex={0}>
+      {pdf ? <div className="peas-pdf-page" style={{ position: "relative" }}><canvas ref={canvasRef} aria-hidden="true" /><div className="textLayer" ref={textRef} role="group" aria-label={`Text on page ${page}`} /></div> : <PdfPageLoading />}
+    </div>
   </div>;
 }

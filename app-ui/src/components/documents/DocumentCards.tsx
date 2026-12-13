@@ -6,7 +6,7 @@ import type { DocumentRecord } from "../../lib/api/types";
 import { Button } from "../ui/button";
 import { PeasActionMenu } from "../navigation/PeasActionMenu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
-import { PeasInlineSpinner } from "../feedback/PeasStates";
+import { LoadingRows } from "../ui/skeleton";
 import { CategoryIcon } from "./CategoryIcon";
 
 interface DocumentCardProps {
@@ -130,7 +130,7 @@ export function PeasCompiledDocumentCard({
       {expanded ? (
         <div className="peas-child-documents" id={`compiled-children-${document.id}`}>
           {loadingChildren ? (
-            <PeasInlineSpinner label="Loading contained documents" />
+            <LoadingRows label="Loading contained documents…" rows={2} />
           ) : childrenDocuments.length > 0 ? (
             childrenDocuments.map((child) => {
               const childCategory = getCategoryMeta(child.category);

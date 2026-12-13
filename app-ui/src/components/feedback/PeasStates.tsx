@@ -1,4 +1,4 @@
-import { AlertCircle, FileSearch, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, FileSearch, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -66,14 +66,5 @@ export function PeasErrorState({ title = "Unable to load documents", message, on
         ) : null}
       </div>
     </div>
-  );
-}
-
-export function PeasInlineSpinner({ label = "Loading" }: { label?: string }) {
-  return (
-    <span className="peas-inline-spinner">
-      <Loader2 aria-hidden="true" />
-      <span>{label}</span>
-    </span>
   );
 }

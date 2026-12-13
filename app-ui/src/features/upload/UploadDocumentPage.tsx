@@ -8,6 +8,7 @@ import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Plus, Refr
 import { getDocument as getPdfDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { ApiError, apiFetch, getErrorMessage } from "../../lib/api/http";
+import { InlineSkeleton, LoadingRows } from "../../components/ui/skeleton";
 import { ImportPreparationWorkspace } from "./ImportPreparationWorkspace";
 import { IssueOutputReview } from "./IssueOutputReview";
 import { useDocumentPreparationFeatures } from "../../lib/useDocumentPreparationFeatures";
@@ -1007,7 +1008,7 @@ export function UploadDocumentPage() {
         </div>
       )) : null}
 
-      {checkingWorkspace ? <p role="status">Checking preparation availability…</p> : null}
+      {checkingWorkspace ? <LoadingRows label="Checking preparation availability…" /> : null}
       {!activeWorkspace && !checkingWorkspace ? <>
         {workspaceUnavailable ? <p role="status">Preparation workspaces are unavailable. You can upload a paper here or use guided journal issue upload for a separate cover and separate study files.</p> : null}
         {savedReview ? <section className="peas-upload-draft-status" role="status"><p><strong>{savedReview.title}</strong> is saved privately. <a href={`/admin/Components/documents_list.html?status=pending_review&search=${encodeURIComponent(savedReview.title)}`}>Resume review in Documents</a></p></section> : null}
@@ -1112,11 +1113,11 @@ function GuidedDocumentPicker({ nonPdfConversion, ...props }: ComponentProps<typ
   const formats = nonPdfConversion === true
     ? "PDF, Word, OpenDocument, RTF, TXT, Excel, CSV, or PowerPoint. Non-PDF files convert to PDF."
     : nonPdfConversion === null
-      ? "PDF. Checking availability of other formats…"
+      ? <>PDF. <InlineSkeleton width="10em" label="Checking availability of other formats…" /></>
       : `PDF. ${GUIDED_PDF_WORKAROUND}`;
   return <PeasFileDropzone {...props}
     accept={nonPdfConversion ? DOCUMENT_ACCEPT : ".pdf,application/pdf"}
-    description={`${formats} Up to ${DOCUMENT_MAX_FILES} files and 100 MB total.`}
+    description={<>{formats} Up to {DOCUMENT_MAX_FILES} files and 100 MB total.</>}
     selectionError={(file) => documentExtension(file.name) === "pdf" ? undefined : !isSupportedDocument(file.name) ? "Choose a supported document format." : nonPdfConversion ? undefined : nonPdfConversion === null ? "Wait for the format check or attach a PDF." : GUIDED_PDF_WORKAROUND}
   />;
 }
@@ -1650,7 +1651,7 @@ function ClassificationControls({
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); if (!lookupReady) return; const first = topicMatches[0]; if (first) addTopic(first.id, first.name); else void createCurrentTopic(); } }}
         />
         {topicQuery.trim().length >= 2 ? <div className="peas-document-tag-editor__suggestions" role="listbox" aria-label="Topic suggestions">
-          {!lookupReady ? <span>{topicBusy ? "Searching topics…" : "Search unavailable. Try again."}</span> : topicMatches.map((topic) => <button type="button" role="option" key={topic.id} onMouseDown={(event) => { event.preventDefault(); addTopic(topic.id, topic.name); }}>{topic.name}</button>)}
+          {topicBusy ? <LoadingRows label="Searching topics…" rows={1} /> : !lookupReady ? <span role="status">Search unavailable. Try again.</span> : topicMatches.map((topic) => <button type="button" role="option" key={topic.id} onMouseDown={(event) => { event.preventDefault(); addTopic(topic.id, topic.name); }}>{topic.name}</button>)}
           {lookupReady && !topicMatches.length ? <button type="button" onMouseDown={(event) => { event.preventDefault(); void createCurrentTopic(); }}>Add “{topicQuery.trim()}”</button> : null}
         </div> : null}
       </div>

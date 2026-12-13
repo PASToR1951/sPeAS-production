@@ -22,6 +22,7 @@ import {
   migrateExperienceConfigToV6,
 } from "../../../Deno/shared/experienceConfig";
 import { ADMIN_COMPACT_VIEWPORT } from "../../../shared/adminViewport";
+import { LoadingRows, Skeleton } from "../../../app-ui/src/components/ui/skeleton";
 import { PhotoPositionFields } from "../../../shared/PhotoPositionFields";
 import { photoObjectPosition, type PhotoPosition } from "../../../shared/photoPosition";
 import { experiencePuckConfig } from "../shared/puckConfig";
@@ -1505,7 +1506,7 @@ export default function App() {
           </section>
         </main>
       ) : <main className={`xp-workspace-main${editing ? " xp-visual-workspace" : screen === "pages" && loadState === "ready" ? " xp-page-picker" : ""}`}>
-        {loadState === "loading" && <p role="status">Loading website pages…</p>}
+        {loadState === "loading" && <div className="xp-workspace-surface"><LoadingRows label="Loading website pages…" /></div>}
         {loadState === "error" && (
           <div className="xp-workspace-notice">
             <h1>Couldn't load the website draft</h1>
@@ -1588,7 +1589,10 @@ export default function App() {
                   </div>
                   <button className="xp-inspector-jump" type="button" aria-label="Section settings" title="Section settings" onClick={() => setFocusRequest({ id: "section-settings" })}><PanelRight size={19} aria-hidden="true" /></button>
                 </div>
-                {!canvasReady && <p role="status" className="xp-canvas-help">Loading the page canvas…</p>}
+                {!canvasReady && <div className="xp-canvas-help" role="status">
+                  <span className="sr-only">Loading the page canvas…</span>
+                  <Skeleton aria-hidden="true" />
+                </div>}
                 <div className={`xp-preview-frame ${device}`} inert={working}>
                   <iframe key={activePage} ref={canvasRef} title={`Live editor for ${pageName}`} src={`${pages[activePage].url}?experienceCanvas=1`} />
                 </div>
@@ -1673,7 +1677,7 @@ export default function App() {
 
           {screen === "tools" && <div className="xp-workspace-surface">
             <h2>Version history</h2>
-            {historyStatus === "loading" && <p role="status">Loading versions…</p>}
+            {historyStatus === "loading" && <LoadingRows label="Loading versions…" />}
             {historyStatus === "error" && <button className="xp-studio-button" type="button" onClick={loadVersions}>Retry loading versions</button>}
             {historyStatus === "ready" && !versions.length && <p>No versions available.</p>}
             <ul className="xp-version-list">

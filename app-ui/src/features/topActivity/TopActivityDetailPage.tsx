@@ -4,6 +4,7 @@ import { AdminPageHeader } from "../../components/layout/AdminPageHeader";
 import { PeasEmptyState, PeasErrorState } from "../../components/feedback/PeasStates";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
+import { ReportLoadingPanel } from "../../components/data-display/ReportLoadingPanel";
 import { PeasChart } from "../../components/data-display/PeasChart";
 import { exportTopActivityReport, fetchTopActivityReport, type TopActivityKind, type TopActivityQuery, type TopActivityReport, type TopActivityRow, type TopActivitySort } from "../../lib/api/topActivity";
 import type { ReportRange } from "../../lib/api/reports";
@@ -141,14 +142,16 @@ export function TopActivityDetailPage({ kind }: { kind: TopActivityKind }) {
       {error && !report ? <PeasErrorState title="Unable to load top activity" message={error} onRetry={() => void load()} /> : null}
       {error && report ? <p className="peas-dashboard-stale-warning" role="status">The previous snapshot is shown. {error}</p> : null}
       {coverageWarning ? <aside className="peas-report-coverage-warning" role="status"><strong>Historical coverage note</strong><span>{coverageWarning}</span></aside> : null}
-      {report ? <>
+      {report || loading ? (
         <section className="peas-top-activity-summary" aria-label="Top activity summary">
-          <SummaryMetric label={kind === "authors" ? "Profile views" : kind === "topics" ? "Topic work views" : "Work views"} value={report.summary.totalViews} />
-          <SummaryMetric label={kind === "authors" ? "Authored work views" : kind === "topics" ? "View attributions" : "Downloads"} value={kind === "authors" ? report.summary.totalWorkViews : kind === "topics" ? report.summary.topicAttributions : report.summary.totalDownloads} />
-          <SummaryMetric label={kind === "authors" ? "Authors with views" : kind === "topics" ? "Active topics" : "Works with views"} value={report.summary.activeItems} />
-          <SummaryMetric label="Guest views" value={report.summary.guestViews} />
-          <SummaryMetric label="Registered views" value={report.summary.registeredViews} />
+          <SummaryMetric label={kind === "authors" ? "Profile views" : kind === "topics" ? "Topic work views" : "Work views"} value={report?.summary.totalViews} />
+          <SummaryMetric label={kind === "authors" ? "Authored work views" : kind === "topics" ? "View attributions" : "Downloads"} value={kind === "authors" ? report?.summary.totalWorkViews : kind === "topics" ? report?.summary.topicAttributions : report?.summary.totalDownloads} />
+          <SummaryMetric label={kind === "authors" ? "Authors with views" : kind === "topics" ? "Active topics" : "Works with views"} value={report?.summary.activeItems} />
+          <SummaryMetric label="Guest views" value={report?.summary.guestViews} />
+          <SummaryMetric label="Registered views" value={report?.summary.registeredViews} />
         </section>
+      ) : null}
+      {report ? <>
         <section className="peas-top-activity-page__grid">
           <article className="peas-report-panel"><header><div><span>{RANGE_LABELS[query.range]}</span><h2>Activity trend</h2></div></header><PeasChart type="bar" labels={report.series.map((point) => shortDate(point.bucket))} ariaLabel={config.title + " activity trend"} datasets={[{ label: kind === "authors" ? "Profile views" : "Views", data: report.series.map((point) => point.views), backgroundColor: "#006f54" }, ...(kind === "works" ? [{ label: "Downloads", data: report.series.map((point) => point.downloads), backgroundColor: "#9fd8c8" }] : [])]} tableHeaders={["Period", "Views", ...(kind === "works" ? ["Downloads"] : [])]} tableRows={report.series.map((point) => [point.bucket, point.views, ...(kind === "works" ? [point.downloads] : [])])} emptyTitle="No activity in this period" emptyDescription="The trend will appear after activity is recorded." /></article>
           <SelectedPanel kind={kind} selected={report.selected} summary={report.summary} />
@@ -161,7 +164,11 @@ export function TopActivityDetailPage({ kind }: { kind: TopActivityKind }) {
           onSelect={(selected) => updateQuery({ selected })}
         />
         <Pagination report={report} onPageChange={(page) => updateQuery({ page })} />
-      </> : loading ? <section className="peas-top-activity-summary"><SummaryMetric label="Activity" /><SummaryMetric label="Items" /><SummaryMetric label="Views" /></section> : null}
+      </> : loading ? <>
+        <span role="status" className="sr-only">Loading {config.title}…</span>
+        <div className="peas-top-activity-page__grid"><ReportLoadingPanel chart /><ReportLoadingPanel /></div>
+        <ReportLoadingPanel />
+      </> : null}
     </main>
   );
 }

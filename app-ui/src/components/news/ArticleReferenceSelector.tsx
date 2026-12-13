@@ -3,7 +3,6 @@ import {
   BookOpen,
   Check,
   Hash,
-  LoaderCircle,
   Search,
   UserRound,
   X,
@@ -16,6 +15,7 @@ import {
 } from "../../lib/api/news";
 import { AuthorImage } from "../authors/AuthorImage";
 import { Input } from "../ui/input";
+import { LoadingRows } from "../ui/skeleton";
 
 type ReferenceKind = "authors" | "works";
 
@@ -125,9 +125,7 @@ export function ArticleReferenceSelector({
 
       <div className="peas-reference-picker__results" aria-live="polite">
         {loading ? (
-          <div className="peas-reference-picker__message">
-            <LoaderCircle className="is-spinning" aria-hidden="true" /> Searching records…
-          </div>
+          <LoadingRows label="Searching records…" rows={2} />
         ) : error ? (
           <div className="peas-reference-picker__message is-error">{error}</div>
         ) : kind === "authors" ? (

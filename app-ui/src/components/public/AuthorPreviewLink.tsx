@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, BookOpen, Bookmark, Eye } from "lucide-react";
 import { AuthorImage } from "../authors/AuthorImage";
+import { LoadingRows } from "../ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { fetchAuthorPreview, type AuthorPreview } from "../../lib/api/authors";
 
@@ -74,7 +75,7 @@ function AuthorPreviewContent({ fallback, profileHref, preview, loading, error }
       <AuthorImage className="is-large" src={image} name={name} alt="" />
       <div><strong>{name}</strong><small>{[department, affiliation].filter(Boolean).join(" · ") || "Research author"}</small></div>
     </div>
-    {loading && !preview ? <p className="peas-author-preview-card__loading">Loading author details…</p> : null}
+    {loading && !preview ? <LoadingRows label="Loading author details…" rows={1} /> : null}
     {error && !preview ? <p className="peas-author-preview-card__loading">Author details are temporarily unavailable.</p> : null}
     {biography ? <p className="peas-author-preview-card__bio">{biography}</p> : null}
     {preview ? <>

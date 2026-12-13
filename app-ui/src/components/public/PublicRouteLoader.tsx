@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { LoadingRows, Skeleton } from "../ui/skeleton";
 
 export function PublicRouteLoadingScreen() {
   return (
-    <div className="peas-public-route-loader peas-public-route-loader--initial" role="status" aria-live="polite" aria-label="Loading page">
-      <RouteLoaderContent />
-    </div>
+    <main className="peas-public-route-skeleton">
+      <Skeleton className="peas-public-route-skeleton__heading" aria-hidden="true" />
+      <LoadingRows label="Loading page…" />
+    </main>
   );
 }
 
@@ -28,18 +30,8 @@ export function PublicRouteLoader() {
   if (!visible) return null;
   return (
     <div className="peas-public-route-loader" role="status" aria-live="polite" aria-label="Opening page">
-      <RouteLoaderContent />
+      <img className="peas-public-route-loader__logo" src="/Components/images/spud_logo_s.png" alt="" />
     </div>
-  );
-}
-
-function RouteLoaderContent() {
-  return (
-    <img
-      className="peas-public-route-loader__logo"
-      src="/Components/images/spud_logo_s.png"
-      alt="St. Paul University Dumaguete"
-    />
   );
 }
 

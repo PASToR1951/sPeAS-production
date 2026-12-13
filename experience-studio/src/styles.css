@@ -1,5 +1,6 @@
 @import "@fontsource-variable/inter";
 @import "../../app-ui/src/styles/theme.css";
+@import "../../app-ui/src/styles/skeleton.css";
 
 :root {
   --xp-primary: #006A4E;
@@ -1390,6 +1391,7 @@ body:has(.xp-studio-shell) { margin: 0; }
 .xp-canvas-heading > span,
 .xp-canvas-help { font-size: .8rem; color: #d2e6da; }
 .xp-canvas-help { margin: .55rem .25rem .05rem; }
+.xp-canvas-help > .peas-ui-skeleton { height: .8rem; width: min(45%, 12rem); }
 .xp-device-switch,
 .xp-inspector-switch { display: flex; align-items: center; gap: .15rem; padding: .18rem; border-radius: 9px; }
 .xp-device-switch { background: #00000030; }

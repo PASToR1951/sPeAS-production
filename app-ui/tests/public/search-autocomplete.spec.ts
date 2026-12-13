@@ -161,6 +161,28 @@ test("public search autocomplete supports keyboard submission and suggestion sel
   await expect(page).toHaveURL(/\/pages\/guest-single\.html\?id=1/);
 });
 
+test("suggestions keep the spinner alongside loading placeholders", async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/**", (route) => route.fulfill({ json: {} }));
+  await page.route("**/api/categories*", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/search/suggestions?*", async (route) => {
+    await ready;
+    await route.fulfill({ json: { total: 0, suggestions: {} } });
+  });
+  await page.goto("/pages/searchResultsPage.html");
+  const search = page.locator("main .peas-public-search-combobox");
+  await search.getByRole("searchbox").fill("health");
+  try {
+    await expect(search.locator(".peas-public-search-combobox__status")).toBeVisible();
+    await expect(search.locator(".peas-ui-skeleton").first()).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(search.getByText("No suggestions found. Press Enter to search.")).toBeVisible();
+  await expect(search.locator(".peas-ui-skeleton, .peas-public-search-combobox__status")).toHaveCount(0);
+});
+
 test("autocomplete stays closed before two characters and can be dismissed", async ({ page }) => {
   await page.route("**/api/categories*", (route) => route.fulfill({ json: [] }));
   await page.route("**/api/research-agendas*", (route) => route.fulfill({ json: [] }));
@@ -253,6 +275,7 @@ test("spelling recovery keeps archive filters and displays only confirmed collec
   await expect(collections.getByRole("button", { name: "Filter by Thesis", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(collections.getByRole("button", { name: /records in the full archive/ })).toHaveCount(0);
 
+  await expect(collections.locator(".peas-ui-skeleton").first()).toBeVisible();
   const correction = page.getByRole("button", { name: "Did you mean “nursing”?" });
   await correction.press("Enter");
   const title = page.getByRole("heading", { name: "Results for “nursing”" });

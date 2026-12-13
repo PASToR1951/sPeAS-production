@@ -1,0 +1,27 @@
+.sr-only { border: 0; clip: rect(0, 0, 0, 0); clip-path: inset(50%); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; white-space: nowrap; width: 1px; }
+
+.peas-ui-skeleton {
+  animation: peas-skeleton-pulse 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, #f1f5f9 0%, #e2e8f0 48%, #f1f5f9 100%);
+  background-size: 200% 100%;
+  border-radius: var(--radius);
+}
+
+.peas-inline-skeleton { display: inline-block; height: .85em; max-width: 100%; vertical-align: middle; }
+
+.peas-loading-chips { display: flex; flex-wrap: wrap; gap: 9px; width: 100%; }
+.peas-loading-chips > .peas-ui-skeleton { border-radius: 999px; height: 36px; max-width: 100%; }
+
+.peas-loading-rows { display: grid; gap: 8px; }
+.peas-loading-rows__row { display: grid; gap: 7px; padding: 12px 14px; background: var(--surface-muted); border-radius: var(--radius); }
+.peas-loading-rows__row > .peas-ui-skeleton { height: 13px; width: min(75%, 36rem); }
+.peas-loading-rows__row > .peas-ui-skeleton:last-child { height: 10px; width: min(45%, 17rem); }
+
+@keyframes peas-skeleton-pulse {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peas-ui-skeleton { animation: none; }
+}

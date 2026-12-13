@@ -2,6 +2,7 @@ import { cleanAbstractSpacing } from "../../../../shared/abstractDraftFormatting
 import { AbstractDraftChecks } from "../upload/AbstractDraftChecks";
 import { PublishedAbstractEditor } from "./PublishedAbstractEditor";
 import { AbstractSourceReview } from "../upload/AbstractSourceReview";
+import { InlineSkeleton, LoadingRows } from "../../components/ui/skeleton";
 import { RecordUploadReviewLink } from "../upload/UploadFileReview";
 import { useAdminIdentity } from "../../components/layout/AdminLayout";
 import { formatPublicationDate } from "../../lib/formatters/date";
@@ -25,7 +26,8 @@ import type { DocumentAuthorSelection } from "../../lib/authorSelection";
 import type { DocumentCategory } from "../../lib/constants/categories";
 import { CATEGORY_ORDER, getCategoryMeta } from "../../lib/constants/categories";
 import { PeasDocumentCard, PeasCompiledDocumentCard } from "../../components/documents/DocumentCards";
-import { PeasEmptyState, PeasErrorState, PeasInlineSpinner, PeasLoadingState } from "../../components/feedback/PeasStates";
+import { PeasEmptyState, PeasErrorState, PeasLoadingState } from "../../components/feedback/PeasStates";
+import { PdfPageLoading } from "../../components/documents/SimplePdfReader";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
 import { Reveal } from "../../components/motion/Reveal";
 import { Button } from "../../components/ui/button";
@@ -73,7 +75,7 @@ export function DocumentsAdminPage() {
   const { userId } = useAdminIdentity();
   const [filter, setFilter] = useState<DocumentFilterState>(readDocumentFilter);
   const debouncedSearch = useDebouncedValue(filter.search, 250);
-  const [categories, setCategories] = useState<CategoryCount[]>([]);
+  const [categories, setCategories] = useState<CategoryCount[] | null>();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -104,13 +106,13 @@ export function DocumentsAdminPage() {
     [debouncedSearch, filter],
   );
 
-  const loadCategories = useCallback(async () => {
-    try {
-      setCategories(await fetchCategories(filter.status));
-    } catch {
-      setCategories([]);
-    }
-  }, [filter.status]);
+  useEffect(() => {
+    let current = true;
+    void fetchCategories(filter.status)
+      .then((items) => { if (current) setCategories(items); })
+      .catch(() => { if (current) setCategories(null); });
+    return () => { current = false; };
+  }, [filter.status, reloadKey]);
 
   const loadDocuments = useCallback(async () => {
     const requestId = requestIdRef.current + 1;
@@ -134,10 +136,6 @@ export function DocumentsAdminPage() {
       if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [queryFilter]);
-
-  useEffect(() => {
-    void loadCategories();
-  }, [loadCategories, reloadKey]);
 
   useEffect(() => {
     void loadDocuments();
@@ -308,7 +306,7 @@ export function DocumentsAdminPage() {
       <DocumentToolbar
         filter={filter}
         categories={categories}
-        totalCount={totalCount}
+        totalCount={error ? undefined : totalCount}
         loading={loading}
         onClearFilters={clearFilters}
         onSearchChange={handleSearchChange}
@@ -919,7 +917,7 @@ function EditDocumentDialog({
                   </div>
                   <div className="peas-field">
                     <span>Authors</span>
-                    {authorDirectoryLoading ? <small className="peas-document-author-picker__status">Loading the author directory…</small> : null}
+                    {authorDirectoryLoading ? <InlineSkeleton width="10em" label="Loading the author directory…" /> : null}
                     <DocumentAuthorPicker
                       id="edit-document-authors"
                       authors={authorDirectory}
@@ -999,7 +997,7 @@ function EditDocumentDialog({
                 <section className="peas-document-edit-form__section" aria-labelledby="edit-document-classification-heading">
                   <h3 id="edit-document-classification-heading">Classification</h3>
                   {classificationLoading ? (
-                    <small className="peas-document-author-picker__status" role="status">Loading classification…</small>
+                    <LoadingRows label="Loading classification…" rows={2} />
                   ) : classificationLoaded ? (
                     <DocumentClassificationEditor value={classification} disabled={busy} idPrefix="edit-document-classification" onChange={setClassification} />
                   ) : (
@@ -1040,13 +1038,11 @@ function SingularWorkPreviewDialog({
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus: (event: Event) => void;
 }) {
-  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [frameKey, setFrameKey] = useState(0);
 
   useEffect(() => {
-    setLoaded(false);
     setFailed(false);
     setNotFound(false);
     setFrameKey((current) => current + 1);
@@ -1073,17 +1069,16 @@ function SingularWorkPreviewDialog({
             notFound ? <PdfNotFoundState /> :
             <div className="peas-pdf-dialog__fallback" role="alert">
               <FileWarning aria-hidden="true" />
-              <div><strong>Preview unavailable</strong><span>We could not load this PDF preview.</span><Button variant="outline" size="sm" onClick={() => { setFailed(false); setLoaded(false); setFrameKey((current) => current + 1); }}><RefreshCw aria-hidden="true" /> Retry</Button></div>
+              <div><strong>Preview unavailable</strong><span>We could not load this PDF preview.</span><Button variant="outline" size="sm" onClick={() => { setFailed(false); setFrameKey((current) => current + 1); }}><RefreshCw aria-hidden="true" /> Retry</Button></div>
             </div>
           ) : (
             <div className="peas-pdf-dialog__surface">
-              {!loaded ? <PeasInlineSpinner label="Loading PDF preview" /> : null}
               <SimplePdfReader
                 key={frameKey}
                 documentId={document.id}
                 title={document.title}
-                onLoaded={() => { setLoaded(true); setFailed(false); }}
-                onError={(missing) => { setLoaded(true); setFailed(true); setNotFound(missing); }}
+                onLoaded={() => setFailed(false)}
+                onError={(missing) => { setFailed(true); setNotFound(missing); }}
               />
             </div>
           )
@@ -1214,7 +1209,9 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
       <button type="button" aria-label="Fit page" aria-pressed={zoom === 1} onClick={() => setZoom(1)}>Fit</button>
       <button type="button" aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</button>
     </div>
-    <div ref={stageRef} className="peas-simple-pdf-reader__stage"><div className="peas-pdf-page"><canvas ref={canvasRef} /></div></div>
+    <div ref={stageRef} className="peas-simple-pdf-reader__stage">
+      {pdf ? <div className="peas-pdf-page"><canvas ref={canvasRef} /></div> : <PdfPageLoading />}
+    </div>
   </div>;
 }
 

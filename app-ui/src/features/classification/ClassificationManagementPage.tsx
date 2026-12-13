@@ -7,6 +7,7 @@ import { PeasToaster, toast } from "../../components/ui/toast";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
+import { LoadingRows } from "../../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { fetchAdminTopics, fetchAdminKeywords, createAdminTopic, reviewAdminTopic, updateAdminKeyword, fetchClassificationMigrationReview, resolveClassificationMigrationReview, type AdminKeyword, type ClassificationMigrationReview } from "../../lib/api/upload";
 import { apiFetch, getErrorMessage } from "../../lib/api/http";
@@ -189,7 +190,7 @@ export function ClassificationManagementPage() {
                   {topic.status === "retired" ? "Reactivate" : "Retire"}
                 </Button>
               </article>
-            )) : <p className="peas-classification-empty">{busy ? "Loading topics…" : `No ${status === "all" ? "" : `${topicFilters[status].toLowerCase()} `}topics.`}</p>}
+            )) : busy ? <LoadingRows label="Loading topics…" /> : <p className="peas-classification-empty">{`No ${status === "all" ? "" : `${topicFilters[status].toLowerCase()} `}topics.`}</p>}
           </div>
           {visibleTopics.length > 0 ? <PeasPagination label="Topic pages" {...topicPage.pagination} /> : null}
         </section>
@@ -210,7 +211,7 @@ export function ClassificationManagementPage() {
                   <Pencil aria-hidden="true" /> Edit
                 </Button>
               </div>
-            )) : <p className="peas-classification-empty">{busy ? "Loading keywords…" : keywordQuery ? "No keywords match this search." : "No keywords have been added to documents yet."}</p>}
+            )) : busy ? <LoadingRows label="Loading keywords…" /> : <p className="peas-classification-empty">{keywordQuery ? "No keywords match this search." : "No keywords have been added to documents yet."}</p>}
           </div>
           {visibleKeywords.length > 0 ? <PeasPagination label="Keyword pages" {...keywordPage.pagination} /> : null}
         </section>
@@ -246,7 +247,7 @@ export function ClassificationManagementPage() {
                   </div>
                 </article>
               );
-            }) : <p className="peas-classification-empty">{busy ? "Loading migration items…" : "No unresolved migration associations."}</p>}
+            }) : busy ? <LoadingRows label="Loading migration items…" /> : <p className="peas-classification-empty">No unresolved migration associations.</p>}
           </div>
           {reviews.length > 0 ? <PeasPagination label="Migration review pages" {...reviewPage.pagination} /> : null}
         </section>

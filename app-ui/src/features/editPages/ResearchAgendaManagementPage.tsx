@@ -6,6 +6,7 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
+import { LoadingRows } from "../../components/ui/skeleton";
 import { PeasToaster, toast } from "../../components/ui/toast";
 import { getErrorMessage } from "../../lib/api/http";
 import { createAdminResearchAgenda, fetchAdminResearchAgendas, reorderAdminResearchAgendas, updateAdminResearchAgenda } from "../../lib/api/upload";
@@ -20,7 +21,7 @@ export function ResearchAgendaManagementPage() {
   const [editTarget, setEditTarget] = useState<Agenda | null>(null);
   const [editName, setEditName] = useState("");
   const [retireTarget, setRetireTarget] = useState<Agenda | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
 
   async function load() {
     setBusy(true);
@@ -135,7 +136,7 @@ export function ResearchAgendaManagementPage() {
               <Button size="sm" variant="outline" disabled={busy} onClick={() => agenda.isActive ? setRetireTarget(agenda) : void toggleAgenda(agenda)}>{agenda.isActive ? "Retire" : "Reactivate"}</Button>
             </div>
           </div>;
-        }) : <p>{busy ? "Loading research agendas…" : "No agendas match this filter."}</p>}
+        }) : busy ? <LoadingRows label="Loading research agendas…" /> : <p>No agendas match this filter.</p>}
       </div>
     </section>
     <Dialog open={Boolean(editTarget)} onOpenChange={(open) => { if (!open) setEditTarget(null); }}>

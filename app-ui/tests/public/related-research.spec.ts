@@ -25,7 +25,9 @@ for (const paperType of ["thesis", "issue paper"]) {
 
     const relatedResponse = page.waitForResponse((response) => response.url().endsWith("/related"));
     await page.goto(paperPath);
+    const placeholders = page.locator(".peas-related-research .peas-ui-skeleton");
     try {
+      await expect(placeholders.first()).toBeVisible();
       await expect(page.getByRole("region", { name: "Paper actions" })).toBeVisible();
       await expect(page.getByRole("link", { name: /^Read paper/ })).toBeVisible();
       await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();
@@ -35,6 +37,7 @@ for (const paperType of ["thesis", "issue paper"]) {
       release();
     }
     expect((await relatedResponse).status()).toBe(issue ? 200 : 503);
+    await expect(placeholders).toHaveCount(0);
     if (issue) {
       const link = page.getByRole("link", { name: "Teaching Science" });
       await expect(link).toHaveAttribute("href", `/pages/guest-single.html?id=${matchId}`);

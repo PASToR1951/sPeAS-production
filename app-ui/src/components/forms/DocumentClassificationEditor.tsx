@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { LoadingRows } from "../ui/skeleton";
 import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { toast } from "../ui/toast";
@@ -106,7 +107,7 @@ export function DocumentClassificationEditor({
         {topicQuery.trim().length >= 2 ? (
           <div className="peas-document-tag-editor__suggestions" role="group" aria-label="Topic suggestions">
             {!lookupReady ? (
-              <span role="status">{topicBusy ? "Searching topics…" : "Search unavailable. Try again."}</span>
+              topicBusy ? <LoadingRows label="Searching topics…" rows={1} /> : <span role="status">Search unavailable. Try again.</span>
             ) : topicMatches.map((topic) => (
               <button type="button" key={topic.id} onClick={() => addTopic(topic.id, topic.name)}>{topic.name}</button>
             ))}
