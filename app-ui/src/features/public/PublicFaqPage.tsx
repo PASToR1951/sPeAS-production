@@ -4,6 +4,7 @@ import { defaultExperienceConfig } from "../../../../Deno/shared/experienceConfi
 import { ExperienceCanvasText } from "../../components/public/ExperienceCanvasText";
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { Button } from "../../components/ui/button";
+import { LoadingChips, LoadingRows, Skeleton } from "../../components/ui/skeleton";
 import { experienceBlockProps, usePublicExperience } from "../../lib/api/experience";
 
 type FaqItem = { id?: string; question?: string; answer?: string };
@@ -46,6 +47,24 @@ export function PublicFaqPage() {
       }))
       .filter((category) => (category.items || []).length > 0);
   }, [activeCategory, categories, normalizedQuery]);
+
+  if (!canvasMode && config === undefined) {
+    return (
+      <PublicPageShell pageClassName="peas-public-faq-page" mainClassName="peas-faq-loading">
+        <div className="peas-faq-hero" aria-hidden="true">
+          <div className="peas-faq-hero__inner">
+            <Skeleton />
+            <Skeleton className="peas-skeleton-line--wide" />
+          </div>
+        </div>
+        <div className="peas-faq-content">
+          <Skeleton aria-hidden="true" />
+          <LoadingChips label="Loading FAQ topics…" />
+          <LoadingRows label="Loading questions…" rows={5} />
+        </div>
+      </PublicPageShell>
+    );
+  }
 
   const visibleCount = visibleCategories.reduce((sum, category) => sum + (category.items?.length || 0), 0);
   const clearFilters = () => {

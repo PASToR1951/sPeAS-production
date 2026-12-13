@@ -555,47 +555,69 @@ test("guest document details place the abstract after the title and expose autho
   await expect(profileLink).toHaveCSS("color", "rgb(255, 255, 255)");
 });
 
-test("news, FAQ, and contact keep the navbar green at the top of the page", async ({ page }) => {
-  for (const route of ["/news.html", "/faq.html", "/contact.html", "/contact"] as const) {
+test("public pages share the Home navbar transition in both scroll directions", async ({ page }) => {
+  await page.route("**/api/news?*", (route) => route.fulfill({ json: { posts: [], page: 1, totalCount: 0, totalPages: 0 } }));
+  for (const route of ["/index.html", "/news.html", "/faq.html", "/contact.html", "/contact"]) {
     await page.goto(route);
     const navbar = page.locator(".peas-public-navbar");
+    await expect(page.locator("main h1").first()).toBeVisible();
+    await expect(navbar).toHaveCSS("background-color", "rgb(250, 249, 246)");
 
+    await page.evaluate(() => window.scrollTo(0, 80));
     await expect(navbar).toHaveClass(/is-scrolled/);
     await expect(navbar).toHaveCSS("background-color", "rgb(0, 106, 78)");
 
-    await page.evaluate(() => {
-      window.scrollTo(0, 0);
-      window.dispatchEvent(new Event("scroll"));
-    });
-    await expect(navbar).toHaveClass(/is-scrolled/);
-    await expect(navbar).toHaveCSS("background-color", "rgb(0, 106, 78)");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(navbar).not.toHaveClass(/is-scrolled/);
+    await expect(navbar).toHaveCSS("background-color", "rgb(250, 249, 246)");
   }
 });
 
-test("the public navbar login button follows the navbar contrast state", async ({ page }, testInfo) => {
-  await page.goto("/index.html");
-  if (testInfo.project.name === "pixel-7") {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+test("the visible navbar action follows the navbar contrast state", async ({ page }) => {
+  await page.goto("/faq.html");
+  const action = page.locator(".peas-public-nav-actions > :is(.peas-public-repository-button, .peas-public-mobile-toggle):visible");
+  await expect(action).toBeVisible();
+  const mobile = await action.getAttribute("aria-label") === "Open navigation";
+  await expect(action).toHaveCSS("color", mobile ? "rgb(71, 85, 105)" : "rgb(255, 255, 255)");
+  await page.evaluate(() => window.scrollTo(0, 80));
+  await expect(action).toHaveCSS("color", mobile ? "rgb(230, 230, 230)" : "rgb(0, 84, 62)");
+});
+
+test("FAQ and contact share the News entrance and respect reduced motion", async ({ page }) => {
+  for (const route of ["/news.html", "/faq.html", "/contact.html"]) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(route);
+    const main = page.locator("#main-content");
+    await expect(main).toHaveCSS("animation-name", "peas-public-route-enter");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(main).toHaveCSS("animation-name", "none");
+    await expect(main).toHaveCSS("opacity", "1");
   }
+});
 
-  const lightNavbar = page.locator(".peas-public-navbar");
-  const lightNavbarLogin = page.getByRole("button", { name: "Login" });
-  await expect(lightNavbar).toHaveCSS("background-color", "rgb(250, 249, 246)");
-  await expect(lightNavbarLogin).toBeVisible();
-  await expect(lightNavbarLogin).toHaveCSS("background-color", "rgb(0, 106, 78)");
-  await expect(lightNavbarLogin).toHaveCSS("color", "rgb(255, 255, 255)");
-
-  await page.goto("/news.html");
-  if (testInfo.project.name === "pixel-7") {
-    await page.getByRole("button", { name: "Open navigation" }).click();
+test("FAQ shows placeholders until published answers arrive", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/experience/public", async (route) => {
+    await pending;
+    const faq = { type: "FaqBlock", props: {
+      title: "Published FAQ",
+      categories: [{ id: "reading", label: "Reading", items: [{ id: "cite", question: "How do I cite a paper?", answer: "Select Copy citation." }] }],
+    } };
+    await route.fulfill({ json: { schemaVersion: 6, pages: {
+      landing: { data: { content: [] } }, login: { data: { content: [] } }, faq: { data: { content: [faq] } },
+    } } });
+  });
+  try {
+    await page.goto("/faq.html", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#main-content .peas-ui-skeleton").first()).toBeVisible();
+    await expect(page.locator(".peas-faq-question, .peas-faq-result-count")).toHaveCount(0);
+  } finally {
+    release();
   }
-
-  const greenNavbar = page.locator(".peas-public-navbar");
-  const greenNavbarLogin = page.getByRole("button", { name: "Login" });
-  await expect(greenNavbar).toHaveCSS("background-color", "rgb(0, 106, 78)");
-  await expect(greenNavbarLogin).toBeVisible();
-  await expect(greenNavbarLogin).toHaveCSS("background-color", "rgb(212, 160, 23)");
-  await expect(greenNavbarLogin).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(page.getByRole("heading", { name: "Published FAQ" })).toBeVisible();
+  await expect(page.locator(".peas-faq-question")).toHaveText("How do I cite a paper?");
+  await expect(page.locator("#main-content .peas-ui-skeleton")).toHaveCount(0);
 });
 
 test("the mobile navigation drawer keeps links compact and contained", async ({ page }) => {

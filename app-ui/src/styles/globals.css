@@ -214,12 +214,18 @@ a.peas-news-related-works__work:is(:hover, :focus-visible) h3 { text-decoration:
 .peas-public-news-empty { background: #f4f5f3; border: 1px solid var(--border-soft); border-radius: 18px; padding: 44px 20px; }
 .peas-public-news-skeleton .peas-news-card__body { align-content: center; }
 .peas-public-news-skeleton .peas-news-card__image { display: block; }
-.peas-news-page { animation: peas-news-route-enter .34s cubic-bezier(.22, 1, .36, 1) both; }
+@media (prefers-reduced-motion: no-preference) {
+  .peas-news-page,
+  html:not(.peas-experience-canvas) .peas-faq-page,
+  .peas-contact-page {
+    animation: peas-public-route-enter .34s cubic-bezier(.22, 1, .36, 1);
+  }
+}
 html.peas-news-route-leaving { cursor: progress; }
 html.peas-news-route-leaving .peas-public-page { opacity: 0; pointer-events: none; transform: translateY(-8px) scale(.995); transition: opacity .2s ease, transform .2s ease; }
-@keyframes peas-news-route-enter {
+@keyframes peas-public-route-enter {
   from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: none; }
 }
 .peas-admin-news { display: grid; gap: 20px; }
 .peas-news-manager-toolbar { align-items: center; background: var(--card); border: 1px solid var(--border-soft); border-radius: 14px; display: flex; gap: 18px; justify-content: space-between; min-width: 0; padding: 12px; }
@@ -938,6 +944,10 @@ body.peas-editor-open { overflow: hidden; }
 }
 
 .peas-faq-hero__copy { max-width: 760px; position: relative; z-index: 1; }
+.peas-faq-loading .peas-faq-hero__inner { align-items: start; flex-direction: column; gap: 20px; opacity: .25; }
+.peas-faq-loading .peas-faq-hero__inner > :first-child { height: clamp(78px, 12vw, 160px); width: min(90%, 38rem); }
+.peas-faq-loading .peas-faq-content { display: grid; gap: 26px; }
+.peas-faq-loading .peas-faq-content > .peas-ui-skeleton { height: 52px; max-width: 680px; }
 .peas-faq-hero h1 {
   font-size: clamp(2.5rem, 6vw, 5.2rem);
   letter-spacing: -.055em;
@@ -1153,7 +1163,6 @@ body.peas-editor-open { overflow: hidden; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .peas-news-page { animation: none; }
   html.peas-news-route-leaving .peas-public-page { opacity: 1; transform: none; transition: none; }
 }
 

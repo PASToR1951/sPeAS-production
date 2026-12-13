@@ -17,6 +17,7 @@ const links = [
 ];
 
 const repositoryLink = { label: "Browse Repository", href: "/pages/searchResultsPage.html" };
+const isScrolled = () => window.scrollY > 16;
 
 export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: boolean; search?: ReactNode } = {}) {
   const [open, setOpen] = useState(false);
@@ -24,8 +25,7 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
   const [signingOut, setSigningOut] = useState(false);
   const suppressSearchFocusRef = useRef(false);
   const suppressSearchFocusTimerRef = useRef<number | null>(null);
-  const [scrolled, setScrolled] = useState(false);
-  const alwaysGreen = usesAlwaysGreenNavbar();
+  const [scrolled, setScrolled] = useState(isScrolled);
   const { session, signOut } = usePublicSession();
   const role = session?.role;
   const isAdmin = role === "admin";
@@ -36,17 +36,12 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
   const WorkspaceIcon = passwordPending ? KeyRound : LayoutDashboard;
 
   useEffect(() => {
-    if (alwaysGreen) return;
-
-    const updateScrolled = () => {
-      const nextScrolled = window.scrollY > 16;
-      setScrolled((current) => (current === nextScrolled ? current : nextScrolled));
-    };
+    const updateScrolled = () => setScrolled(isScrolled());
 
     updateScrolled();
     window.addEventListener("scroll", updateScrolled, { passive: true });
     return () => window.removeEventListener("scroll", updateScrolled);
-  }, [alwaysGreen]);
+  }, []);
 
   useEffect(() => () => {
     if (suppressSearchFocusTimerRef.current !== null) window.clearTimeout(suppressSearchFocusTimerRef.current);
@@ -88,7 +83,7 @@ export function PublicNavbar({ canvasMode = false, search }: { canvasMode?: bool
   }, []);
 
   return (
-    <header inert={canvasMode} className={`peas-public-navbar${alwaysGreen || scrolled ? " is-scrolled" : ""}`}>
+    <header inert={canvasMode} className={`peas-public-navbar${scrolled ? " is-scrolled" : ""}`}>
       <a className="peas-public-brand" href="/index.html" aria-label="PeAS home">
         <img src="/Components/images/spud_logo_s.png" alt="" />
         <span className="peas-public-brand__text">
@@ -216,15 +211,10 @@ function NavbarSearch({ className, onFocus }: { className: string; onFocus?: () 
   );
 }
 
-function usesAlwaysGreenNavbar() {
-  const { pathname } = window.location;
-  return ["/news.html", "/faq.html", "/contact", "/contact.html"].includes(pathname) ||
-    getNewsArticleSlug(pathname) !== null;
-}
-
 function isActivePath(href: string) {
   const current = window.location.pathname;
   if (href === "/index.html") return current === "/" || current === "/index.html";
+  if (href === "/contact.html" && current === "/contact") return true;
   if (href === "/news.html" && getNewsArticleSlug(current) !== null) return true;
   return current === href;
 }
