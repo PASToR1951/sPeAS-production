@@ -79,7 +79,9 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         const response = await request("/api/public/documents/:id/download", reference);
         assertEquals(response.status, 200);
         assertEquals(response.headers.get("content-type"), "application/pdf");
-        assert(response.body instanceof Uint8Array);
+        assert(response.body instanceof ReadableStream);
+        assertEquals(response.headers.get("content-length"), String(pdf.length));
+        assertEquals(await new Response(response.body).bytes(), pdf);
         const inline = await request("/api/public/documents/:id/inline", reference);
         assertEquals(inline.status, 200);
         assertEquals(inline.headers.get("content-type"), "application/pdf");
@@ -115,7 +117,9 @@ Deno.test("public UUID migration and routes retain publication boundaries", asyn
         assertEquals(items.body.items.map((d: any) => d.document_id), [11]);
       }
       for (const suffix of ["foreword/download", "cover/download"]) {
-        assertEquals((await request(`/api/public/compiled-documents/:id/${suffix}`, compiled(8))).status, 200);
+        const response = await request(`/api/public/compiled-documents/:id/${suffix}`, compiled(8));
+        assertEquals(response.status, 200);
+        assertEquals(await new Response(response.body).bytes(), pdf);
       }
       for (const id of [9, 10]) {
         for (const suffix of ["", "/children", "/items", "/foreword/download", "/cover/download"]) {

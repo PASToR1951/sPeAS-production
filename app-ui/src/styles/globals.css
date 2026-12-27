@@ -7,11 +7,16 @@
   --font-display: "Times New Roman", Times, serif;
 }
 
+/* Public page headers */
+.peas-news-shell,
+.peas-faq-hero,
+.peas-contact-page__content { margin: 0 auto; max-width: 1180px; padding: clamp(34px, 6vw, 76px) 22px 0; }
+.peas-page-hero { overflow-wrap: anywhere; background: linear-gradient(135deg, rgba(5, 92, 62, .96), rgba(15, 118, 110, .88)); border-radius: 30px; color: #E6E6E6; padding: clamp(36px, 7vw, 76px); }
+.peas-page-hero h1 { font-size: clamp(2.2rem, 5vw, 4.5rem); letter-spacing: -.055em; line-height: .98; margin: 0 0 20px; max-width: 800px; }
+.peas-page-hero p { font-size: 1.08rem; line-height: 1.7; margin: 0; max-width: 720px; }
+
 /* Research and Publications news */
-.peas-news-shell { margin: 0 auto; max-width: 1180px; min-height: 65vh; padding: clamp(34px, 6vw, 76px) 22px 80px; }
-.peas-news-hero { background: linear-gradient(135deg, rgba(5, 92, 62, .96), rgba(15, 118, 110, .88)); border-radius: 30px; color: #E6E6E6; padding: clamp(36px, 7vw, 76px); }
-.peas-news-hero h1 { font-size: clamp(2.2rem, 5vw, 4.5rem); letter-spacing: -.055em; line-height: .98; margin: 0 0 20px; max-width: 800px; }
-.peas-news-hero p { font-size: 1.08rem; line-height: 1.7; margin: 0; max-width: 720px; }
+.peas-news-shell { min-height: 65vh; padding-bottom: 80px; }
 .peas-news-feed { padding-top: 54px; }
 .peas-news-feed__heading h2 { font-size: clamp(1.8rem, 3vw, 2.7rem); margin: 0 0 24px; }
 .peas-news-grid { display: grid; gap: 26px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -916,105 +921,51 @@ body.peas-editor-open { overflow: hidden; }
   min-height: 100vh;
 }
 
-.peas-faq-hero {
-  background: linear-gradient(135deg, #075b45 0%, #0b7659 54%, #164f42 100%);
-  color: white;
+.peas-faq-hero .peas-page-hero {
+  background-color: var(--brand-green);
+  color: var(--on-primary);
+  isolation: isolate;
   overflow: hidden;
-  padding: clamp(62px, 8vw, 116px) clamp(20px, 6vw, 92px) clamp(54px, 7vw, 92px);
   position: relative;
 }
 
-.peas-faq-hero::after {
-  background: radial-gradient(circle at 84% 20%, rgba(253, 184, 19, .26), transparent 32%), radial-gradient(circle at 8% 100%, rgba(255, 255, 255, .12), transparent 30%);
+.peas-faq-hero .peas-page-hero::before {
+  background: url("/Components/images/spud_facade.jpg") center 39% / cover no-repeat;
   content: "";
-  inset: 0;
+  filter: saturate(.55);
+  inset: 0 -8% 0 44%;
+  mask-image: linear-gradient(99deg, transparent 15%, black 78%);
+  opacity: .58;
   pointer-events: none;
   position: absolute;
+  z-index: -1;
 }
 
-.peas-faq-hero__inner {
-  align-items: end;
-  display: flex;
-  gap: 32px;
-  justify-content: space-between;
-  margin: 0 auto;
-  max-width: 1180px;
-  position: relative;
-  z-index: 1;
+.peas-faq-hero h1,
+.peas-faq-hero p { max-width: 60%; }
+.peas-faq-hero p { text-wrap: balance; }
+
+@media (max-width: 700px) {
+  .peas-faq-hero .peas-page-hero::before {
+    filter: saturate(.55) brightness(.8);
+    inset: 0 -44% 0 15%;
+    mask-image: linear-gradient(100deg, transparent 30%, black 83%);
+    opacity: .22;
+  }
+  .peas-faq-hero h1,
+  .peas-faq-hero p { max-width: 100%; text-wrap: pretty; }
 }
 
-.peas-faq-hero__copy { max-width: 760px; position: relative; z-index: 1; }
-.peas-faq-loading .peas-faq-hero__inner { align-items: start; flex-direction: column; gap: 20px; opacity: .25; }
-.peas-faq-loading .peas-faq-hero__inner > :first-child { height: clamp(78px, 12vw, 160px); width: min(90%, 38rem); }
+.peas-faq-loading .peas-page-hero { display: grid; gap: 20px; }
+.peas-faq-loading .peas-page-hero > .peas-ui-skeleton { opacity: .25; }
+.peas-faq-loading .peas-page-hero > :first-child { height: clamp(78px, 12vw, 160px); width: min(90%, 38rem); }
 .peas-faq-loading .peas-faq-content { display: grid; gap: 26px; }
 .peas-faq-loading .peas-faq-content > .peas-ui-skeleton { height: 52px; max-width: 680px; }
-.peas-faq-hero h1 {
-  font-size: clamp(2.5rem, 6vw, 5.2rem);
-  letter-spacing: -.055em;
-  line-height: .98;
-  margin: 0 0 20px;
-  max-width: 720px;
-}
-
-.peas-faq-hero p {
-  color: rgba(255, 255, 255, .78);
-  font-size: clamp(1rem, 1.6vw, 1.18rem);
-  line-height: 1.7;
-  margin: 0;
-  max-width: 690px;
-}
-
-.peas-faq-hero__mark {
-  bottom: clamp(-84px, -6vw, -30px);
-  display: grid;
-  height: clamp(300px, 40vw, 520px);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .18) 26%, #000 76%, #000 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, .18) 26%, #000 76%, #000 100%);
-  pointer-events: none;
-  position: absolute;
-  right: clamp(-126px, -8vw, -38px);
-  transform: rotate(-8deg);
-  width: clamp(300px, 40vw, 520px);
-  z-index: 0;
-}
-
-.peas-faq-hero__mark img {
-  filter: grayscale(1) contrast(1.25) brightness(.84);
-  grid-area: 1 / 1;
-  height: 100%;
-  mix-blend-mode: multiply;
-  object-fit: contain;
-  opacity: 0;
-  width: 100%;
-}
-
-.peas-faq-hero__mark-university {
-  animation: peas-faq-logo-university 8s ease-in-out infinite;
-  height: min(100%, 250px);
-  justify-self: center;
-  width: min(100%, 250px);
-}
-
-.peas-faq-hero__mark-peas {
-  animation: peas-faq-logo-peas 8s ease-in-out infinite;
-}
-
-@keyframes peas-faq-logo-peas {
-  0%, 40% { opacity: .12; transform: scale(1); }
-  50%, 88% { opacity: 0; transform: scale(1.035); }
-  98%, 100% { opacity: .12; transform: scale(1); }
-}
-
-@keyframes peas-faq-logo-university {
-  0%, 40% { opacity: 0; transform: scale(.965); }
-  50%, 88% { opacity: .12; transform: scale(1); }
-  98%, 100% { opacity: 0; transform: scale(.965); }
-}
 
 .peas-faq-content {
   margin: 0 auto;
   max-width: 1120px;
-  padding: clamp(34px, 6vw, 76px) clamp(18px, 4vw, 32px) 68px;
+  padding: 36px clamp(18px, 4vw, 32px) 68px;
 }
 
 .peas-faq-toolbar {
@@ -1041,7 +992,7 @@ body.peas-editor-open { overflow: hidden; }
 
 .peas-faq-search-wrap > svg { color: #19765b; flex: 0 0 auto; height: 19px; width: 19px; }
 .peas-faq-search-wrap input { background: transparent; border: 0; color: #183f34; font: inherit; min-width: 0; outline: 0; padding: 13px 0; width: 100%; }
-.peas-faq-search-wrap input::placeholder { color: #82978e; }
+.peas-faq-search-wrap input::placeholder { color: #557068; font-size: clamp(.875rem, 4.4vw, 1rem); }
 .peas-faq-search-clear { align-items: center; background: transparent; border: 0; border-radius: 8px; color: #668077; cursor: pointer; display: inline-flex; padding: 5px; }
 .peas-faq-search-clear:hover { background: #edf5f1; color: #075b45; }
 .peas-faq-search-clear svg { height: 17px; width: 17px; }
@@ -1104,8 +1055,6 @@ body.peas-editor-open { overflow: hidden; }
 .peas-faq-contact > a svg { height: 16px; width: 16px; }
 
 @media (max-width: 680px) {
-  .peas-faq-hero__inner { align-items: start; flex-direction: column; }
-  .peas-faq-hero__mark { bottom: -34px; height: 230px; right: -56px; width: 230px; }
   .peas-faq-toolbar { align-items: stretch; flex-direction: column; gap: 9px; }
   .peas-faq-result-count { padding-left: 2px; }
   .peas-faq-question { padding: 18px 16px; }
@@ -1118,8 +1067,6 @@ body.peas-editor-open { overflow: hidden; }
   .peas-faq-category-filters button,
   .peas-faq-question svg,
   .peas-faq-contact > a { transition: none; }
-  .peas-faq-hero__mark-university { animation: none; opacity: 0; }
-  .peas-faq-hero__mark-peas { animation: none; opacity: .12; transform: none; }
 }
 
 @media (max-width: 620px) {
@@ -4561,7 +4508,7 @@ body:has(#react-public-root) {
   isolation: isolate;
   min-height: 70vh;
   overflow: hidden;
-  padding: clamp(48px, 7vw, 96px) clamp(20px, 5vw, 80px);
+  padding-bottom: clamp(48px, 7vw, 96px);
   position: relative;
 }
 
@@ -4599,23 +4546,15 @@ body:has(#react-public-root) {
   z-index: 1;
 }
 
-.peas-contact-intro {
-  margin: 0 auto 42px;
-  max-width: 780px;
-  text-align: center;
-}
-
 .peas-contact-aside > h2 { color: var(--brand-green); }
-.peas-contact-intro h1 { font-size: clamp(2.3rem, 5vw, 4.25rem); margin: 0 0 16px; }
-.peas-contact-intro p { color: var(--muted-foreground); font-size: 1.1rem; line-height: 1.7; margin: 0; }
 
 .peas-contact-layout {
   align-items: start;
   display: grid;
   gap: 30px;
   grid-template-columns: minmax(220px, .7fr) minmax(0, 1.3fr);
-  margin: 0 auto;
-  max-width: 1080px;
+  margin: 42px auto 0;
+  max-width: min(1080px, 90vw);
 }
 
 .peas-contact-aside,

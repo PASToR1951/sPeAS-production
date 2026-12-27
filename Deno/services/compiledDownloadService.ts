@@ -86,15 +86,17 @@ export async function publicCompilationPdfs(
   const papers = rows.some((row) => row.position !== null)
     ? rows.filter((row) => row.position !== null)
     : rows;
-  const files = (await Promise.all(papers.map(async (paper, index) => {
+  // Bound concurrent signature checks as well as the ZIP stream itself.
+  const files: { name: string; path: string; size: number }[] = [];
+  for (const [index, paper] of papers.entries()) {
     const source = await storedPublicPdfSource(paper.file_path);
-    return source && {
+    if (source) files.push({
       ...source,
       name: `papers/${
         String(index + 1).padStart(String(papers.length).length, "0")
       }-${publicPdfFileName(paper.title, `paper-${paper.id}`)}`,
-    };
-  }))).filter((file) => file !== null);
+    });
+  }
   if (!files.length) return files;
   const preface = await storedPublicPdfSource(foreword);
   return preface ? [{ ...preface, name: "foreword.pdf" }, ...files] : files;

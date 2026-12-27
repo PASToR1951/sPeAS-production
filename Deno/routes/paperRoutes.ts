@@ -1,3 +1,4 @@
+import { servePdfRange } from "../services/pdfRangeService.ts";
 import type { RouterContext } from "../deps.ts";
 import type { Route } from "./index.ts";
 import { DocumentModel } from "../models/documentModel.ts";
@@ -7,7 +8,7 @@ import { getSessionFromHeaders } from "../services/sessionService.ts";
 import { isAuthenticated, isAdmin } from "../middleware/authMiddleware.ts";
 import {
   PaperViewerError,
-  readPaperPdf,
+  assertPdfSource,
   renderPaperPageAsWebp,
 } from "../services/paperViewerService.ts";
 
@@ -84,20 +85,19 @@ const streamPaper = async (ctx: RouterContext<any, any, any>) => {
       return;
     }
 
-    const bytes = await readPaperPdf(pdfPath);
+    await assertPdfSource(pdfPath);
     const download = ctx.request.url.searchParams.get("download") === "true";
     const fileName = safePdfFileName(pdfPath, paperId);
     ctx.response.headers.set("Content-Type", "application/pdf");
-    ctx.response.headers.set("Content-Length", String(bytes.byteLength));
     ctx.response.headers.set(
       "Content-Disposition",
       `${download ? "attachment" : "inline"}; filename="${fileName}"`,
     );
     ctx.response.headers.set("Cache-Control", "private, no-store");
     ctx.response.headers.set("X-Content-Type-Options", "nosniff");
-    ctx.response.body = bytes;
+    await servePdfRange(ctx, pdfPath, { verifyPdf: true });
 
-    if (download) {
+    if (download && ctx.response.status === 200 && ctx.request.method !== "HEAD") {
       if (String(session.role ?? "").toLowerCase() === "user") {
         await recordRepositoryActivity({ recordType: "document", recordId: paperId, audience: "registered", action: "download", registeredUserId: session.id }).catch(() => undefined);
       }

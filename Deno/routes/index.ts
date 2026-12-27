@@ -1,4 +1,4 @@
-import { Router } from "../deps.ts";
+import { deliveryPolicy } from "../middleware/downloads.ts";
 import { userRoutes } from "./userRoutes.ts";
 import { permissionsRoutes } from "./permissionsRoutes.ts";
 import { documentRoutes } from "./documentRoutes.ts";
@@ -113,3 +113,8 @@ export const routes: Route[] = [
   ...apiResearchAgendaRoutes, // Use the mapped API research agenda routes
   // authorRoutes are now handled differently
 ];
+
+for (const route of routes) {
+  const middleware = route.method === "GET" && deliveryPolicy(route.path);
+  if (middleware) route.middleware = [...(route.middleware ?? []), middleware];
+}

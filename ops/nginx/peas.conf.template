@@ -9,6 +9,11 @@ limit_req_zone $binary_remote_addr zone=peas_mutation:10m rate=30r/m;
 limit_conn_zone $binary_remote_addr zone=peas_download_connections:10m;
 limit_req_status 429;
 limit_conn_status 429;
+# Only add a retry hint when nginx itself rejected the request.
+map "$limit_conn_status:$limit_req_status" $peas_edge_retry {
+    default "";
+    ~REJECTED 5;
+}
 
 upstream peas_native_app {
     server {{PEAS_APP_PRIVATE_ADDRESS}};
@@ -49,6 +54,7 @@ server {
     server_tokens off;
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header Retry-After $peas_edge_retry always;
     client_max_body_size 100m;
 
     if ($request_method = TRACE) {
@@ -66,9 +72,13 @@ server {
         return 410 "PeAS Repository Updates has been discontinued. No further newsletter messages will be sent.\n";
     }
 
-    location ~ ^/api/public/(documents/[0-9]+/download|compiled-documents/[0-9]+/foreword/download)$ {
-        limit_req zone=peas_download burst=20 nodelay;
-        limit_conn peas_download_connections 4;
+    # Shared campus addresses need room for distinct browsers. PeAS enforces
+    # per-reader limits and bounds the total number of open source streams.
+    location ~* ^/api/public/(documents/[0-9a-f-]+|compiled-documents/[0-9a-f-]+/(foreword|cover|complete|compilation))/download/?$ {
+        limit_req zone=peas_download burst=100 nodelay;
+        limit_conn peas_download_connections 100;
+        proxy_buffering off;
+        send_timeout 60s;
         proxy_pass http://peas_native_app;
         proxy_http_version 1.1;
         proxy_set_header Host $host;

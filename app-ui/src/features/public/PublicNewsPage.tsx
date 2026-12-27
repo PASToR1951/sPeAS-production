@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { ArrowLeft, Newspaper, Share2 } from "lucide-react";
-import { motion } from "motion/react";
 import { PeasErrorState } from "../../components/feedback/PeasStates";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
 import { NewsPreviewCard } from "../../components/public/NewsPreviewCard";
 import { NewsArticleBody } from "../../components/news/NewsArticleBody";
 import { NewsShareOptions } from "../../components/news/NewsShareOptions";
 import { NewsArticleAuthors, NewsArticleWorks } from "../../components/news/NewsArticleReferences";
+import { PublicPageHero } from "../../components/public/PublicPageHero";
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
@@ -101,12 +101,11 @@ function NewsFeed({ posts, page, totalCount, totalPages, onPageChange }: {
 }) {
   return (
     <>
-      <section className="peas-news-hero" aria-labelledby="news-title">
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
-          <h1 id="news-title">News from Research &amp; Publications</h1>
-          <p>Department announcements, research activities, publication milestones, events, and opportunities for the Paulinian community.</p>
-        </motion.div>
-      </section>
+      <PublicPageHero
+        titleId="news-title"
+        title="News from Research &amp; Publications"
+        description="Department announcements, research activities, publication milestones, events, and opportunities for the Paulinian community."
+      />
 
       <section className="peas-news-feed" aria-labelledby="latest-news-title">
         <div className="peas-news-feed__heading">

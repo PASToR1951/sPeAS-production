@@ -1,10 +1,5 @@
 import { resolveStoredPdfPath } from "./abstractExtractionService.ts";
 
-export interface PublicPdf {
-  bytes: Uint8Array;
-  size: number;
-}
-
 const PDF_SIGNATURE = "%PDF-";
 const PDF_SIGNATURE_BYTES = new TextEncoder().encode(PDF_SIGNATURE);
 
@@ -53,17 +48,6 @@ export async function storedPublicPdfSource(storedPath: unknown): Promise<{ path
   }
 }
 
-export async function readStoredPdf(storedPath: unknown): Promise<PublicPdf | null> {
-  const source = await storedPublicPdfSource(storedPath);
-  if (!source) return null;
-  try {
-    const bytes = await Deno.readFile(source.path);
-    return { bytes, size: bytes.byteLength };
-  } catch {
-    return null;
-  }
-}
-
 export function publicPdfFileName(label: unknown, fallback: string): string {
   const normalized = String(label ?? "")
     .normalize("NFKD")
@@ -75,10 +59,9 @@ export function publicPdfFileName(label: unknown, fallback: string): string {
   return `${normalized || fallback}.pdf`;
 }
 
-export function applyPublicPdfHeaders(headers: Headers, fileName: string, size: number): void {
+export function applyPublicPdfHeaders(headers: Headers, fileName: string): void {
   headers.set("Content-Type", "application/pdf");
   headers.set("Content-Disposition", `attachment; filename="${fileName}"`);
-  headers.set("Content-Length", String(size));
   headers.set("Cache-Control", "no-store");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ChevronDown, Search, X } from "lucide-react";
 import { defaultExperienceConfig } from "../../../../Deno/shared/experienceConfig";
 import { ExperienceCanvasText } from "../../components/public/ExperienceCanvasText";
+import { PublicPageHero } from "../../components/public/PublicPageHero";
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { Button } from "../../components/ui/button";
 import { LoadingChips, LoadingRows, Skeleton } from "../../components/ui/skeleton";
@@ -52,7 +53,7 @@ export function PublicFaqPage() {
     return (
       <PublicPageShell pageClassName="peas-public-faq-page" mainClassName="peas-faq-loading">
         <div className="peas-faq-hero" aria-hidden="true">
-          <div className="peas-faq-hero__inner">
+          <div className="peas-page-hero">
             <Skeleton />
             <Skeleton className="peas-skeleton-line--wide" />
           </div>
@@ -83,18 +84,13 @@ export function PublicFaqPage() {
 
   return (
     <PublicPageShell canvasMode={canvasMode} pageClassName="peas-public-faq-page" mainClassName="peas-faq-page">
-      <section className="peas-faq-hero" data-experience-section={canvasMode ? "FaqBlock" : undefined} aria-labelledby="faq-title">
-        <div className="peas-faq-hero__inner">
-          <div className="peas-faq-hero__copy">
-            <h1 id="faq-title"><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="title" label="FAQ title" value={String(content.title || "Frequently asked questions")} /></h1>
-            <p><ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="description" label="FAQ introduction" value={String(content.description || "Find answers about PeAS.")} multiline /></p>
-          </div>
-          <div className="peas-faq-hero__mark" aria-hidden="true">
-            <img className="peas-faq-hero__mark-university" src="/Components/images/spud_logo_s.png" alt="" />
-            <img className="peas-faq-hero__mark-peas" src="/Components/images/peas.png" alt="" />
-          </div>
-        </div>
-      </section>
+      <div className="peas-faq-hero" data-experience-section={canvasMode ? "FaqBlock" : undefined}>
+        <PublicPageHero
+          titleId="faq-title"
+          title={<ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="title" label="FAQ title" value={String(content.title || "Frequently asked questions")} />}
+          description={<ExperienceCanvasText enabled={canvasMode} block="FaqBlock" field="description" label="FAQ introduction" value={String(content.description || "Find answers about PeAS.")} multiline />}
+        />
+      </div>
 
       <section className="peas-faq-content" data-experience-section={canvasMode ? "FaqBlock" : undefined} aria-labelledby="faq-list-title">
         <div className="peas-faq-toolbar">

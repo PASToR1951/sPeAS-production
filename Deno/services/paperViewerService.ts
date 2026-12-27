@@ -37,11 +37,6 @@ export function parsePdfInfoPageCount(output: string): number | null {
   return Number.isSafeInteger(pageCount) && pageCount > 0 ? pageCount : null;
 }
 
-export async function readPaperPdf(pdfPath: string): Promise<Uint8Array> {
-  await assertPdfSource(pdfPath);
-  return await Deno.readFile(pdfPath);
-}
-
 export async function renderPaperPageAsWebp(
   sourceKey: number | string,
   pdfPath: string,
@@ -94,7 +89,7 @@ export async function renderPaperPageAsWebp(
   }
 }
 
-async function assertPdfSource(pdfPath: string): Promise<void> {
+export async function assertPdfSource(pdfPath: string): Promise<void> {
   let source: Deno.FsFile | null = null;
   try {
     const stat = await Deno.stat(pdfPath);

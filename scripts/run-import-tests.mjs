@@ -17,7 +17,7 @@ const pgBin = process.env.IMPORT_TEST_PG_BIN ||
     : "/usr/lib/postgresql/17/bin");
 const pg = (name) => path.join(pgBin, `${name}${process.platform === "win32" ? ".exe" : ""}`);
 const group = process.argv[2] || "integration";
-if (!["integration", "e2e", "reader", "public-ids"].includes(group)) {
+if (!["integration", "e2e", "reader", "public-ids", "downloads"].includes(group)) {
   throw new Error("Unknown import test group");
 }
 function run(command, args, env = process.env, cwd = root) {
@@ -64,6 +64,12 @@ try {
     BETTER_AUTH_SECRET: "test-only-import-secret-with-at-least-32-characters",
     PEAS_DESTRUCTIVE_MIGRATION_CONFIRMATION: "RESTORABLE_BACKUP_VERIFIED",
   };
+  if (group === "downloads") {
+    // Exercise the shipping limits even when a developer overrides them locally.
+    for (const key of Object.keys(env)) {
+      if (key.startsWith("PEAS_DOWNLOAD_")) delete env[key];
+    }
+  }
   await run(pg("initdb"), [
     "-D",
     path.join(temporary, "postgres"),
@@ -119,7 +125,7 @@ try {
       path.join(root, "Deno"),
     );
   }
-  if (group === "public-ids") {
+  if (group === "public-ids" || group === "downloads") {
     await run("deno", ["run", "--allow-env", "--allow-net", "--allow-read",
       "scripts/migrate.ts", "apply", "--through=0014"], env, path.join(root, "Deno"));
     await run(pg("psql"), ["-v", "ON_ERROR_STOP=1", "-f",
@@ -156,6 +162,7 @@ try {
         "--allow-read",
         "--allow-write",
         "--allow-run",
+        group === "downloads" ? "integration/downloads.integration.ts" :
         group === "public-ids" ? "integration/publicDocumentIds.integration.ts" : "integration/importPreparation.integration.ts",
       ],
       env,

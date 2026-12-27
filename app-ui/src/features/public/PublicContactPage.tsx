@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Check, CheckCircle2, Copy, Mail, Send } from "lucide-react";
 import Grainient from "../../components/Grainient";
+import { PublicPageHero } from "../../components/public/PublicPageHero";
 import { PublicPageShell } from "../../components/public/PublicPageShell";
 import { Button } from "../../components/ui/button";
 import {
@@ -127,13 +128,11 @@ export function PublicContactPage() {
       </div>
 
       <div className="peas-contact-page__content">
-        <section className="peas-contact-intro" aria-labelledby="contact-title">
-          <h1 id="contact-title">How can we help?</h1>
-          <p>
-            Ask about research documents, submissions, repository access, technical concerns,
-            or other Office of Research &amp; Publications matters.
-          </p>
-        </section>
+        <PublicPageHero
+          titleId="contact-title"
+          title="How can we help?"
+          description="Ask about research documents, submissions, repository access, technical concerns, or other Office of Research &amp; Publications matters."
+        />
 
         <div className="peas-contact-layout">
           <aside className="peas-contact-aside" aria-label="Contact guidance">

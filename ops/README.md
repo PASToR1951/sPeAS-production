@@ -153,6 +153,8 @@ When upgrading an installation with request-era data:
    previews and publication review, reporting totals, the `410 Gone` response
    for legacy requests, and rejection of direct document storage URLs.
 
+See [Repository downloads](DOWNLOADS.md) for queue limits, nginx rollout order, monitoring and the isolated load test.
+
 Public PDFs are served through `/api/public/documents/:id/download` and
 `/api/public/compiled-documents/:id/foreword/download`, subject to publication
 and file checks. Keep the legacy `/api/document-requests` tombstones and the

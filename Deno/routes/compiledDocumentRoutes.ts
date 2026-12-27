@@ -16,7 +16,8 @@ import { getDocumentClassification, getDocumentClassifications, type DocumentCla
 import { compilationAbstractsResolved, forceCompilationPrivateForAbstract, listUnresolvedAbstractTargets } from "../services/abstractWorkflowService.ts";
 import { recordRepositoryActivity } from "../services/operationalReportingService.ts";
 import { getCompiledPreviewManifest } from "../services/compiledPreviewService.ts";
-import { applyPublicPdfHeaders, isStoredPdfAvailable, publicPdfFileName, readStoredPdf } from "../services/publicPdfService.ts";
+import { servePdfRange } from "../services/pdfRangeService.ts";
+import { applyPublicPdfHeaders, isStoredPdfAvailable, publicPdfFileName, storedPublicPdfSource } from "../services/publicPdfService.ts";
 import { bindCompiledUploadReviews, compiledUploadPublicationHold, getUploadJob } from "../services/uploadReviewService.ts";
 import { currentIssueRendition, issueDownloadAvailable, paperPrintedPages } from "../services/issueRenditionService.ts";
 import { compiledCoverImage, publicCompilationFiles, publicCompilationPdfs, streamCompilationZip } from "../services/compiledDownloadService.ts";
@@ -277,7 +278,7 @@ const downloadPublicCompiledForeword = async (ctx: RouterContext<any, any, any>)
         WHERE id = $1 AND deleted_at IS NULL
     `, [numericId]);
     const compiled = result.rows[0];
-    const pdf = await readStoredPdf(compiled?.foreword);
+    const pdf = await storedPublicPdfSource(compiled?.foreword);
     if (!compiled || !pdf) {
         ctx.response.status = 404;
         ctx.response.body = { error: "Compiled document not found" };
@@ -285,9 +286,9 @@ const downloadPublicCompiledForeword = async (ctx: RouterContext<any, any, any>)
     }
 
     const label = `${compiled.category || "compiled-publication"}-foreword`;
-    applyPublicPdfHeaders(ctx.response.headers, publicPdfFileName(label, `compiled-${numericId}-foreword`), pdf.size);
-    ctx.response.status = 200;
-    ctx.response.body = pdf.bytes;
+    applyPublicPdfHeaders(ctx.response.headers, publicPdfFileName(label, `compiled-${numericId}-foreword`));
+    await servePdfRange(ctx, pdf.path, { verifyPdf: true });
+    if (ctx.response.status !== 200 || ctx.request.method === "HEAD") return;
     await recordRepositoryActivity({ recordType: "compiled", recordId: numericId, audience: "guest", action: "download" }).catch(() => undefined);
 };
 
@@ -309,7 +310,7 @@ const deliverCompiledCover = async (ctx: RouterContext<any, any, any>, publicDow
         WHERE id = $1 AND deleted_at IS NULL
     `, [numericId]);
     const compiled = result.rows[0];
-    const pdf = await readStoredPdf(compiled?.cover_file_path);
+    const pdf = await storedPublicPdfSource(compiled?.cover_file_path);
     if (!compiled || !pdf) {
         ctx.response.status = 404;
         ctx.response.body = { error: "Compiled publication cover not found" };
@@ -320,15 +321,14 @@ const deliverCompiledCover = async (ctx: RouterContext<any, any, any>, publicDow
         `${compiled.category || "compiled-publication"}-cover`,
         `compiled-${numericId}-cover`,
     );
-    applyPublicPdfHeaders(ctx.response.headers, fileName, pdf.size);
+    applyPublicPdfHeaders(ctx.response.headers, fileName);
     const disposition = publicDownload
         ? "attachment"
         : ctx.request.url.searchParams.get("disposition") === "attachment" ? "attachment" : "inline";
     ctx.response.headers.set("Content-Disposition", `${disposition}; filename="${fileName}"`);
     ctx.response.headers.set("Cache-Control", publicDownload ? "no-store" : "private, no-store");
-    ctx.response.status = 200;
-    ctx.response.body = pdf.bytes;
-    if (publicDownload) {
+    await servePdfRange(ctx, pdf.path, { verifyPdf: true });
+    if (publicDownload && ctx.response.status === 200 && ctx.request.method !== "HEAD") {
         await recordRepositoryActivity({ recordType: "compiled", recordId: numericId, audience: "guest", action: "download" }).catch(() => undefined);
     }
 };
@@ -387,6 +387,7 @@ const downloadPublicCompilation = async (ctx: RouterContext<any, any, any>) => {
     ctx.response.headers.set("Content-Disposition", `attachment; filename="${name}"`);
     ctx.response.headers.set("X-Content-Type-Options", "nosniff");
     ctx.response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    if (ctx.request.method === "HEAD") { ctx.response.status = 200; return; }
     ctx.response.body = ReadableStream.from(streamCompilationZip([...covers.filter((cover) => cover !== null), ...pdfs]));
     await recordRepositoryActivity({ recordType: "compiled", recordId: id, audience: "guest", action: "download" }).catch(() => undefined);
 };

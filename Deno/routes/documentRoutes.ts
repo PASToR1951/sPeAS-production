@@ -20,7 +20,7 @@ import { getRelatedResearch } from "../services/relatedResearchService.ts";
 import { getDocumentClassification } from "../services/documentClassificationService.ts";
 import { abstractTargetResolved, currentTargetStatus } from "../services/abstractWorkflowService.ts";
 import { recordRepositoryActivity } from "../services/operationalReportingService.ts";
-import { applyPublicPdfHeaders, isStoredPdfAvailable, publicPdfFileName, readStoredPdf } from "../services/publicPdfService.ts";
+import { applyPublicPdfHeaders, isStoredPdfAvailable, publicPdfFileName, storedPublicPdfSource } from "../services/publicPdfService.ts";
 import { toPublicAuthorReference } from "../services/authorProjectionService.ts";
 import { clientIpFromContext } from "../utils/clientIp.ts";
 import { paperPrintedPages, publicIssueContext } from "../services/issueRenditionService.ts";
@@ -469,16 +469,16 @@ const downloadPublicDocument = async (ctx: RouterContext<any, any, any>) => {
         WHERE id = $1 AND deleted_at IS NULL
     `, [numericId]);
     const document = result.rows[0];
-    const pdf = await readStoredPdf(document?.file_path);
+    const pdf = await storedPublicPdfSource(document?.file_path);
     if (!document || !pdf) {
         ctx.response.status = 404;
         ctx.response.body = { error: "Document not found" };
         return;
     }
 
-    applyPublicPdfHeaders(ctx.response.headers, publicPdfFileName(document.title, `document-${numericId}`), pdf.size);
-    ctx.response.status = 200;
-    ctx.response.body = pdf.bytes;
+    applyPublicPdfHeaders(ctx.response.headers, publicPdfFileName(document.title, `document-${numericId}`));
+    await servePdfRange(ctx, pdf.path, { verifyPdf: true });
+    if (ctx.response.status !== 200 || ctx.request.method === "HEAD") return;
     await recordRepositoryActivity({ recordType: "document", recordId: numericId, audience: "guest", action: "download" }).catch(() => undefined);
 };
 
@@ -1093,21 +1093,16 @@ const downloadDocument = async (ctx: RouterContext<any, any, any>) => {
         ctx.response.headers.set("Cache-Control", "no-store");
         ctx.response.headers.set("X-Content-Type-Options", "nosniff");
         
-        // Stream the file
-        const fileContent = await Deno.readFile(filePath);
-        if (contentType === "application/pdf" &&
-            (fileContent.byteLength < 5 || new TextDecoder().decode(fileContent.subarray(0, 5)) !== "%PDF-")) {
-            ctx.response.status = 415;
-            ctx.response.body = { error: "Document file signature is invalid" };
-            return;
-        }
-        // Record downloads only after a successful attachment delivery. Inline
-        // PDF viewing is a view, not a download, and is already covered by the
-        // authorized metadata/detail instrumentation.
+        await servePdfRange(ctx, filePath, {
+            verifyPdf: contentType === "application/pdf",
+            invalidMessage: "Document file signature is invalid",
+        });
+        if (ctx.response.status !== 200 && ctx.response.status !== 206) return;
+        // Count full attachment responses only, never each resumed byte range.
         const isDownload = disposition !== "inline";
         const readerSession = String(sessionData.role ?? "").toLowerCase() === "user";
         const success = true;
-        if (isDownload && readerSession) {
+        if (isDownload && readerSession && ctx.response.status === 200 && ctx.request.method !== "HEAD") {
             await recordRepositoryActivity({ recordType: "document", recordId: numericId, audience: "registered", action: "download", registeredUserId: sessionData.id }).catch(() => undefined);
         }
         try {
@@ -1124,7 +1119,6 @@ const downloadDocument = async (ctx: RouterContext<any, any, any>) => {
         } catch {
             // Audit logging is non-critical to file delivery.
         }
-        ctx.response.body = fileContent;
         
     } catch (error) {
         ctx.response.status = 500;

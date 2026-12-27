@@ -1,5 +1,8 @@
 import { handleWorkspaceAuth } from "./routes/userRoutes.ts";
 import { isStaffRole, STAFF_WORKSPACE } from "../shared/staffRoles.ts";
+import { servePdfRange } from "./services/pdfRangeService.ts";
+import { deliveryPolicy } from "./middleware/downloads.ts";
+import { downloads } from "./services/downloadManager.ts";
 import { createHmac } from "node:crypto";
 // server.ts
 
@@ -568,6 +571,11 @@ router.all(
 // /api/documents/:id route so "statistics" is not parsed as a document ID.
 router.get("/api/documents/statistics", isAuthenticated, requireCapability("reports:view"), getLegacyStatistics);
 router.get("/api/stats/summary", isAuthenticated, requireCapability("reports:view"), getLegacyStatistics);
+
+router.get("/api/admin/downloads/status", isAuthenticated, isAdmin, (ctx) => {
+  ctx.response.headers.set("Cache-Control", "private, no-store");
+  ctx.response.body = { limits: downloads.limits, ...downloads.snapshot() };
+});
 
 // Register all routes with the router, including any per-route middleware
 // (e.g. isAuthenticated / isAdmin declared on the Route object)
@@ -1747,7 +1755,8 @@ router.get("/api/document-views/stats", isAuthenticated, requireCapability("repo
 });
 
 // Add endpoint to fetch the foreword specifically for a category type of compiled document
-router.get("/api/compiled-documents/:id/foreword", isAuthenticated, isAdmin, async (ctx) => {
+router.get("/api/compiled-documents/:id/foreword", isAuthenticated, isAdmin,
+  deliveryPolicy("/api/compiled-documents/:id/foreword")!, async (ctx) => {
   const id = ctx.params.id;
   
   if (!id) {
@@ -1856,20 +1865,13 @@ router.get("/api/compiled-documents/:id/foreword", isAuthenticated, isAdmin, asy
         ctx.response.headers.set('Pragma', 'no-cache');
         ctx.response.headers.set('Expires', '0');
         
-        // Read and serve the file directly
-        const file = await Deno.readFile(absolutePath);
-        const pdfSignature = new TextDecoder().decode(file.subarray(0, 5));
-        if (file.byteLength < 5 || pdfSignature !== "%PDF-") {
-          ctx.response.status = 415;
-          ctx.response.body = { error: "Foreword file signature is invalid" };
-          return;
-        }
-        if (countedDownload) {
+        await servePdfRange(ctx, absolutePath, { verifyPdf: true, invalidMessage: "Foreword file signature is invalid" });
+        if (ctx.response.status !== 200 && ctx.response.status !== 206) return;
+        if (countedDownload && ctx.response.status === 200 && ctx.request.method !== "HEAD") {
           if (String(ctx.state.user.role).toLowerCase() === "user") {
             await recordRepositoryActivity({ recordType: "compiled", recordId: numericId, audience: "registered", action: "download", registeredUserId: String(ctx.state.user.id) }).catch(() => undefined);
           }
         }
-        ctx.response.body = file;
         await SystemLogsModel.createLog({
           log_type: "document",
           user_id: String(ctx.state.user.id),
