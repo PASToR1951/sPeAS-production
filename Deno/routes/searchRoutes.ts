@@ -1,3 +1,4 @@
+import { CatalogBusyError, catalogSignal } from "../services/databaseTraffic.ts";
 import { Router } from "../deps.ts";
 import { analyticsRateLimit } from "../middleware/rateLimit.ts";
 import { getSearchSuggestions, normalizeSuggestionQuery, SuggestionValidationError } from "../services/searchSuggestionService.ts";
@@ -12,8 +13,15 @@ router.get("/api/search/suggestions", async (ctx) => {
   ctx.response.headers.set("Cache-Control", "private, no-store");
   try {
     ctx.response.status = 200;
-    ctx.response.body = await getSearchSuggestions(query, category, limit);
+    ctx.response.body = await getSearchSuggestions(query, category, limit, catalogSignal(ctx.request.originalRequest));
   } catch (error) {
+    if (error instanceof CatalogBusyError) {
+      const response = error.response();
+      ctx.response.status = response.status;
+      ctx.response.headers = response.headers;
+      ctx.response.body = await response.json();
+      return;
+    }
     ctx.response.status = error instanceof SuggestionValidationError ? 400 : 503;
     ctx.response.body = { error: error instanceof SuggestionValidationError ? "INVALID_SUGGESTION_QUERY" : "SUGGESTIONS_UNAVAILABLE", message: error instanceof SuggestionValidationError ? error.message : "Suggestions are temporarily unavailable." };
   }

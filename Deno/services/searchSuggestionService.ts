@@ -44,17 +44,13 @@ function publicWorksLabel(count: unknown) {
   return `${total} public ${total === 1 ? "work" : "works"}`;
 }
 
-export async function getSearchSuggestions(query: string, category = "All", limit = 8) {
+export async function getSearchSuggestions(query: string, category = "All", limit = 8, signal?: AbortSignal) {
   const normalized = normalizeSuggestionQuery(query);
   validateSuggestionInput(normalized, category);
   const safeLimit = Math.min(Math.max(Number(limit) || 8, 1), 8);
   const term = foldSearchText(normalized);
-  let suggestions: Record<SuggestionType, SearchSuggestion[]>;
-  const connection = await pool.connect();
-  try {
-    await connection.queryArray("BEGIN");
-    await connection.queryArray("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-    await connection.queryArray("SET LOCAL statement_timeout = '3000ms'");
+  const budget = pool.budget(signal);
+  const suggestions = await pool.read<Record<SuggestionType, SearchSuggestion[]>>(budget, async (connection) => {
     const workCategory = categoryClause("w.category", category, 2);
     const workParams = [term, ...workCategory.params, safeLimit];
     const workRows = await connection.queryObject<Record<string, unknown>>(`
@@ -135,28 +131,21 @@ export async function getSearchSuggestions(query: string, category = "All", limi
       WHERE d.deleted_at IS NULL AND d.review_status = 'approved' AND d.is_public IS TRUE AND (d.compiled_parent_id IS NULL OR EXISTS(SELECT 1 FROM compiled_documents parent WHERE parent.id=d.compiled_parent_id AND parent.deleted_at IS NULL AND parent.review_status='approved' AND NOT parent.contents_needs_resolution)) AND ${matchesSearch("k.term")} ${classificationCategory.sql}
       GROUP BY k.id ORDER BY match_rank, public_work_count DESC, LOWER(k.term) LIMIT $${classificationCategory.params.length + 2}
     `, [term, ...classificationCategory.params, safeLimit]);
-    await connection.queryArray("COMMIT");
-
-    suggestions = {
+    return {
       work: workRows.rows.map((row) => ({ key: `work:${row.record_type}:${row.id}`, type: "work", label: String(row.title || "Untitled work"), description: `${String(row.category || "Research")} · ${String(row.authors || "Unknown author")}`, href: `/pages/${row.record_type === "compiled" ? "guest-compiled" : "guest-single"}.html?id=${encodeURIComponent(String(row.public_id))}` })),
       news: newsRows.rows.map((row) => ({ key: `news:${row.id}`, type: "news", label: String(row.title || "Untitled article"), description: `News · ${String(row.author_name || "Office of Research & Publications")}`, href: getNewsArticlePath(String(row.slug)) })),
       author: authorRows.rows.map((row) => ({ key: `author:${row.id}`, type: "author", label: String(row.full_name), description: `${String(row.department || row.affiliation || "Author")} · ${publicWorksLabel(row.public_work_count)}`, href: `/pages/authorprofile.html?id=${encodeURIComponent(String(row.id))}` })),
       topic: topicRows.rows.map((row) => ({ key: `topic:${row.id}`, type: "topic", label: String(row.name), description: `Approved topic · ${publicWorksLabel(row.public_work_count)}`, href: `/pages/searchResultsPage.html?topic=${encodeURIComponent(String(row.id))}` })),
       keyword: keywordRows.rows.map((row) => ({ key: `keyword:${row.id}`, type: "keyword", label: String(row.term), description: `Keyword · ${publicWorksLabel(row.public_work_count)}`, href: `/pages/searchResultsPage.html?keyword=${encodeURIComponent(String(row.term))}` })),
     };
-  } catch (error) {
-    await connection.queryArray("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    connection.release();
-  }
+  });
 
   let spellingSuggestion: string | undefined;
   if (!suggestions.work.length && term.length >= 3 && /\p{L}/u.test(term)) {
     const catalog = await fetchDocuments({
       search: normalized, category, limit: safeLimit, sort: "publication_date", order: "DESC",
       contextualSearch: true, suggestSpelling: true, publicOnly: true,
-    });
+    }, budget);
     suggestions.work = catalog.documents.flatMap((work) => {
       if (!work.public_id) return [];
       return [{

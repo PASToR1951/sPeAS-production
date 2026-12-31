@@ -1,0 +1,63 @@
+rule_files:
+  - traffic.rules.yml
+evaluation_interval: 15s
+tests:
+  - name: high edge refusals and high web pool pressure
+    interval: 15s
+    input_series:
+      - series: 'peas_edge_requests_total{class="search",status="429",outcome="rate"}'
+        values: '0+1x20'
+      - series: 'peas_edge_requests_total{class="search",status="200",outcome="passed"}'
+        values: '0+19x20'
+      - series: 'peas_db_limit'
+        values: '20+0x20'
+      - series: 'peas_db_in_use'
+        values: '17+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PeasEdgeRefusals
+        exp_alerts:
+          - exp_labels: {severity: warning, component: edge}
+            exp_annotations:
+              summary: "Over 2% of requests were limited by nginx in the last five minutes. Check shared addresses."
+      - eval_time: 2m45s
+        alertname: PeasPoolBusy
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: PeasPoolBusy
+        exp_alerts:
+          - exp_labels: {severity: warning, component: database}
+            exp_annotations:
+              summary: "Web database pool above 80% for three minutes. Inspect waiters and query timeouts."
+  - name: sparse traffic and upstream refusals do not page as proxy or application faults
+    interval: 15s
+    input_series:
+      - series: 'peas_edge_requests_total{class="search",status="429",outcome="connections"}'
+        values: '0+1x20'
+      - series: 'peas_edge_requests_total{class="search",status="429",outcome="passed"}'
+        values: '0+1x20'
+      - series: 'peas_requests_total{class="search",status="503",outcome="refused"}'
+        values: '0+10x20'
+      - series: 'peas_requests_total{class="search",status="200",outcome="served"}'
+        values: '0+20x20'
+      - series: peas_readiness_failures
+        values: '0 1 2 3 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PeasEdgeRefusals
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: PeasUnexpectedErrors
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: PeasReadiness
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: PeasReadiness
+        exp_alerts:
+          - exp_labels: {severity: critical, component: web}
+            exp_annotations:
+              summary: "Three consecutive database readiness checks failed. Check PostgreSQL and the pool."
+      - eval_time: 1m
+        alertname: PeasReadiness
+        exp_alerts: []

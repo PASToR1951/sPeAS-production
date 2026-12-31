@@ -1,3 +1,5 @@
+import { Histogram } from "./trafficHistogram.ts";
+
 // One scheduler per web process. Each nonempty FIFO gets one turn per pass.
 export interface DownloadLimits {
   active: number;
@@ -31,6 +33,7 @@ type Admission = Release | 429 | 503 | "aborted";
 type Waiter = (result: Admission) => void;
 
 export class DownloadManager {
+  readonly waits = new Histogram();
   private readonly running = new Map<string, number>();
   private readonly queues = new Map<string, Waiter[]>();
   private readonly stats = {
@@ -42,6 +45,7 @@ export class DownloadManager {
     admitted: 0,
     rejected: 0,
     timedOut: 0,
+    idle: 0,
     abandoned: 0,
     finished: 0,
     cancelled: 0,
@@ -51,6 +55,10 @@ export class DownloadManager {
   };
 
   constructor(readonly limits: DownloadLimits = defaults) {}
+
+  recordIdle() {
+    this.stats.idle++;
+  }
 
   snapshot() {
     return { ...this.stats };
@@ -92,7 +100,10 @@ export class DownloadManager {
 
   async acquire(key: string, signal?: AbortSignal): Promise<Admission> {
     if (signal?.aborted) return "aborted";
-    if (this.available(key)) return this.start(key);
+    if (this.available(key)) {
+      this.waits.observe(0);
+      return this.start(key);
+    }
     const queue = this.queues.get(key) ?? [];
     const s = this.stats;
     if (
@@ -102,11 +113,13 @@ export class DownloadManager {
       s.rejected++;
       return queue.length >= this.limits.waitingPerReader ? 429 : 503;
     }
+    const queuedAt = performance.now();
     return await new Promise<Admission>((resolve) => {
       const finish: Waiter = (result) => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
         s.waiting--;
+        if (typeof result === "function") this.waits.observe((performance.now() - queuedAt) / 1000);
         resolve(result);
       };
       const remove = (result: "aborted" | 503) => {
@@ -132,6 +145,7 @@ export class DownloadManager {
     body: ReadableStream<Uint8Array>,
     release: Release,
     signal?: AbortSignal,
+    onIdle?: () => void,
   ) {
     const reader = body.getReader();
     let timer: ReturnType<typeof setTimeout>;
@@ -155,7 +169,10 @@ export class DownloadManager {
     };
     const reset = () => {
       clearTimeout(timer);
-      timer = setTimeout(abort, this.limits.idleMs);
+      timer = setTimeout(() => {
+        onIdle?.();
+        abort();
+      }, this.limits.idleMs);
     };
     return new ReadableStream<Uint8Array>({
       start(output) {

@@ -7,8 +7,59 @@ limit_req_zone $binary_remote_addr zone=peas_general:10m rate=300r/m;
 limit_req_zone $binary_remote_addr zone=peas_download:10m rate=60r/m;
 limit_req_zone $binary_remote_addr zone=peas_mutation:10m rate=30r/m;
 limit_conn_zone $binary_remote_addr zone=peas_download_connections:10m;
-limit_req_status 429;
-limit_conn_status 429;
+# See README.md. Unrendered policy markers leave new limits disabled.
+# Never use a raw path, query, address or caller-provided value as a log label.
+map "$arg_disposition:$arg_inline" $peas_document {
+    default download;
+    ~^inline:|:true$ inline;
+}
+map $arg_download $peas_paper {
+    default inline;
+    true download;
+}
+map $arg_disposition $peas_cover {
+    default inline;
+    attachment download;
+}
+map $arg_disposition $peas_foreword {
+    default download;
+    inline inline;
+}
+map "$request_method:$uri" $peas_class {
+    default fallback;
+    ~*^(GET|HEAD):/(health/(live|ready)|ping)/?$ health;
+    "~^(GET|HEAD):/react-ui/(chunks|assets)/[A-Za-z0-9._-]+-[a-zA-Z0-9_-]{8,}\\.(js|css|woff2?)$" asset;
+    ~*^[A-Z]+:/api/auth/ auth;
+    ~*^[A-Z]+:/api/contact-inquiries/?$ contact;
+    ~*^[A-Z]+:/api/(search/analytics|analytics/.+|(author|page|document)-visits|security/csp-report)/?$ events;
+    ~*^[A-Z]+:/api/.+/export/?$ export;
+    ~*^POST:/api/((content/)?upload|content/upload/jobs/[^/]+/retry|admin/news/(media/uploads|assets))/?$ upload;
+    ~*^POST:/api/admin/import-batches(/[^/]+/(assets|items|revision/prepare))?/?$ upload;
+    ~*^POST:/api/(compiled-documents|staff/submissions)/[^/]+/complete/prepare/?$ upload;
+    ~*^(POST|PUT|PATCH|DELETE):/api/(admin|staff|documents|compiled-documents|content|document-edit|document-classifications|user|authors)(/|$) write;
+    ~*^(GET|HEAD):/api/(search/suggestions|.+/related)/?$ optional;
+    ~*^(GET|HEAD):/api/(documents|authors/search)/?$ search;
+    ~*^(GET|HEAD):/api/(admin/)?news/media/ media;
+    ~*^(GET|HEAD):/api/.+/(pages|cover/image)/[^/]+/?$ render;
+    ~*^(GET|HEAD):/api/(((public/)?(compiled-)?documents|admin/import-batches|staff/submissions)/.+/(inline|preview)|content/upload/jobs/[^/]+/assets/[^/]+)/?$ inline;
+    ~*^(GET|HEAD):/api/documents/[^/]+/download/?$ $peas_document;
+    ~*^(GET|HEAD):/api/papers/[^/]+/stream/?$ $peas_paper;
+    ~*^(GET|HEAD):/api/compiled-documents/[^/]+/cover/?$ $peas_cover;
+    ~*^(GET|HEAD):/api/compiled-documents/[^/]+/foreword/?$ $peas_foreword;
+    ~*^(GET|HEAD):/api/((public/)?compiled-documents/[^/]+/(complete|compilation|cover|foreword)|public/documents/[^/]+|admin/import-batches/[^/]+/assets/[^/]+)/download/?$ download;
+    ~*^(GET|HEAD):/api/admin/import-batches/[^/]+/exports/[^/]+/?$ download;
+    ~*^(GET|HEAD):/api/(public/|guest/)?(compiled-)?documents/[^/]+(/(authors|children|contents))?/?$ detail;
+    ~*^(GET|HEAD):/($|pages/.+\.html$|index\.html$|news\.html$) page;
+}
+map $peas_class $peas_lane {
+    default general;
+    health health;
+    auth essential;
+    write essential;
+    asset asset;
+}
+log_format peas_traffic '$msec $request_time $peas_class $status $bytes_sent $limit_req_status $limit_conn_status';
+# PEAS_ZONES
 # Only add a retry hint when nginx itself rejected the request.
 map "$limit_conn_status:$limit_req_status" $peas_edge_retry {
     default "";
@@ -24,6 +75,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name {{PEAS_PUBLIC_HOSTNAME}};
+    # PEAS_ACCESS_LOG
 
     # Release 1 compatibility URLs can contain legacy confirmation or
     # management tokens. Never write those request targets to access logs.
@@ -36,7 +88,9 @@ server {
         return 410 "PeAS Repository Updates has been discontinued. No further newsletter messages will be sent.\n";
     }
 
-    return 301 https://$server_name$request_uri;
+    location / {
+        return 301 https://$server_name$request_uri;
+    }
 }
 
 server {
@@ -44,6 +98,7 @@ server {
     listen [::]:443 ssl;
     http2 on;
     server_name {{PEAS_PUBLIC_HOSTNAME}};
+    # PEAS_ACCESS_LOG
 
     ssl_certificate {{TLS_CERTIFICATE_PATH}};
     ssl_certificate_key {{TLS_PRIVATE_KEY_PATH}};
@@ -57,7 +112,32 @@ server {
     add_header Retry-After $peas_edge_retry always;
     client_max_body_size 100m;
 
-    if ($request_method = TRACE) {
+    # Scope the rejection status to this host, including when nginx is shared.
+    limit_req_status 429;
+    limit_conn_status 429;
+    client_header_timeout 15s;
+    client_body_timeout 60s;
+    proxy_http_version 1.1;
+    proxy_set_header Host $server_name;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $server_name;
+    proxy_set_header Forwarded "";
+    proxy_set_header CF-Connecting-IP "";
+    proxy_set_header True-Client-IP "";
+    proxy_set_header Connection "";
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+    proxy_cache off;  # PEAS_CACHE_POLICY
+
+    error_page 413 = @peas_too_large;
+    location @peas_too_large {
+        default_type application/json;
+        return 413 '{"error":"This request exceeds the upload size limit. Reduce the file or message size and try again."}';
+    }
+
+    if ($request_method !~ ^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$) {
         return 405;
     }
 
@@ -79,60 +159,47 @@ server {
         limit_conn peas_download_connections 100;
         proxy_buffering off;
         send_timeout 60s;
+        # PEAS_LIMITS
         proxy_pass http://peas_native_app;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header Forwarded "";
-        proxy_set_header Connection "";
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
     }
 
-    location ~ ^/api/(auth/|contact-inquiries$|security/csp-report$) {
+    location ~ ^/api/(contact-inquiries|security/csp-report)/?$ {
+        client_max_body_size 16k;
         limit_req zone=peas_mutation burst=10 nodelay;
+        # PEAS_LIMITS
         proxy_pass http://peas_native_app;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header Forwarded "";
-        proxy_set_header Connection "";
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
+    }
+
+    location ~ ^/api/auth/ {
+        client_max_body_size 1m;
+        limit_req zone=peas_mutation burst=10 nodelay;
+        # PEAS_LIMITS
+        proxy_pass http://peas_native_app;
+    }
+
+    # 100,000,000 bytes of source files plus the application's multipart envelope.
+    location ~ ^/api/(content/)?upload/?$ {
+        client_max_body_size 110000000;
+        limit_req zone=peas_general burst=100 nodelay;
+        # PEAS_LIMITS
+        proxy_pass http://peas_native_app;
+    }
+
+    location ~ ^/api/admin/news/media/uploads/[^/]+/parts/[0-9]+/?$ {
+        client_max_body_size 16m;
+        limit_req zone=peas_general burst=100 nodelay;
+        # PEAS_LIMITS
+        proxy_pass http://peas_native_app;
     }
 
     location /api/ {
         limit_req zone=peas_general burst=100 nodelay;
+        # PEAS_LIMITS
         proxy_pass http://peas_native_app;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header Forwarded "";
-        proxy_set_header Connection "";
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
     }
 
     location / {
+        # PEAS_LIMITS
         proxy_pass http://peas_native_app;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header X-Forwarded-Host $host;
-        proxy_set_header Forwarded "";
-        proxy_set_header Connection "";
-        proxy_read_timeout 300s;
-        proxy_send_timeout 300s;
     }
 }

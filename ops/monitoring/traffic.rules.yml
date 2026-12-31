@@ -1,0 +1,102 @@
+groups:
+  - name: peas-traffic
+    rules:
+      - record: peas:edge_requests:5m
+        expr: sum(increase(peas_edge_requests_total[5m]))
+      - record: peas:interactive_p95_seconds:5m
+        expr: histogram_quantile(0.95, sum by (class, le) (rate(peas_read_seconds_bucket[5m])))
+      - record: peas:download_wait_p95_seconds:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(peas_download_wait_seconds_bucket[5m])))
+      - alert: PeasMissingCollector
+        expr: up{job=~"peas-.+"} == 0
+        for: 2m
+        labels: {severity: critical, component: monitoring}
+        annotations:
+          summary: "A configured PeAS scrape target is unreachable. Check the direct peer and listener."
+      - alert: PeasInvalidPolicy
+        expr: peas_policy_valid == 0
+        labels: {severity: warning, component: web}
+        annotations:
+          summary: "Check the traffic policy syntax, size and permissions. Last valid limits remain in use."
+      - alert: PeasRecoveryHeld
+        expr: peas_recovery_hold == 1
+        labels: {severity: warning, component: web}
+        annotations:
+          summary: "Inspect local sampling gaps before acknowledging the current recovery hold."
+      - alert: PeasEdgeLog
+        expr: peas_edge_log_ready == 0 or increase(peas_edge_invalid_lines_total[5m]) > 0
+        labels: {severity: warning, component: edge}
+        annotations:
+          summary: "Check the structured nginx log, rotation and exporter permissions."
+      - alert: PeasEdgeRefusals
+        expr: |
+          (sum(increase(peas_edge_requests_total{status="429",outcome=~"rate|connections"}[5m]))
+          / peas:edge_requests:5m > 0.02) and (peas:edge_requests:5m >= 100)
+        labels: {severity: warning, component: edge}
+        annotations:
+          summary: "Over 2% of requests were limited by nginx in the last five minutes. Check shared addresses."
+      - alert: PeasReadiness
+        expr: peas_readiness_failures >= 3
+        labels: {severity: critical, component: web}
+        annotations:
+          summary: "Three consecutive database readiness checks failed. Check PostgreSQL and the pool."
+      - alert: PeasPressure
+        expr: peas_mode{state="overloaded"} == 1
+        labels: {severity: critical, component: web}
+        annotations:
+          summary: "Overload detected. Check peas_traffic_enforcing and the override before changing limits."
+      - alert: PeasSlowReads
+        expr: |
+          (peas:interactive_p95_seconds:5m > 1.5)
+          and on(class) (sum by(class) (increase(peas_read_seconds_count[5m])) >= 100)
+        labels: {severity: warning, component: web}
+        annotations:
+          summary: "Successful interactive reads are slow. Check class concurrency and database timeouts."
+      - alert: PeasUnexpectedErrors
+        expr: |
+          (sum(increase(peas_requests_total{outcome="error",class!~"health|asset"}[5m])) /
+          sum(increase(peas_requests_total{outcome!="refused",class!~"health|asset"}[5m])) > 0.01)
+          and (sum(increase(peas_requests_total{outcome!="refused",class!~"health|asset"}[5m])) >= 100)
+        labels: {severity: critical, component: web}
+        annotations:
+          summary: "Unexpected application errors exceed 1% in the last five minutes."
+      - alert: PeasPoolBusy
+        expr: peas_db_in_use / peas_db_limit > 0.8
+        for: 3m
+        labels: {severity: warning, component: database}
+        annotations:
+          summary: "Web database pool above 80% for three minutes. Inspect waiters and query timeouts."
+      - alert: PeasDownloadExpiry
+        expr: increase(peas_download_timeouts_total[5m]) >= 2
+        labels: {severity: warning, component: downloads}
+        annotations:
+          summary: "Multiple download permits expired while queued. Check bandwidth and transfer times."
+      - alert: PeasWorkerSampleStale
+        expr: time() - peas_job_sample_timestamp_seconds > 60
+        for: 1m
+        labels: {severity: warning, component: workers}
+        annotations:
+          summary: "Worker sampling stalled. Check the pool and the read-only sample query."
+      # Provisional thresholds. Set these per the agreed job deadlines.
+      - alert: PeasOldJob
+        expr: peas_oldest_job_seconds > 900
+        for: 1m
+        labels: {severity: warning, component: workers}
+        annotations:
+          summary: "Eligible work has waited over 15 minutes. Check pauses and worker diagnostics."
+      - alert: PeasStaleWorker
+        expr: |
+          (time() - peas_worker_heartbeat_timestamp_seconds > 180)
+          and on (instance, worker) (peas_oldest_job_seconds > 0)
+        for: 1m
+        labels: {severity: critical, component: workers}
+        annotations:
+          summary: "Work is pending and the worker heartbeat is stale or absent."
+      - alert: PeasDiskSpace
+        expr: |
+          windows_logical_disk_free_bytes{job="peas-windows",volume=~"[A-Za-z]:"}
+          / windows_logical_disk_size_bytes{job="peas-windows",volume=~"[A-Za-z]:"} < 0.15
+        for: 2m
+        labels: {severity: warning, component: windows}
+        annotations:
+          summary: "Free space below 15% on a monitored volume. Check storage and log rotation."

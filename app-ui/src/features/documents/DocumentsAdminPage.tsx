@@ -27,7 +27,7 @@ import type { DocumentCategory } from "../../lib/constants/categories";
 import { CATEGORY_ORDER, getCategoryMeta } from "../../lib/constants/categories";
 import { PeasDocumentCard, PeasCompiledDocumentCard } from "../../components/documents/DocumentCards";
 import { PeasEmptyState, PeasErrorState, PeasLoadingState } from "../../components/feedback/PeasStates";
-import { PdfPageLoading } from "../../components/documents/SimplePdfReader";
+import { PdfPageLoading, usePdfRecovery } from "../../components/documents/SimplePdfReader";
 import { PeasPagination } from "../../components/data-display/PeasPagination";
 import { Reveal } from "../../components/motion/Reveal";
 import { Button } from "../../components/ui/button";
@@ -1115,6 +1115,8 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const url = `/api/documents/${documentId}/download?disposition=inline`;
+  const { pauseOnBusy, busyPanel, retryAt } = usePdfRecovery(url);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [fitScale, setFitScale] = useState(1);
@@ -1125,14 +1127,17 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
   onLoadedRef.current = onLoaded;
   onErrorRef.current = onError;
 
+  useEffect(() => { setPage(1); setZoom(1); }, [documentId]);
   useEffect(() => {
     let active = true;
-    setPdf(null); setPage(1); setZoom(1);
-    getDocument({ url: `/api/documents/${documentId}/download?disposition=inline`, withCredentials: true }).promise
+    setPdf(null);
+    if (retryAt) return;
+    const loading = getDocument({ url, withCredentials: true, disableAutoFetch: true, disableStream: true, rangeChunkSize: 65536 });
+    loading.promise
       .then((loaded) => { if (active) { setPdf(loaded); onLoadedRef.current(); } })
-      .catch((error: unknown) => { if (active) onErrorRef.current(error instanceof Error && ("status" in error ? Number((error as { status?: unknown }).status) === 404 : /404|not found/iu.test(error.message))); });
-    return () => { active = false; };
-  }, [documentId]);
+      .catch((error: unknown) => { if (active && !pauseOnBusy(error)) onErrorRef.current(error instanceof Error && ("status" in error ? Number((error as { status?: unknown }).status) === 404 : /404|not found/iu.test(error.message))); });
+    return () => { active = false; renderTaskRef.current?.cancel(); void loading.destroy(); };
+  }, [url, retryAt]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -1175,10 +1180,10 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
       canvas.style.height = `${viewport.height}px`;
       const task = pdfPage.render({ canvas, canvasContext: context, viewport, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : undefined });
       renderTaskRef.current = task;
-      try { await task.promise; } catch { /* stale/cancelled renders are ignored */ }
+      try { await task.promise; }
       finally { if (renderTaskRef.current === task) renderTaskRef.current = null; }
     };
-    void render().catch(() => undefined);
+    void render().catch((error) => { if (active) pauseOnBusy(error); });
     return () => {
       active = false;
       renderTaskRef.current?.cancel();
@@ -1200,7 +1205,7 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
   return <div ref={readerRef} className="peas-simple-pdf-reader" aria-label={`PDF reader for ${title}`}>
     <div className="peas-simple-pdf-reader__toolbar" role="toolbar" aria-label="PDF reader controls">
       <button type="button" aria-label="Previous page" disabled={!pdf || page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ChevronLeft aria-hidden="true" /></button>
-      <label><span className="peas-visually-hidden">Page number</span><input aria-label="Page number" type="number" min={1} max={total || 1} value={page} onChange={(event) => setPage(Math.min(total || 1, Math.max(1, Number(event.currentTarget.value) || 1)))} /><span>of {total || "—"}</span></label>
+      <label><span className="peas-visually-hidden">Page number</span><input aria-label="Page number" disabled={!pdf} type="number" min={1} max={total || 1} value={page} onChange={(event) => setPage(Math.min(total || 1, Math.max(1, Number(event.currentTarget.value) || 1)))} /><span>of {total || "—"}</span></label>
       <button type="button" aria-label="Next page" disabled={!pdf || page >= total} onClick={() => setPage((value) => Math.min(total, value + 1))}><ChevronRight aria-hidden="true" /></button>
       <span className="peas-simple-pdf-reader__divider" aria-hidden="true" />
       <button type="button" aria-label="Zoom out" disabled={zoom <= 0.7} onClick={() => setZoom((value) => Math.max(0.7, value - 0.1))}><Minus aria-hidden="true" /></button>
@@ -1210,7 +1215,7 @@ function SimplePdfReader({ documentId, title, onLoaded, onError }: { documentId:
       <button type="button" aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}</button>
     </div>
     <div ref={stageRef} className="peas-simple-pdf-reader__stage">
-      {pdf ? <div className="peas-pdf-page"><canvas ref={canvasRef} /></div> : <PdfPageLoading />}
+      {busyPanel ?? (pdf ? <div className="peas-pdf-page"><canvas ref={canvasRef} /></div> : <PdfPageLoading />)}
     </div>
   </div>;
 }

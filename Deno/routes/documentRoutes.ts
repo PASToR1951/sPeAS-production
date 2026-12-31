@@ -1,3 +1,4 @@
+import { catalogSignal } from "../services/databaseTraffic.ts";
 import { confirmPdfDateOverride } from "../services/pdfMetadataReview.ts";
 import type { PdfDateOverride } from "../../shared/pdfMetadata.ts";
 import { Route } from "./index.ts";
@@ -101,7 +102,8 @@ const getDocuments = async (ctx: RouterContext<any, any, any>) => {
     // Convert context to Request
     const request = new Request(requestUrl.toString(), {
         method: ctx.request.method,
-        headers: ctx.request.headers
+        headers: ctx.request.headers,
+        signal: catalogSignal(ctx.request.originalRequest),
     });
     
     const response = await handleFetchDocuments(request);

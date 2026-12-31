@@ -156,7 +156,7 @@ Deno.test("guest cookies are stable, signed, scoped and separate behind one IP, 
   assertEquals(readerKey(context(pair, "staff-1")), "account:staff-1");
 });
 
-Deno.test("HTTP policy reports queue limits, releases on handler failure and skips inline viewing", async () => {
+Deno.test("HTTP policy reports queue limits, releases on handler failure and separates inline viewing", async () => {
   const manager = new DownloadManager({
     ...defaults,
     active: 1,
@@ -181,7 +181,7 @@ Deno.test("HTTP policy reports queue limits, releases on handler failure and ski
     }, manager)
   );
   assertEquals(manager.snapshot().active, 0);
-  assertEquals(deliveryPolicy("/api/public/documents/:id/inline"), undefined);
+  assert(deliveryPolicy("/api/public/documents/:id/inline"));
   for (
     const path of [
       "documents/:id/download",

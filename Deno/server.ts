@@ -17,6 +17,8 @@ import type { Context, RouterContext } from "./deps.ts";
 import { getErrorMessage } from "./utils/errorHandler.ts";
 import { ensureDir } from "https://deno.land/std@0.190.0/fs/ensure_dir.ts";
 import { join, resolve } from "https://deno.land/std@0.190.0/path/mod.ts";
+import { createTrafficRuntime } from "./services/trafficRuntime.ts";
+import { sampleTrafficJobs } from "./services/trafficJobs.ts";
 import { connectToDb, diagnoseDatabaseIssues } from "./db/denopost_conn.ts"; // Using connectToDb from conn.ts
 import { client } from "./db/denopost_conn.ts"; // Client for database queries
 import { routes } from "./routes/index.ts"; // All route handlers in one file
@@ -233,6 +235,8 @@ async function verifyLegacyVisitCounterTables() {
 // Apply browser security headers outside every other middleware so generated
 // errors and route-specific responses receive the same policy.
 app.use(securityHeadersMiddleware);
+const traffic = await createTrafficRuntime();
+app.use(traffic.middleware);
 
 // Receive browser-generated CSP reports before static routing. The receiver is
 // public by design, but it is body-bounded, per-client limited, and persists
@@ -1514,7 +1518,12 @@ async function startServer() {
     
     // Start the server
     console.log(`[peas-server] Starting server on ${HOST}:${PORT} (Network accessible)...`);
-    await app.listen({ port: Number(PORT), hostname: HOST });
+    const stopTraffic = traffic.start(() => databaseReadiness.check(), sampleTrafficJobs);
+    try {
+      await app.listen({ port: Number(PORT), hostname: HOST });
+    } finally {
+      await stopTraffic();
+    }
   } catch (error) {
     console.error("Fatal error during server startup:", error);
     Deno.exit(1);

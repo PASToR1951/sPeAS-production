@@ -1,0 +1,31 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+  evaluation_interval: 15s
+  external_labels:
+    service: peas
+
+rule_files:
+  - traffic.rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]
+
+# For a separate collector configure the exact private addresses and restrict
+# each service at the host firewall. Never scrape the public application.
+scrape_configs:
+  - job_name: peas-web
+    static_configs:
+      - targets: ["127.0.0.1:9464"]
+  - job_name: peas-edge
+    static_configs:
+      - targets: ["127.0.0.1:9465"]
+  # Enable only after windows_exporter is restricted to the collector.
+  # - job_name: peas-windows
+  #   static_configs:
+  #     - targets: ["127.0.0.1:9182"]
+  - job_name: peas-alertmanager
+    static_configs:
+      - targets: ["127.0.0.1:9093"]

@@ -50,16 +50,24 @@ export function readerKey(ctx: Context) {
   return id ? "guest:" + id : "ip:" + clientIpFromContext(ctx);
 }
 
+export function requestSignal(ctx: Context) {
+  // Oak 12 exposes the native Request only on Deno adapters.
+  const native = ctx.request.originalRequest;
+  return native && "request" in native && native.request instanceof Request
+    ? native.request.signal
+    : undefined;
+}
+
+export async function admitInline(ctx: Context, next: () => Promise<unknown>) {
+  if (ctx.state.admitInline?.() !== false) await next();
+}
+
 export async function manageDownload(
   ctx: Context,
   next: () => Promise<unknown>,
   manager: DownloadManager = downloads,
 ) {
-  // Oak 12 exposes the native Request only on Deno adapters.
-  const native = ctx.request.originalRequest;
-  const signal = "request" in native && native.request instanceof Request
-    ? native.request.signal
-    : undefined;
+  const signal = requestSignal(ctx);
   const permit = await manager.acquire(readerKey(ctx), signal);
   if (permit === "aborted") return;
   if (typeof permit === "number") {
@@ -90,7 +98,12 @@ export async function manageDownload(
       );
     }
     ctx.response.headers.set("X-Accel-Buffering", "no");
-    ctx.response.body = manager.track(body, permit, signal);
+    ctx.response.body = manager.track(
+      body,
+      permit,
+      signal,
+      () => manager.recordIdle(),
+    );
   } catch (error) {
     permit("failed");
     throw error;
@@ -106,6 +119,7 @@ export function deliveryPolicy(path: string) {
       if (ctx.response.status === 200) guest(ctx);
     };
   }
+  if (/\/(inline|preview)$/.test(path)) return admitInline;
   if (
     path.endsWith("/download") || path.endsWith("/exports/:exportId") ||
     path === "/api/compiled-documents/:id/cover" ||
@@ -122,7 +136,7 @@ export function deliveryPolicy(path: string) {
         ? query.get("disposition") === "inline" ||
           query.get("inline") === "true"
         : path.endsWith("/foreword") && query.get("disposition") === "inline";
-      if (inline) await next();
+      if (inline) await admitInline(ctx, next);
       else await manageDownload(ctx, next);
     };
   }

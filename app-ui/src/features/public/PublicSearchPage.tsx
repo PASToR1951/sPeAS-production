@@ -9,7 +9,8 @@ import { usePublicSession } from "../../components/public/PublicSessionProvider"
 import { InlineSkeleton, Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
 import { fetchAvailablePublicationYears, fetchCategories, fetchDocuments } from "../../lib/api/documents";
-import { getErrorMessage } from "../../lib/api/http";
+import { ApiError, getErrorMessage } from "../../lib/api/http";
+import { useRetryBlocked } from "../../lib/useRetryBlocked";
 import type { CategoryCount, DocumentsPageResult } from "../../lib/api/types";
 import { CATEGORY_ORDER, getCategoryMeta, normalizeCategory, type DocumentCategory } from "../../lib/constants/categories";
 import { fetchPublicStats, fetchPublicTopic } from "../../lib/api/public";
@@ -35,6 +36,9 @@ export function PublicSearchPage() {
   const [result, setResult] = useState<DocumentsPageResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const [retryAt, setRetryAt] = useState<number>();
+  const retryBlocked = useRetryBlocked(retryAt);
   const activeRequest = useRef<AbortController | null>(null);
   const resultsSection = useRef<HTMLElement>(null);
   const resultsTitle = useRef<HTMLHeadingElement>(null);
@@ -50,7 +54,7 @@ export function PublicSearchPage() {
     setError("");
     updateSearchUrl({ query: submittedQuery, mode: queryMode, topic: topicFilter, year: yearFilter, category, sort, page });
 
-    fetchDocuments({
+    const search = () => fetchDocuments({
       page,
       size: PAGE_SIZE,
       sort,
@@ -61,7 +65,29 @@ export function PublicSearchPage() {
       keyword: queryMode === "keyword" ? submittedQuery : undefined,
       topic: topicFilter || undefined,
       year: yearFilter || undefined,
-    }, controller.signal)
+    }, controller.signal);
+    setRetrying(false);
+    setRetryAt(undefined);
+    search()
+      .catch((reason) => {
+        // Only this public catalog GET is safe to replay. Long waits and
+        // second failures always require an explicit action.
+        if (controller.signal.aborted || !(reason instanceof ApiError) || !reason.retryAt) throw reason;
+        const delay = Math.max(0, reason.retryAt - Date.now());
+        if (delay > 30_000) throw reason;
+        setRetrying(true);
+        return new Promise<DocumentsPageResult>((resolve, reject) => {
+          const timer = window.setTimeout(() => {
+            if (controller.signal.aborted || document.hidden) return reject(reason);
+            setRetrying(false);
+            resolve(search());
+          }, delay + Math.floor(Math.random() * 1000));
+          controller.signal.addEventListener("abort", () => {
+            window.clearTimeout(timer);
+            reject(reason);
+          }, { once: true });
+        });
+      })
       .then((nextResult) => {
         if (controller.signal.aborted) return;
         setResult(nextResult);
@@ -69,10 +95,20 @@ export function PublicSearchPage() {
       })
       .catch((searchError) => {
         if (controller.signal.aborted) return;
-        setError(getErrorMessage(searchError));
+        if (searchError instanceof ApiError && searchError.retryAt) {
+          setRetryAt(searchError.retryAt);
+          setError("The archive is temporarily busy. Your search and filters are still here.");
+        } else {
+          setError(getErrorMessage(searchError));
+        }
         setResult(null);
       })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        activeRequest.current = null;
+        setRetrying(false);
+        setLoading(false);
+      });
   }, [category, page, queryMode, sort, submittedQuery, topicFilter, yearFilter]);
 
   useEffect(() => {
@@ -99,6 +135,11 @@ export function PublicSearchPage() {
 
   useLayoutEffect(() => {
     if (loading || !scrollAfterPagination.current) return;
+    if (error) {
+      scrollAfterPagination.current = false;
+      resultsSection.current?.style.removeProperty("padding-block-end");
+      return;
+    }
     scrollAfterPagination.current = false;
     const section = resultsSection.current;
     const title = resultsTitle.current;
@@ -127,11 +168,11 @@ export function PublicSearchPage() {
     document.addEventListener("scrollend", releaseSpace);
     window.scrollTo({ top, behavior: "smooth" });
     return releaseSpace;
-  }, [loading]);
+  }, [loading, error]);
 
   useEffect(() => {
     const refreshVisibleCatalog = () => {
-      if (document.visibilityState !== "visible") return;
+      if (document.visibilityState !== "visible" || activeRequest.current || error) return;
       void loadResults();
       void fetchCategories().then(setCategories).catch(() => undefined);
       void fetchAvailablePublicationYears().then(setPublicationYears).catch(() => undefined);
@@ -144,7 +185,7 @@ export function PublicSearchPage() {
       window.removeEventListener("focus", refreshVisibleCatalog);
       document.removeEventListener("visibilitychange", refreshVisibleCatalog);
     };
-  }, [loadResults]);
+  }, [loadResults, error]);
 
   useEffect(() => {
     const topicId = Number(topicFilter);
@@ -165,10 +206,10 @@ export function PublicSearchPage() {
   }, [topicFilter]);
 
   useEffect(() => {
-    if (loading || !submittedQuery) return;
+    if (loading || error || !result || !submittedQuery) return;
     const pending = consumePendingSearch(submittedQuery);
     if (pending?.source) void recordSearchEvent({ query: submittedQuery, source: pending.source, action: "submit", resultCount: result?.totalCount ?? 0 });
-  }, [loading, result?.totalCount, submittedQuery]);
+  }, [loading, error, result, submittedQuery]);
 
   const totalCount = result?.totalCount ?? 0;
   const visibleCount = result?.documents.length ?? 0;
@@ -204,6 +245,10 @@ export function PublicSearchPage() {
   };
   const submitSearch = (value: string) => {
     markPendingSearch(value, "results");
+    if (error && page === 1 && queryMode === "search" && submittedQuery === value.trim()) {
+      if (!retryBlocked) loadResults();
+      return;
+    }
     setPage(1);
     setQueryMode("search");
     setSubmittedQuery(value.trim());
@@ -304,7 +349,7 @@ export function PublicSearchPage() {
             <div>
               <h2 id="public-results-title" ref={resultsTitle} tabIndex={-1}>{resultLabel}</h2>
               <p className="peas-public-results-summary">
-                <span>{loading ? <InlineSkeleton label="Searching the archive…" width="9em" /> : error ? null : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
+                <span role="status">{retrying ? "The archive is busy. Retrying your search once shortly…" : loading ? <InlineSkeleton label="Searching the archive…" width="9em" /> : error ? null : `${totalCount} ${totalCount === 1 ? "record" : "records"} found`}</span>
                 {!loading && resultBreakdown ? <><span aria-hidden="true">·</span><span>{resultBreakdown}</span></> : null}
               </p>
               {!loading && totalCount > 0 && result?.spellingSuggestion ? <p role="status">Showing results for “{result.spellingSuggestion}”.</p> : null}
@@ -339,7 +384,7 @@ export function PublicSearchPage() {
           {loading ? (
             <SearchSkeleton />
           ) : error ? (
-            <PeasErrorState title="Unable to load search results" message={error} onRetry={loadResults} />
+            <PeasErrorState title="Unable to load search results" message={retryBlocked ? `${error} Please wait before retrying.` : error} onRetry={retryBlocked ? undefined : loadResults} />
           ) : result && result.documents.length > 0 ? (
             <>
               <div className="peas-public-search-results-list">

@@ -9,6 +9,10 @@ import { client } from "../db/denopost_conn.ts";
 import { pool } from "../config/db.ts";
 import { STORAGE_ROOT } from "../config/storage.ts";
 import { routes } from "../routes/index.ts";
+import { TrafficGuard } from "../middleware/traffic.ts";
+import { TrafficMonitor } from "../services/trafficMonitor.ts";
+import { parsePolicy } from "../services/trafficPolicy.ts";
+import { sampleTrafficJobs } from "../services/trafficJobs.ts";
 import { downloads } from "../services/downloadManager.ts";
 
 if (
@@ -42,11 +46,19 @@ async function fixture(id: number, mib = 2) {
 
 Deno.test("same-IP guest sessions share the real download routes under concurrent HTTP load", async () => {
   const app = new Application();
+  const guard = new TrafficGuard(
+    new TrafficMonitor(parsePolicy("{}"), "enforce"),
+  );
+  app.use(guard.middleware);
   const router = new Router();
   for (const route of routes) {
     if (
       route.method !== "GET" ||
-      !["/api/guest/documents/:id", "/api/public/documents/:id/download"]
+      ![
+        "/api/guest/documents/:id",
+        "/api/public/documents/:id/download",
+        "/api/public/documents/:id/inline",
+      ]
         .includes(route.path)
     ) continue;
     const [first, ...rest] = route.middleware ?? [];
@@ -76,7 +88,33 @@ Deno.test("same-IP guest sessions share the real download routes under concurren
       sessions.push(cookie!);
     }
     assertEquals(new Set(sessions).size, 160);
+    const sample = await sampleTrafficJobs();
+    assert(
+      Object.values(sample.jobs).every((value) =>
+        Number.isFinite(value) && value >= 0
+      ),
+    );
+    assert(Object.values(sample.heartbeats).every(Number.isFinite));
     const headers = { cookie: sessions[0] };
+    const inline = base + "/api/public/documents/" + papers[0].id + "/inline";
+    const metadata = await fetch(inline, { headers, method: "HEAD" });
+    assertEquals(metadata.status, 200);
+    assertEquals(
+      metadata.headers.get("content-length"),
+      String(papers[0].bytes.length),
+    );
+    assertEquals(metadata.body, null);
+    const range = await fetch(inline, {
+      headers: { ...headers, Range: "bytes=0-65535" },
+    });
+    assertEquals(range.status, 206);
+    assertEquals(await range.bytes(), papers[0].bytes.slice(0, 65536));
+    const invalidRange = await fetch(inline, {
+      headers: { ...headers, Range: "bytes=999999999-" },
+    });
+    await invalidRange.bytes();
+    assertEquals(invalidRange.status, 416);
+    assert(guard.metrics().includes('peas_active{class="inline"} 0'));
     for (const [id, status] of [["7", 404], ["invalid", 404]] as const) {
       const res = await fetch(url(id), { headers });
       await res.bytes();
@@ -135,6 +173,18 @@ Deno.test("same-IP guest sessions share the real download routes under concurren
         ms: Math.round(performance.now() - start),
       };
     };
+    for (const count of [25, 50, 100]) {
+      const classGroup = sessions.slice(0, count);
+      const first = await Promise.all(
+        classGroup.map((cookie) => receive(cookie, 0)),
+      );
+      const second = await Promise.all(
+        classGroup.slice(0, 10).map((cookie) => receive(cookie, 1)),
+      );
+      assert([...first, ...second].every((r) => r.status === 200));
+      assertEquals(downloads.snapshot().active, 0);
+      assertEquals(downloads.snapshot().waiting, 0);
+    }
     for (const mode of ["same", "mixed", "burst", "overload"]) {
       const before = downloads.snapshot();
       const requests = mode === "burst"

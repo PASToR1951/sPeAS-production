@@ -1,3 +1,4 @@
+import { workerPaused } from "./workerPause.ts";
 import { ensureDir, extname, join } from "../deps.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import {
@@ -638,6 +639,7 @@ export async function startNewsMediaWorker() {
     running = true;
     try {
       for (let i = 0; i < 2; i++) {
+        if (await workerPaused("media")) break;
         const job = await claimNextNewsMediaJob(workerId);
         if (!job) break;
         try {

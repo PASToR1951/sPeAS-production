@@ -1,4 +1,4 @@
-import { ApiError, apiFetch } from "./http";
+import { ApiError, apiFetch, DEFAULT_BUSY_DELAY_MS, getErrorMessage } from "./http";
 import type { DocumentAuthorReference, DocumentAuthorSelection } from "../authorSelection";
 import type { UploadCompiledDocumentPayload, UploadSingleDocumentPayload } from "./types";
 import type { DocumentClassification } from "./types";
@@ -71,9 +71,22 @@ export function fetchUploadCapabilities() {
 
 export const GUIDED_PDF_WORKAROUND = "Non-PDF conversion is unavailable for guided upload. Export the source as a PDF and attach that PDF.";
 
+// A lost response is not evidence that the upload failed. Keep the server
+// job identifier so the next action can look it up without sending files.
+export class PendingUploadError extends Error {
+  readonly retryAt: number;
+  constructor(readonly jobId: string, reason: unknown) {
+    super(getErrorMessage(reason) + " Check the upload status before sending files again.");
+    this.retryAt = (reason instanceof ApiError && reason.retryAt) || Date.now() + DEFAULT_BUSY_DELAY_MS;
+  }
+}
+
 export async function uploadFile(file: File | File[], options: { storagePath: string; documentType: string; category?: string; isForeword?: boolean; isCover?: boolean; reviewContext?: string }, onProgress?: (progress: UploadTransferProgress) => void) {
   const files = Array.isArray(file) ? file : [file];
-  const capabilities = await fetchUploadCapabilities().catch(() => null);
+  const capabilities = await fetchUploadCapabilities().catch((error) => {
+    if (error instanceof ApiError && error.retryAt) throw error;
+    return null;
+  });
   if (!capabilities?.uploadReview || files.length > 1 && !capabilities.stitching) {
     throw new Error(`${files.length > 1 ? "Document stitching" : "Converted-PDF review"} is temporarily unavailable. Your selected files are preserved; try again after the service update.`);
   }
@@ -94,10 +107,25 @@ export async function uploadFile(file: File | File[], options: { storagePath: st
     request.open("POST", "/api/content/upload");
     request.setRequestHeader("X-Upload-Id",jobId);
     request.withCredentials = true;
-    const timer=window.setInterval(()=>{
-      void apiFetch<UploadJob>(`/api/content/upload/jobs/${jobId}`).then(job=>onProgress?.({loaded:totalBytes,total:totalBytes,percent:100,job})).catch(()=>undefined);
-    },1500);
-    const cleanup=()=>window.clearInterval(timer);
+    const controller = new AbortController();
+    let paused: ApiError | undefined;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const job = await apiFetch<UploadJob>(`/api/content/upload/jobs/${jobId}`, { signal: controller.signal });
+        if (!controller.signal.aborted) onProgress?.({ loaded: totalBytes, total: totalBytes, percent: 100, job });
+      } catch (error) {
+        // A job can be missing while the multipart body is still staging.
+        if (error instanceof ApiError && error.retryAt) paused = error;
+        if (!(error instanceof ApiError) || error.status !== 404) return;
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(poll, 1500);
+    };
+    request.upload.addEventListener("load", () => { timer = window.setTimeout(poll, 1500); });
+    const cleanup = () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
     request.upload.addEventListener("progress", (event) => {
       const total = event.lengthComputable ? event.total : totalBytes;
       const loaded = Math.min(event.loaded, total || event.loaded);
@@ -110,24 +138,37 @@ export async function uploadFile(file: File | File[], options: { storagePath: st
       if (request.status >= 200 && request.status < 300) {
         const queued=payload as {uploadJobId?:string;job?:UploadJob};
         if(request.status===202 && queued.uploadJobId) {
-          void waitForUploadJob(queued.uploadJobId,onProgress).then(resolve,reject);
+          if (paused) reject(new PendingUploadError(queued.uploadJobId, paused));
+          else void waitForUploadJob(queued.uploadJobId, onProgress).then(resolve, reject);
           return;
         }
         onProgress?.({ loaded: totalBytes, total: totalBytes, percent: 100 });
         resolve(payload as UploadedFileResult);
         return;
       }
-      reject(new ApiError(uploadErrorMessage(payload, request.statusText), request.status, payload));
+      const message = request.status === 413
+        ? "This upload is too large. Reduce the combined file size or select fewer files."
+        : uploadErrorMessage(payload, request.statusText);
+      const error = new ApiError(message, request.status, payload, request.getResponseHeader("Retry-After"));
+      reject(error.retryAt || request.status >= 500 ? new PendingUploadError(jobId, error) : error);
     });
-    request.addEventListener("error", () => { cleanup(); reject(new Error(`The document upload was interrupted. Resume its saved review from the upload queue (${jobId}).`)); });
+    request.addEventListener("error", () => {
+      cleanup();
+      reject(new PendingUploadError(jobId, new Error("The document transfer was interrupted.")));
+    });
     request.addEventListener("abort", () => { cleanup(); reject(new Error("The document upload was cancelled.")); });
     request.send(formData);
   });
 }
 
-async function waitForUploadJob(id:string,onProgress?: (progress:UploadTransferProgress)=>void):Promise<UploadedFileResult> {
+export async function waitForUploadJob(id: string, onProgress?: (progress: UploadTransferProgress) => void): Promise<UploadedFileResult> {
   for (;;) {
-    const job=await apiFetch<UploadJob>(`/api/content/upload/jobs/${id}`);
+    const job = await apiFetch<UploadJob>(`/api/content/upload/jobs/${id}`, { cache: "no-store" }).catch((error) => {
+      if (error instanceof ApiError && error.status === 404) {
+        throw new Error("No saved preparation was found. You can retry with the selected files.");
+      }
+      throw new PendingUploadError(id, error);
+    });
     onProgress?.({loaded:0,total:0,percent:100,job});
     if(job.state==="ready" && job.result) return job.result;
     if(job.state==="failed") throw new Error(job.error||"Conversion failed. Retry from the saved upload review.");

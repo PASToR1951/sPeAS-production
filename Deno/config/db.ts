@@ -1,3 +1,4 @@
+import { monitorPool } from "../services/databaseTraffic.ts";
 import { dotenvConfig, Pool } from "../deps.ts";
 
 // Load .env from the Deno project root (path pinned to this module so it
@@ -49,13 +50,13 @@ const poolSize = Number(Deno.env.get("DB_POOL_SIZE") ?? 20);
 if (!Number.isSafeInteger(poolSize) || poolSize < 1 || poolSize > 100) {
   throw new Error("DB_POOL_SIZE must be an integer between 1 and 100");
 }
-export const pool = new Pool({
+export const pool = monitorPool(new Pool({
   user: requireEnv("PGUSER"),
   password: requireEnv("PGPASSWORD"),
   database: requireEnv("PGDATABASE"),
   hostname: Deno.env.get("PGHOST") ?? env.PGHOST ?? "localhost",
   port: Number(Deno.env.get("PGPORT") ?? env.PGPORT) || 5432,
-}, poolSize);
+}, poolSize), poolSize);
 
 // Test the connection
 try {

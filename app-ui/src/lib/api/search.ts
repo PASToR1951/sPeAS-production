@@ -1,4 +1,4 @@
-import { apiFetch } from "./http";
+import { ApiError, apiFetch } from "./http";
 
 export type SearchSuggestionType = "work" | "news" | "author" | "topic" | "keyword";
 
@@ -20,15 +20,25 @@ export interface SearchSuggestionsResponse {
 
 const suggestionCache = new Map<string, { expiresAt: number; value: SearchSuggestionsResponse }>();
 
+let suggestionsPausedUntil = 0;
+const suggestionsBusy = "Suggestions are temporarily unavailable.";
+
 export function fetchSearchSuggestions(query: string, category: string, signal?: AbortSignal) {
   const normalized = query.trim().replace(/[\s]+/gu, " ");
   const cacheKey = `${normalized.toLocaleLowerCase()}|${category || "All"}`;
   const cached = suggestionCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
+  if (suggestionsPausedUntil > Date.now()) return Promise.reject(new Error(suggestionsBusy));
   const params = new URLSearchParams({ q: normalized, category: category || "All", limit: "8" });
   return apiFetch<SearchSuggestionsResponse>(`/api/search/suggestions?${params.toString()}`, { signal }).then((value) => {
     suggestionCache.set(cacheKey, { value, expiresAt: Date.now() + 30_000 });
     return value;
+  }).catch((error) => {
+    if (error instanceof ApiError && error.retryAt) {
+      suggestionsPausedUntil = Math.max(suggestionsPausedUntil, error.retryAt);
+      throw new Error(suggestionsBusy);
+    }
+    throw error;
   });
 }
 

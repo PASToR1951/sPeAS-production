@@ -9,6 +9,10 @@ address, and restrict its configured TCP port with
 The Compose/Caddy files describe the target topology and must not be treated as
 evidence that the live host has already migrated.
 
+See [traffic controls](TRAFFIC.md) for the staged application rollout,
+[nginx rendering](nginx/README.md) for site budgets and cache rules, and
+[private monitoring](monitoring/README.md) for alert validation and routing.
+
 ## Release A
 
 1. Build a checksumed native artifact with
@@ -18,7 +22,7 @@ evidence that the live host has already migrated.
 2. Configure the required production values in `.env.production.example`,
    especially `PEAS_CSP_MODE=report-only`, proxy ranges, security contact and
    expiry, explicit native bind address, and a stable public document ID.
-3. Render every `{{TOKEN}}` in `ops/nginx/peas.conf.template`; run `nginx -t`
+3. Use `ops/nginx/render.py` with the approved site inputs, run `nginx -t`
    and perform a zero-downtime reload. On a native deployment with an
    externally managed edge, set `PEAS_APP_HSTS_PROXY` to the exact TLS proxy IP.
    This covers PeAS responses if the proxy overwrites `X-Forwarded-Proto`

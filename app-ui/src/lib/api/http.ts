@@ -1,9 +1,30 @@
+export const DEFAULT_BUSY_DELAY_MS = 5_000;
+
+// Retry-After is either whole seconds or an HTTP date. Never truncate a long
+// pause into an early retry, even when it exceeds the browser's timer limit.
+export function retryAt(header: string | null, now = Date.now()) {
+  const value = header?.trim() ?? "";
+  if (/^\d+$/u.test(value)) return Math.min(Number.MAX_SAFE_INTEGER, now + Number(value) * 1000);
+  if (/^[A-Za-z]{3,9},? .+\d{2}:\d{2}:\d{2}(?: GMT| \d{4})$/u.test(value)) {
+    const date = Date.parse(value.endsWith(" GMT") ? value : value + " GMT");
+    if (Number.isFinite(date)) return Math.max(now, date);
+  }
+  return now + DEFAULT_BUSY_DELAY_MS;
+}
+
 export class ApiError extends Error {
   status: number;
   payload: unknown;
 
-  constructor(message: string, status: number, payload: unknown) {
-    super(message);
+  readonly retryAt?: number;
+
+  constructor(message: string, status: number, payload: unknown, retryAfter: string | null = null) {
+    const busy = status === 429 || status === 503;
+    const detail = busy && (!payload || typeof payload === "string" || message === "Service Unavailable" || message === "Too Many Requests")
+      ? "PeAS is temporarily busy. Please try again shortly."
+      : message;
+    super(detail);
+    if (busy) this.retryAt = retryAt(retryAfter);
     this.name = "ApiError";
     this.status = status;
     this.payload = payload;
@@ -34,7 +55,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const payload = text ? safeJsonParse(text) : null;
 
   if (!response.ok) {
-    throw new ApiError(resolveErrorMessage(payload, response.statusText), response.status, payload);
+    throw new ApiError(resolveErrorMessage(payload, response.statusText), response.status, payload, response.headers.get("Retry-After"));
   }
 
   return payload as T;

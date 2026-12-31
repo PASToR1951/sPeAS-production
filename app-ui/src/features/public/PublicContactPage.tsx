@@ -13,7 +13,8 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { submitContactInquiry, type ContactInquiryInput } from "../../lib/api/contact";
-import { getErrorMessage } from "../../lib/api/http";
+import { useRetryBlocked } from "../../lib/useRetryBlocked";
+import { ApiError, getErrorMessage } from "../../lib/api/http";
 
 type FieldErrors = Partial<Record<keyof ContactInquiryInput, string>>;
 
@@ -29,6 +30,8 @@ const emptyForm: ContactInquiryInput = {
 export function PublicContactPage() {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [retryAt, setRetryAt] = useState<number>();
+  const retryBlocked = useRetryBlocked(retryAt);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ referenceCode?: string; error?: string }>({});
   const [referenceDialogOpen, setReferenceDialogOpen] = useState(false);
@@ -49,7 +52,7 @@ export function PublicContactPage() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || retryBlocked) return;
     const nextErrors = validateContactForm(form);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -66,6 +69,7 @@ export function PublicContactPage() {
       setReferenceDialogOpen(true);
       setForm(emptyForm);
     } catch (error) {
+      if (error instanceof ApiError) setRetryAt(error.retryAt);
       setResult({ error: getErrorMessage(error) });
     } finally {
       setSubmitting(false);
@@ -165,10 +169,11 @@ export function PublicContactPage() {
             Website
             <input tabIndex={-1} autoComplete="off" name="website" value={form.website} onChange={(event) => update("website", event.currentTarget.value)} />
           </label>
-          <Button type="submit" disabled={submitting}>
+          <Button type="submit" disabled={submitting || retryBlocked}>
             <Send aria-hidden="true" /> {submitting ? "Sending…" : "Send inquiry"}
           </Button>
           <div className="peas-contact-result" aria-live="polite" aria-atomic="true">
+            {retryBlocked ? <p role="status">Please wait before sending again. Check for confirmation first to avoid a duplicate inquiry.</p> : null}
             {result.referenceCode
               ? <div className="peas-contact-success"><CheckCircle2 aria-hidden="true" /><p><strong>Inquiry received.</strong> Your reference code is available in the confirmation dialog.</p></div>
               : result.error ? <p className="peas-contact-error">{result.error} Your entries have been kept so you can retry.</p> : null}

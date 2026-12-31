@@ -1,3 +1,4 @@
+import type { CatalogReader } from "./databaseTraffic.ts";
 import { client } from "../db/denopost_conn.ts";
 
 export interface ContentActor {
@@ -37,11 +38,12 @@ export async function canModifyPendingUpload(
 export async function canViewCompilation(
   actor: ContentActor | null | undefined,
   compiledDocumentId: unknown,
+  reader: CatalogReader = client,
 ): Promise<boolean> {
   const id = Number(compiledDocumentId);
   if (!Number.isInteger(id) || id <= 0) return false;
 
-  const result = await client.queryObject<{
+  const result = await reader.queryObject<{
     review_status: string;
     uploaded_by: string | null;
   }>(`

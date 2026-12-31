@@ -1,3 +1,4 @@
+import type { CatalogReader } from "./databaseTraffic.ts";
 import { createHash } from "node:crypto";
 import { resolve } from "https://deno.land/std@0.200.0/path/mod.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
@@ -556,13 +557,13 @@ export async function issueDownloadAvailable(id: number) {
     return false;
   }
 }
-export async function publicIssueContext(documentId: number) {
-  const parent = (await client.queryObject<Row>(
+export async function publicIssueContext(documentId: number, reader: CatalogReader = client) {
+  const parent = (await reader.queryObject<Row>(
     `SELECT p.id,p.public_id,p.category,p.start_year,p.end_year,p.volume,p.issue_number,p.department
     FROM documents d JOIN compiled_documents p ON p.id=d.compiled_parent_id WHERE d.id=$1`,
     [documentId],
   )).rows[0];
-  if (!parent || !await canViewCompilation(undefined, parent.id)) return null;
+  if (!parent || !await canViewCompilation(undefined, parent.id, reader)) return null;
   return {
     id: parent.public_id || String(parent.id),
     category: parent.category,

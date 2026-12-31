@@ -168,6 +168,26 @@ test("catalog pagination keeps all four pages reachable", async ({ page }) => {
   await expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
 });
 
+test("a busy PDF waits for explicit retry before rendering the same preview", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/documents/1/download?disposition=inline", (route) => {
+    requests++;
+    return requests === 1
+      ? route.fulfill({ status: 429, headers: { "Retry-After": "5" }, json: { code: "TRAFFIC_BUSY" } })
+      : route.fulfill({ contentType: "application/pdf", body: createSinglePagePdf() });
+  });
+  await page.goto("/admin/Components/documents_list.html");
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Single Thesis Sample" });
+  const retry = dialog.getByRole("button", { name: "Retry PDF page" });
+  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled({ timeout: 8000 });
+  expect(requests).toBe(1);
+  await retry.click();
+  await expect(dialog.locator("canvas").first()).toBeVisible();
+  expect(requests).toBe(2);
+});
+
 test("document preview centers and fits the authenticated PDF", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/api/documents/1/download?disposition=inline", (route) => route.fulfill({ contentType: "application/pdf", body: createSinglePagePdf() }));

@@ -17,7 +17,7 @@ const pgBin = process.env.IMPORT_TEST_PG_BIN ||
     : "/usr/lib/postgresql/17/bin");
 const pg = (name) => path.join(pgBin, `${name}${process.platform === "win32" ? ".exe" : ""}`);
 const group = process.argv[2] || "integration";
-if (!["integration", "e2e", "reader", "public-ids", "downloads"].includes(group)) {
+if (!["integration", "e2e", "reader", "public-ids", "downloads", "traffic"].includes(group)) {
   throw new Error("Unknown import test group");
 }
 function run(command, args, env = process.env, cwd = root) {
@@ -125,7 +125,7 @@ try {
       path.join(root, "Deno"),
     );
   }
-  if (group === "public-ids" || group === "downloads") {
+  if (group === "public-ids" || group === "downloads" || group === "traffic") {
     await run("deno", ["run", "--allow-env", "--allow-net", "--allow-read",
       "scripts/migrate.ts", "apply", "--through=0014"], env, path.join(root, "Deno"));
     await run(pg("psql"), ["-v", "ON_ERROR_STOP=1", "-f",
@@ -146,7 +146,10 @@ try {
       path.join(root, "Deno"),
     );
   }
-  if (group === "e2e" || group === "reader") {
+  if (group === "traffic") {
+    const { checkTraffic } = await import("./traffic-smoke.mjs");
+    await checkTraffic(root, env, temporary, freePort);
+  } else if (group === "e2e" || group === "reader") {
     await run(pg("psql"), ["-c", "ALTER ROLE peas_app LOGIN PASSWORD 'test-only';"], env);
     await run("node", [
       "scripts/run-import-browser-test.mjs",

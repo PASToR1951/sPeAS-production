@@ -1,3 +1,5 @@
+import { pool } from "../config/db.ts";
+import { type CatalogReader, type CatalogBudget, CatalogBusyError } from "./databaseTraffic.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { getDocumentClassification, getDocumentClassifications, type DocumentClassification } from "./documentClassificationService.ts";
 import { publicIssueContext } from "./issueRenditionService.ts";
@@ -134,8 +136,16 @@ function normalizeDocumentType(documentType: string): string {
  * Handles both regular and compiled documents in a single query
  */
 export async function fetchDocuments(
-  options: DocumentOptions = {}
+  options: DocumentOptions = {},
+  budget: CatalogBudget | undefined = pool.budget(),
 ): Promise<DocumentsResponse> {
+  if (options.publicOnly && budget) {
+    return await pool.read(budget, (reader) => queryDocuments(options, reader));
+  }
+  return await queryDocuments(options, client);
+}
+
+async function queryDocuments(options: DocumentOptions, reader: CatalogReader): Promise<DocumentsResponse> {
   try {
         
     const {
@@ -570,7 +580,7 @@ export async function fetchDocuments(
       current_page: bigint;
       keyword_name?: string | null;
     }
-    const loadPage = (queryParams: unknown[]) => client.queryObject<CatalogRow>(fullQuery, [...queryParams, limit, page]);
+    const loadPage = (queryParams: unknown[]) => reader.queryObject<CatalogRow>(fullQuery, [...queryParams, limit, page]);
     let { rows: queryRows } = await loadPage(params);
     let matchedSearch = normalizedSearch;
     if (queryRows[0].total_count === 0n && contextualParamIndex !== null) {
@@ -586,7 +596,7 @@ export async function fetchDocuments(
         // Reuse archive eligibility and filters with the literal search turned off for this lookup.
         const spellingParams = [...params];
         spellingParams[searchParamIndex - 1] = null;
-        spellingSuggestion = await findSpellingSuggestion(combinedDocsQuery, spellingParams, pattern, spellingTerm);
+        spellingSuggestion = await findSpellingSuggestion(combinedDocsQuery, spellingParams, pattern, spellingTerm, reader);
         if (contextualSearch && spellingSuggestion) {
           const correctedParams = [...params];
           correctedParams[searchParamIndex - 1] = spellingSuggestion;
@@ -606,10 +616,10 @@ export async function fetchDocuments(
     const includePending = includeReview || normalizedReviewStatus === "pending_review";
     const issueIds = rows.filter((row) => row.doc_source === "compiled").map((row) => Number(row.id));
     const [paperClassifications, issueClassifications, issueAuthorRows] = await Promise.all([
-      getDocumentClassifications(rows.filter((row) => row.doc_source === "document").map((row) => Number(row.id)), includePending),
-      getDocumentClassifications(issueIds, includePending, true),
+      getDocumentClassifications(rows.filter((row) => row.doc_source === "document").map((row) => Number(row.id)), includePending, false, reader),
+      getDocumentClassifications(issueIds, includePending, true, reader),
       publicOnly && issueIds.length > 0
-        ? client.queryObject<{ issue_id: number; names: string[] }>(`
+        ? reader.queryObject<{ issue_id: number; names: string[] }>(`
           SELECT issue_id, array_agg(full_name ORDER BY full_name, author_id) AS names
           FROM (
             SELECT DISTINCT item.compiled_document_id AS issue_id, a.id AS author_id, btrim(a.full_name) AS full_name
@@ -628,12 +638,6 @@ export async function fetchDocuments(
     const namesByIssue = new Map(issueAuthorRows.rows.map(({ issue_id, names }) => [issue_id, names]));
 
     for (const row of rows as any[]) {
-      console.log(`[DB] Processing ${row.doc_source} row ID=${row.id}:`, {
-        deleted_at: row.deleted_at,
-        deleted_at_type: typeof row.deleted_at,
-        title: row.title?.substring(0, 30)
-      });
-      
       // Create base document object
       const doc: Document = {
         id: row.id,
@@ -660,7 +664,7 @@ export async function fetchDocuments(
       };
       
       // Also add deleted_at explicitly for use in filtering
-      if (publicOnly && !doc.is_compiled && doc.parent_compiled_id) doc.parent_issue = await publicIssueContext(doc.id);
+      if (publicOnly && !doc.is_compiled && doc.parent_compiled_id) doc.parent_issue = await publicIssueContext(doc.id, reader);
       (doc as any).deleted_at = row.deleted_at;
       
       // Log if this document has deleted_at set
@@ -690,12 +694,13 @@ export async function fetchDocuments(
             JOIN document_authors da ON a.id = da.author_id
             WHERE da.document_id = $1
           `;
-          const authorsResult = await client.queryObject(authorsQuery, [doc.id]);
+          const authorsResult = await reader.queryObject(authorsQuery, [doc.id]);
           doc.authors = authorsResult.rows.map((author: any) => ({
             id: author.id,
             full_name: author.full_name || '',
           }));
         } catch (error) {
+          if (reader !== client) throw error;
           doc.authors = [];
         }
       }
@@ -770,6 +775,7 @@ export async function fetchDocuments(
       currentPage: Number(metadata.current_page),
     };
   } catch (error) {
+    if (reader !== client || error instanceof CatalogBusyError) throw error;
     return {
       documents: [],
       totalCount: 0,
@@ -780,10 +786,8 @@ export async function fetchDocuments(
   }
 }
 
-async function findSpellingSuggestion(catalogQuery: string, params: unknown[], pattern: string, term: string) {
-  const matches = await withTransaction(async (connection) => {
-    await connection.queryArray("SET LOCAL statement_timeout = '1500ms'");
-    return await connection.queryObject<{ term: string }>(`
+async function findSpellingSuggestion(catalogQuery: string, params: unknown[], pattern: string, term: string, reader: CatalogReader) {
+  const query = `
       ${catalogQuery}
       spelling_papers AS (
         SELECT d.id, d.title FROM documents d
@@ -815,8 +819,14 @@ async function findSpellingSuggestion(catalogQuery: string, params: unknown[], p
       FROM terms, LATERAL regexp_matches(${foldedSearchColumn("terms.text")}, $${params.length + 1}, 'g') AS word
       WHERE word[1] <> $${params.length + 2}
       LIMIT 2
-    `, [...params, pattern, term]);
-  }).catch(() => undefined);
+    `;
+  const args = [...params, pattern, term];
+  const matches = reader === client
+    ? await withTransaction(async (connection) => {
+        await connection.queryArray("SET LOCAL statement_timeout = '1500ms'");
+        return connection.queryObject<{ term: string }>(query, args);
+      }).catch(() => undefined)
+    : await reader.queryObject<{ term: string }>(query, args, 1500);
   return matches?.rows.length === 1 ? matches.rows[0].term : undefined;
 }
 

@@ -1,3 +1,5 @@
+import { pool } from "../config/db.ts";
+import { CatalogBusyError, validCatalogQuery } from "../services/databaseTraffic.ts";
 import { DocumentModel } from "../models/documentModel.ts";
 import { client } from "../db/denopost_conn.ts";
 import { getErrorMessage } from "../utils/errorHandler.ts";
@@ -122,43 +124,14 @@ export async function fetchDocuments(request: Request): Promise<Response> {
     const publicOnly = url.searchParams.get("public_only") === "true";
     const reviewStatus = url.searchParams.get("review_status") || "all";
     
-    // Add debug logging for multiple categories
-    if (category && category.includes(',')) {
-            const categories = category.split(',').map(c => c.trim());
-          }
-    
-        
-    // ADDITIONAL DEBUGGING: Check if database client is available
-    if (!client) {
-      return new Response(JSON.stringify({
-        error: "Database client is not available",
-        documents: [],
-        totalCount: 0,
-        totalPages: 0,
-        currentPage: page
-      }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+    const budget = publicOnly ? pool.budget(request.signal) : undefined;
+    if (budget && !validCatalogQuery(url.searchParams)) {
+      return Response.json(
+        { error: "INVALID_CATALOG_QUERY", message: "Check your search text, filters and page size." },
+        { status: 400, headers: { "Cache-Control": "private, no-store" } },
+      );
     }
-    
-    // ADDITIONAL DEBUGGING: Try a simple database query to confirm connection
-    try {
-            const testResult = await client.queryObject("SELECT 1 as test");
-          } catch (testError: unknown) {
-      return new Response(JSON.stringify({
-        error: "Database connection failed",
-        message: testError instanceof Error ? testError.message : String(testError),
-        documents: [],
-        totalCount: 0,
-        totalPages: 0,
-        currentPage: page
-      }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-    
+
     // Convert sort parameter to appropriate order
     let sortField = 'id';
     let order = 'ASC';
@@ -172,7 +145,7 @@ export async function fetchDocuments(request: Request): Promise<Response> {
     }
     
     // Use document service to fetch actual documents with the new interface
-        const result = await fetchDocumentsService({
+    const result = await fetchDocumentsService({
       page,
       limit: size,
       category,
@@ -189,48 +162,15 @@ export async function fetchDocuments(request: Request): Promise<Response> {
       suggestSpelling: url.searchParams.get("suggest_spelling") === "true",
       contextualSearch: url.searchParams.get("contextual_search") === "true",
       reviewStatus: reviewStatus === "pending_review" || reviewStatus === "approved" || reviewStatus === "rejected" ? reviewStatus : "all",
-    });
-    
-        
-    // Debug log to check document types
-    const compiledDocs = result.documents.filter(doc => doc.is_compiled === true);
-    const singleDocs = result.documents.filter(doc => !doc.is_compiled);
-        
-    // Check if we received fewer documents than expected
-    if (result.documents.length === 0 && result.totalCount > 0) {
-    }
-    
-    // Add structured debug info to the response for troubleshooting
-    const responseWithDebug = {
-      ...result,
-      _debug: {
-        requestParams: {
-          page, size, category, sort, keyword, docTypes
-        },
-        timestamp: new Date().toISOString(),
-        source: "documentController.ts"
-      }
-    };
-    
-    // Create and return response
-    return new Response(JSON.stringify(responseWithDebug), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
+    }, budget);
+    if (result.error) throw new Error("Catalog request failed");
+    return Response.json(result);
   } catch (error: unknown) {
-    // Return error response
-    return new Response(JSON.stringify({
-      error: true,
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined
-    }), {
-      status: 500,
-      headers: {
-        "Content-Type": "application/json",
-      },
-    });
+    if (error instanceof CatalogBusyError) return error.response();
+    return Response.json(
+      { error: true, message: "Unable to load the catalog." },
+      { status: 500, headers: { "Cache-Control": "private, no-store" } },
+    );
   }
 }
 

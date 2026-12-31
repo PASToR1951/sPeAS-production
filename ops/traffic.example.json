@@ -1,0 +1,21 @@
+{
+  "limits": {
+    "health": 8,
+    "auth": 8,
+    "write": 8,
+    "upload": 2,
+    "export": 2,
+    "optional": 2,
+    "search": 4,
+    "detail": 16,
+    "page": 32,
+    "asset": 128,
+    "inline": 4,
+    "render": 2,
+    "media": 12,
+    "events": 8,
+    "contact": 4,
+    "fallback": 12
+  },
+  "inlinePerReader": 2
+}

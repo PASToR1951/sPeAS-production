@@ -1,3 +1,4 @@
+import type { CatalogReader } from "./databaseTraffic.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { CLASSIFICATION_LIMITS, normalizeClassificationTerm } from "../../shared/classification.ts";
 import type { ClassificationTerm, DocumentClassification } from "../../shared/classification.ts";
@@ -547,6 +548,7 @@ export async function getDocumentClassifications(
   documentIds: number[],
   includePending = false,
   isCompiled = false,
+  reader: CatalogReader = client,
 ): Promise<Map<number, DocumentClassification>> {
   const ids = [...new Set(documentIds.filter((id) => Number.isInteger(id) && id > 0))];
   const result = new Map<number, DocumentClassification>();
@@ -557,7 +559,7 @@ export async function getDocumentClassifications(
 
   if (isCompiled) {
     const compiledIdList = ids;
-    const childRows = await client.queryObject<{ requested_id: number | string; document_id: number | string }>(`
+    const childRows = await reader.queryObject<{ requested_id: number | string; document_id: number | string }>(`
       SELECT cd.id AS requested_id, d.id AS document_id
       FROM compiled_documents cd
       JOIN documents d ON d.deleted_at IS NULL
@@ -584,7 +586,7 @@ export async function getDocumentClassifications(
   }).join(", ");
   const scope = `(VALUES ${scopeValues}) AS scope(requested_id, document_id)`;
   const [agendaRows, topicRows, keywordRows] = await Promise.all([
-    client.queryObject(`
+    reader.queryObject(`
       SELECT scope.requested_id, ra.id, ra.code, ra.name, ra.is_active,
              BOOL_OR(dra.is_primary) AS primary
       FROM ${scope}
@@ -594,7 +596,7 @@ export async function getDocumentClassifications(
       GROUP BY scope.requested_id, ra.id, ra.code, ra.name, ra.is_active
       ORDER BY scope.requested_id, MIN(ra.sort_order), ra.id
     `, scopeParams),
-    client.queryObject(`
+    reader.queryObject(`
       SELECT scope.requested_id, t.id, t.name, t.status, MIN(dt.topic_order) AS topic_order
       FROM ${scope}
       JOIN document_topics dt ON dt.document_id = scope.document_id
@@ -603,7 +605,7 @@ export async function getDocumentClassifications(
       GROUP BY scope.requested_id, t.id, t.name, t.status
       ORDER BY scope.requested_id, MIN(dt.topic_order), t.name
     `, scopeParams),
-    client.queryObject(`
+    reader.queryObject(`
       SELECT scope.requested_id, k.id, k.term, MIN(dk.keyword_order) AS keyword_order
       FROM ${scope}
       JOIN document_keywords dk ON dk.document_id = scope.document_id

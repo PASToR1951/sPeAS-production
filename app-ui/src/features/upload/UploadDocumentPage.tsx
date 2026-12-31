@@ -7,10 +7,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPr
 import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, Trash2, UploadCloud, X } from "lucide-react";
 import { getDocument as getPdfDocument, GlobalWorkerOptions } from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { ApiError, apiFetch, getErrorMessage } from "../../lib/api/http";
+import { ApiError, apiFetch, DEFAULT_BUSY_DELAY_MS, getErrorMessage } from "../../lib/api/http";
 import { InlineSkeleton, LoadingRows } from "../../components/ui/skeleton";
 import { ImportPreparationWorkspace } from "./ImportPreparationWorkspace";
 import { IssueOutputReview } from "./IssueOutputReview";
+import { useRetryBlocked } from "../../lib/useRetryBlocked";
 import { useDocumentPreparationFeatures } from "../../lib/useDocumentPreparationFeatures";
 import { fetchAuthors } from "../../lib/api/authors";
 import type { AuthorRecord } from "../../lib/api/types";
@@ -239,6 +240,9 @@ export function UploadDocumentPage() {
   const [compiledForm, setCompiledForm] = useState<CompiledFormState>(initialCompiledForm);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submissionProgress, setSubmissionProgress] = useState<SubmissionProgress | null>(null);
+  const [checkRecord, setCheckRecord] = useState<{ jobId: string; retryAt: number }>();
+  const [checkingRecord, setCheckingRecord] = useState(false);
+  const retryBlocked = useRetryBlocked(checkRecord?.retryAt);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [pendingFocusKey, setPendingFocusKey] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<UploadReceipt | null>(null);
@@ -672,6 +676,42 @@ export function UploadDocumentPage() {
   }
 
 
+  const currentJobId = mode === "single" ? singleForm.uploadJobId : compiledForm.coverUploadJobId;
+  const needsCheck = Boolean(checkRecord && checkRecord.jobId === currentJobId);
+
+  function reportSubmissionFailure(error: unknown) {
+    const uncertain = error instanceof ApiError ? error.status === 429 || error.status >= 500 : error instanceof TypeError;
+    if (uncertain && currentJobId) {
+      const retryAt = error instanceof ApiError ? error.retryAt : undefined;
+      setCheckRecord({ jobId: currentJobId, retryAt: retryAt ?? Date.now() + DEFAULT_BUSY_DELAY_MS });
+      setSubmissionError("PeAS could not confirm the save. Check whether a record was saved before trying again.");
+      return;
+    }
+    const message = getErrorMessage(error);
+    setSubmissionError(message);
+    toast.error(message);
+  }
+
+  async function checkSavedRecord() {
+    if (!checkRecord || checkingRecord || retryBlocked) return;
+    setCheckingRecord(true);
+    try {
+      const job = await apiFetch<UploadJob>(`/api/content/upload/jobs/${checkRecord.jobId}`, { cache: "no-store" });
+      const id = job.documentId || job.compiledDocumentId;
+      if (id) {
+        setSubmissionError(`Record ${id} already exists. Open Documents to check its details before continuing.`);
+      } else {
+        setCheckRecord(undefined);
+        setSubmissionError("No record is linked to this PDF. Review the details before you save again.");
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.retryAt) setCheckRecord({ ...checkRecord, retryAt: error.retryAt });
+      setSubmissionError("The saved record could not be checked. Please check again later.");
+    } finally {
+      setCheckingRecord(false);
+    }
+  }
+
   async function handleSingleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextErrors = validateSingleAll(singleForm, !isPublisher, metadataEnabled);
@@ -745,9 +785,7 @@ export function UploadDocumentPage() {
           setPendingFocusKey(firstError);
         }
       }
-      const message = getErrorMessage(error);
-      setSubmissionError(message);
-      toast.error(message);
+      reportSubmissionFailure(error);
     } finally {
       setSubmissionProgress(null);
     }
@@ -885,9 +923,7 @@ export function UploadDocumentPage() {
           setPendingFocusKey(firstError);
         }
       }
-      const message = getErrorMessage(error);
-      setSubmissionError(message);
-      toast.error(message);
+      reportSubmissionFailure(error);
     } finally {
       setSubmissionProgress(null);
     }
@@ -1033,7 +1069,7 @@ export function UploadDocumentPage() {
             <>
               <UploadProgress stepIndex={stepIndex} steps={steps} busy={busy || !draftReady} onStepChange={editStep} />
               <form key={mode} className="peas-upload-form" onSubmit={(event) => {
-                if (step !== FINAL_UPLOAD_STEP || busy || !draftReady) {
+                if (step !== FINAL_UPLOAD_STEP || busy || !draftReady || needsCheck) {
                   event.preventDefault();
                   return;
                 }
@@ -1053,7 +1089,10 @@ export function UploadDocumentPage() {
                   }} onError={markError} />
                 )}
                 {submissionError ? <SubmissionError message={submissionError} /> : null}
-                {mode !== "single" || step !== 1 || !fileStepError ? <UploadActions step={step} action={steps[stepIndex]?.action} busy={busy || !draftReady} progress={submissionProgress} hint={actionHint} continueDisabled={Boolean(fileStepError)} onBack={goBack} onContinue={continueWorkflow} /> : null}
+                {needsCheck && step === FINAL_UPLOAD_STEP ? <Button type="button" disabled={retryBlocked || checkingRecord} onClick={() => void checkSavedRecord()}>
+                  {checkingRecord ? "Checking record…" : "Check saved record"}
+                </Button> : null}
+                {mode !== "single" || step !== 1 || !fileStepError ? <UploadActions step={step} action={steps[stepIndex]?.action} busy={busy || !draftReady} progress={submissionProgress} hint={actionHint} continueDisabled={step === FINAL_UPLOAD_STEP ? needsCheck : Boolean(fileStepError)} onBack={goBack} onContinue={continueWorkflow} /> : null}
               </form>
             </>
           )}
@@ -1886,7 +1925,7 @@ function formatExtractionError(code: string | null): string {
 
 function SubmissionError({ message }: { message: string }) {
   const readableMessage = /[.!?]$/u.test(message.trim()) ? message.trim() : `${message.trim()}.`;
-  return <div className="peas-upload-alert" role="alert"><strong>We couldn’t finish this upload.</strong><span>{readableMessage} Your entered details are still here. Check the highlighted fields and try again.</span></div>;
+  return <div className="peas-upload-alert" role="alert"><strong>We couldn’t finish this upload.</strong><span>{readableMessage} Your entered details are still here.</span></div>;
 }
 
 function UploadActions({ step, action, busy, progress, hint, continueDisabled, onBack, onContinue }: { step: UploadStep; action?: string; busy: boolean; progress: SubmissionProgress | null; hint?: string; continueDisabled?: boolean; onBack: () => void; onContinue: () => void }) {
@@ -1897,7 +1936,7 @@ function UploadActions({ step, action, busy, progress, hint, continueDisabled, o
     {step < FINAL_UPLOAD_STEP ? (
       <Button key="advance" type="button" disabled={busy || continueDisabled} onClick={(event) => { event.preventDefault(); onContinue(); }}>{action} <ChevronRight aria-hidden="true" /></Button>
     ) : (
-      <Button key="save" type="submit" disabled={busy} onClick={(event) => { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }}>
+      <Button key="save" type="submit" disabled={busy || continueDisabled} onClick={(event) => { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }}>
         <UploadCloud aria-hidden="true" />{busy ? "Saving…" : "Save privately for review"}
       </Button>
     )}

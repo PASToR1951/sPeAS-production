@@ -1,3 +1,4 @@
+import { workerPaused } from "./workerPause.ts";
 import { dependencyErrorCode, isDependencyFailure } from "./abstractWorkerReadiness.ts";
 import { client, withTransaction } from "../db/denopost_conn.ts";
 import { SystemLogsModel } from "../models/systemLogsModel.ts";
@@ -275,7 +276,7 @@ export async function startAbstractWorker(): Promise<() => void> {
       await updateAbstractWorkerHeartbeat(workerId);
       if (Date.now() - checkedAt >= 30_000) await verify();
       await recoverStaleAbstractJobs();
-      if (!dependenciesReady) return;
+      if (!dependenciesReady || await workerPaused("abstract")) return;
       const job = await claimNextAbstractJob(workerId);
       if (!job) return;
       try {
@@ -299,7 +300,7 @@ export async function startAbstractWorker(): Promise<() => void> {
     if (metadataRunning || Deno.env.get("PDF_METADATA_SUGGESTIONS_ENABLED") !== "true") return;
     metadataRunning = true;
     void maintenanceRequested("abstract-worker").then(async (paused) => {
-      if (paused) return;
+      if (paused || await workerPaused("abstract")) return;
       const { processNextUploadMetadata } = await import("./uploadReviewService.ts");
       await processNextUploadMetadata();
     }).catch(() => console.warn("[abstract-worker] Metadata queue unavailable"))

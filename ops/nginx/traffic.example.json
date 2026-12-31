@@ -1,0 +1,22 @@
+{
+  "site":        {"rate": 200, "burst": 400, "active": 300},
+  "general":     {"rate": 160, "burst": 340, "active": 260},
+  "essential":   {"rate":  35, "burst":  50, "active":  32},
+  "health":      {"rate":   5, "burst":  10, "active":   8},
+  "asset":       {"rate": 300, "burst": 600, "active": 200},
+  "fallback":    {"rate":  20, "burst":  40, "active":  20},
+  "auth":        {"rate":  15, "burst":  20, "active":  12},
+  "optional":    {"rate":  15, "burst":  20, "active":  10},
+  "search":      {"rate":  25, "burst":  50, "active":  24},
+  "download":    {"rate":  60, "burst": 100, "active": 136},
+  "inline":      {"rate":  80, "burst": 160, "active":  80},
+  "render":      {"rate":  20, "burst":  40, "active":  10},
+  "media":       {"rate":  60, "burst": 100, "active":  40},
+  "detail":      {"rate":  50, "burst": 100, "active":  40},
+  "export":      {"rate":   5, "burst":  10, "active":   5},
+  "upload":      {"rate":   8, "burst":  16, "active":   8},
+  "contact":     {"rate":   5, "burst":  10, "active":   5},
+  "events":      {"rate":  40, "burst": 100, "active":  20},
+  "write":       {"rate":  20, "burst":  30, "active":  20},
+  "page":        {"rate":  60, "burst": 100, "active":  40}
+}

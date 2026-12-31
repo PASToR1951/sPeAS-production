@@ -1,3 +1,4 @@
+import { admitInline } from "../middleware/downloads.ts";
 import { pdfMetadataEnabled } from "../services/pdfMetadataReview.ts";
 // Routes for file uploads
 
@@ -33,7 +34,7 @@ router.get("/api/content/upload/jobs/for-document/:id",isAuthenticated,requireDo
 router.get("/api/content/upload/jobs/:id", isAuthenticated, requireDocumentUpload, reviewRoute(ctx=>getUploadJob(ctx.params.id,String(ctx.state.user.id),ctx.state.user.role==="admin")));
 router.put("/api/content/upload/jobs/:id/review", isAuthenticated, requireDocumentUpload, reviewRoute(async ctx=>saveUploadReview(ctx.params.id,String(ctx.state.user.id),await ctx.request.body({type:"json"}).value,ctx.state.user.role==="admin")));
 router.post("/api/content/upload/jobs/:id/retry", isAuthenticated, requireDocumentUpload, reviewRoute(ctx=>retryUploadJob(ctx.params.id,String(ctx.state.user.id))));
-router.get("/api/content/upload/jobs/:id/assets/:asset", isAuthenticated, requireDocumentUpload, reviewRoute(async ctx=>{
+router.get("/api/content/upload/jobs/:id/assets/:asset", isAuthenticated, requireDocumentUpload, admitInline, reviewRoute(async ctx=>{
   const asset=await uploadAsset(ctx.params.id,String(ctx.state.user.id),ctx.params.asset,ctx.state.user.role==="admin");
   ctx.response.headers.set("Content-Type",asset.type);
   ctx.response.headers.set("X-Content-Type-Options","nosniff");

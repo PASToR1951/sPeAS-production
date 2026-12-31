@@ -1,3 +1,4 @@
+import { workerPaused } from "./services/workerPause.ts";
 import {
   claimImportJob,
   importWorkerDiagnostics,
@@ -37,7 +38,9 @@ while (!stopped) {
       await purgeAbandonedImportCopies();
       lastCopyCleanup = Date.now();
     }
-    const job = await claimImportJob(workerId, !importEnabled());
+    // Bulk preparation may pause. Staff submissions still have priority.
+    const staffOnly = !importEnabled() || await workerPaused("import");
+    const job = await claimImportJob(workerId, staffOnly);
     if (job) {
       await processImportJob(job);
       continue;

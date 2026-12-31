@@ -30,6 +30,49 @@ test.describe("guided upload workflow", () => {
     await mockUploadApis(page);
   });
 
+  test("a busy preparation checks the upload ID before allowing another transfer", async ({ page }) => {
+    let sent = 0;
+    let uploadId = "";
+    await page.route("**/api/content/upload", async (route) => {
+      sent++;
+      uploadId = route.request().headers()["x-upload-id"];
+      await route.fulfill({ status: 503, headers: { "Retry-After": "1" }, json: { code: "TRAFFIC_BUSY" } });
+    });
+    await page.goto("/admin/Components/upload_document.html");
+    await waitForWorkspace(page);
+    await page.getByLabel("Document file", { exact: true }).setInputFiles({ name: "shared.pdf", mimeType: "application/pdf", buffer: createPdf() });
+    await page.getByRole("button", { name: "Prepare PDF", exact: true }).click();
+    const check = page.getByRole("button", { name: "Check upload status" });
+    await expect(check).toBeDisabled();
+    expect(uploadId).toBeTruthy();
+    const checked = page.waitForRequest((request) => request.url().endsWith("/api/content/upload/jobs/" + uploadId));
+    await check.click();
+    expect((await checked).method()).toBe("GET");
+    await expect(page.getByRole("button", { name: "Retry PDF preparation" })).toBeEnabled();
+    expect(sent).toBe(1);
+  });
+
+  test("an uncertain save reconciles the linked record without a duplicate write", async ({ page }) => {
+    let sent = 0;
+    await prepareSingleDocument(page, "Recovery fixture");
+    await page.route("**/api/documents", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      sent++;
+      const id = route.request().postDataJSON().upload_job_id;
+      mockJobs.get(page)!.get(id).documentId = 42;
+      await route.fulfill({ status: 503, headers: { "Retry-After": "1" }, json: { code: "TRAFFIC_BUSY" } });
+    });
+    const save = page.getByRole("button", { name: "Save privately for review" });
+    await save.click();
+    const check = page.getByRole("button", { name: "Check saved record" });
+    await expect(check).toBeDisabled();
+    await expect(save).toBeDisabled();
+    await check.click();
+    await expect(page.getByText(/Record 42 already exists/)).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect(sent).toBe(1);
+  });
+
   test("applies metadata field by field and confirms replacing a title", async ({ page }) => {
     await page.route("**/api/content/upload/capabilities", (route) => route.fulfill({ json: {
       uploadReview: true, stitching: true, nonPdfConversion: true, metadataSuggestions: true,

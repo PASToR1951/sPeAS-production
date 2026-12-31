@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileText, FolderOpen } from "lucide-react";
-import { apiFetch, getErrorMessage } from "../../lib/api/http";
+import { ApiError, apiFetch, getErrorMessage } from "../../lib/api/http";
 import {
   type UploadedFileResult,
+  PendingUploadError,
+  waitForUploadJob,
   uploadFile,
   type UploadTransferProgress,
   GUIDED_PDF_WORKAROUND,
 } from "../../lib/api/upload";
+import { useRetryBlocked } from "../../lib/useRetryBlocked";
 import { documentExtension } from "../../../../shared/documentFormats";
 import {
   emptyUploadReview,
@@ -44,7 +47,7 @@ export function UploadFileReview({
   nonPdfConversion?: boolean | null;
 }) {
   const [busy, setBusy] = useState(false),
-    [failure, setFailure] = useState<{ message: string; files: File[]; category: string } | null>(null),
+    [failure, setFailure] = useState<{ message: string; files: File[]; category: string; pendingId?: string; retryAt?: number } | null>(null),
     [progress, setProgress] = useState<UploadTransferProgress | null>(null);
   const latest = useRef({ files, category, onPrepared });
   const preparedHere = useRef<string | undefined>(undefined);
@@ -53,20 +56,23 @@ export function UploadFileReview({
   const assetReviewContext = useRef(crypto.randomUUID());
   latest.current = { files, category, onPrepared };
   const blockedFile = nonPdfConversion !== true && files.find((file) => documentExtension(file.name) !== "pdf");
-  const error = failure?.category === category && failure.files.length === files.length && failure.files.every((file, index) => file === files[index]) ? failure.message : "";
+  const failedSelection = failure?.category === category && failure.files.length === files.length && failure.files.every((file, index) => file === files[index]) ? failure : null;
+  const retryBlocked = useRetryBlocked(failedSelection?.retryAt);
 
   useEffect(() => {
     if (jobId && jobId === preparedHere.current) previewRef.current?.focus();
   }, [jobId]);
 
   async function prepare() {
-    if (busy || disabled || blockedFile || !files.length) return;
+    if (busy || disabled || retryBlocked || blockedFile || !files.length) return;
     setBusy(true);
     onPreparing(true);
     setFailure(null);
     setProgress(null);
     try {
-      const result = await uploadFile(files, {
+      const result = failedSelection?.pendingId
+        ? await waitForUploadJob(failedSelection.pendingId, setProgress)
+        : await uploadFile(files, {
         storagePath: `storage/${category.toLowerCase()}${
           role === "document" ? "" : `/${role}s`
         }`,
@@ -90,7 +96,11 @@ export function UploadFileReview({
         setFailure({ message: "The selection changed during preparation. The earlier files are saved in the upload queue.", files: latest.current.files, category: latest.current.category });
       }
     } catch (e) {
-      setFailure({ message: getErrorMessage(e), files, category });
+      setFailure({
+        message: getErrorMessage(e), files, category,
+        pendingId: e instanceof PendingUploadError ? e.jobId : undefined,
+        retryAt: e instanceof PendingUploadError || e instanceof ApiError ? e.retryAt : undefined,
+      });
     } finally {
       setBusy(false);
       onPreparing(false);
@@ -104,8 +114,8 @@ export function UploadFileReview({
       {!jobId
         ? (
           <>
-            {!busy ? <Button type="button" disabled={disabled || Boolean(blockedFile)} onClick={() => void prepare()}>
-              {error ? "Retry PDF preparation" : label}
+            {!busy ? <Button type="button" disabled={disabled || retryBlocked || Boolean(blockedFile)} onClick={() => void prepare()}>
+              {failedSelection?.pendingId ? "Check upload status" : failedSelection ? "Retry PDF preparation" : label}
             </Button> : null}
             {blockedFile && nonPdfConversion === false ? <p role="alert">{blockedFile.name}. {GUIDED_PDF_WORKAROUND}</p> : null}
           </>
@@ -120,7 +130,7 @@ export function UploadFileReview({
           </div>
         )
         : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {failedSelection ? <p role="alert">{failedSelection.message}{retryBlocked ? " Please wait a moment." : ""}</p> : null}
       {jobId && compact ? (
         <details className="peas-upload-pdf-disclosure" open={preparedHere.current === jobId || undefined}>
           <summary ref={previewRef}>Preview prepared PDF</summary>
